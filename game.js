@@ -203,6 +203,7 @@ function advanceOnWin(){
 class StoryScene extends Phaser.Scene {
   constructor(){ super('StoryScene'); }
   create(){
+    this.sound.stopByKey('introBgm');
     this.cameras.main.setBackgroundColor('rgba(0,0,0,0)');
     const panel = this.add.rectangle(W/2, H/2, Math.min(900,W-40), 400, 0x000000, 0.6).setOrigin(0.5,0.5).setStrokeStyle(2, 0x9cf);
     const title = this.add.text(W/2, H/2-150, '剧情介绍', {fontSize:'28px',color:'#9cf',fontFamily:FONT}).setOrigin(0.5,0);
@@ -266,9 +267,12 @@ class SelectionScene extends Phaser.Scene {
 class IntroScene extends Phaser.Scene {
   constructor(){ super('IntroScene'); }
   preload(){
-	//this.load.image('introBg','intro.png');
+    this.load.audio('introBgm','intro.ogg');
   }
   create(){
+    this.bgm = this.sound.add('introBgm', { loop: true, volume: 0.5 });
+    try { this.bgm.play(); } catch(e){}
+    this.input.once('pointerdown', ()=>{ if(this.bgm && !this.bgm.isPlaying) this.bgm.play(); });
     //this.cameras.main.setBackgroundColor('#0b140d');
     //const bg = this.add.image(W/2, H/2, 'introBg');
     //bg.setDisplaySize(W, H);
@@ -278,14 +282,14 @@ class IntroScene extends Phaser.Scene {
     let y = 320;
     const save = loadGame();
     if(save){
-      this.makeBtn(W/2, y, '继续游戏', ()=>{ loadLevelPack(save.big||1, ()=>{ G = save; this.scene.start('GameScene'); }); });
+      this.makeBtn(W/2, y, '继续游戏', ()=>{ if(this.bgm) this.bgm.stop(); loadLevelPack(save.big||1, ()=>{ G = save; this.scene.start('GameScene'); }); });
       y += 70;
     }
     this.makeBtn(W/2, y, '从新开始', ()=>{
       clearSave();
       G = defaultG();
       saveGame();
-      loadLevelPack(G.big, ()=>{ this.scene.start('StoryScene'); });
+      loadLevelPack(G.big, ()=>{ if(this.bgm) this.bgm.stop(); this.scene.start('StoryScene'); });
     });
     this.makeBtn(W/2, y+70, '第二大关 (debug)', ()=>{
       clearSave();
@@ -294,7 +298,7 @@ class IntroScene extends Phaser.Scene {
       G.small = 1;
       G.pLevels = { '刘备':2, '关羽':2, '张飞':2 };
       saveGame();
-      loadLevelPack(2, ()=>{ this.scene.start('StoryScene'); });
+      loadLevelPack(2, ()=>{ if(this.bgm) this.bgm.stop(); this.scene.start('StoryScene'); });
     });
   }
   makeBtn(x,y,label,cb){
@@ -311,6 +315,7 @@ class IntroScene extends Phaser.Scene {
 class GameScene extends Phaser.Scene {
   constructor(){ super('GameScene'); }
   create(){
+    this.sound.stopByKey('introBgm');
     if(!G) { G = defaultG(); saveGame(); }
     this.cameras.main.setBackgroundColor('#0b140d');
     const bg = this.add.graphics(); bg.fillStyle(0x09140c,1); bg.fillRect(0,0,W,H);

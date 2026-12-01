@@ -27,7 +27,7 @@ let aiTimer = 0;
 let result = null;
 let currentCfg = null;
 
-function defaultG(){ return { big:1, small:1, pLevels:{ '刘备':1, '关羽':1, '张飞':1 } }; }
+function defaultG(){ return { big:1, small:1, pLevels:{ '刘备':3, '关羽':3, '张飞':3 } }; }
 
 function migrateG(raw){
   if(!raw) return defaultG();
@@ -268,11 +268,14 @@ class IntroScene extends Phaser.Scene {
   constructor(){ super('IntroScene'); }
   preload(){
     this.load.audio('introBgm','intro.ogg');
+    this.load.on('loaderror', (fileObj)=>{ /* ignore missing audio */ });
   }
   create(){
-    this.bgm = this.sound.add('introBgm', { loop: true, volume: 0.5 });
-    try { this.bgm.play(); } catch(e){}
-    this.input.once('pointerdown', ()=>{ if(this.bgm && !this.bgm.isPlaying) this.bgm.play(); });
+    if (this.cache.audio.exists('introBgm')) {
+      this.bgm = this.sound.add('introBgm', { loop: true, volume: 0.5 });
+      try { this.bgm.play(); } catch(e){}
+      this.input.once('pointerdown', ()=>{ if(this.bgm && !this.bgm.isPlaying) this.bgm.play(); });
+    }
     //this.cameras.main.setBackgroundColor('#0b140d');
     //const bg = this.add.image(W/2, H/2, 'introBg');
     //bg.setDisplaySize(W, H);
@@ -296,7 +299,7 @@ class IntroScene extends Phaser.Scene {
       G = defaultG();
       G.big = 2;
       G.small = 1;
-      G.pLevels = { '刘备':2, '关羽':2, '张飞':2 };
+      G.pLevels = { '刘备':4, '关羽':4, '张飞':4 };
       saveGame();
       loadLevelPack(2, ()=>{ if(this.bgm) this.bgm.stop(); this.scene.start('StoryScene'); });
     });

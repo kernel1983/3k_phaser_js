@@ -23,7 +23,7 @@ local GENERAL_LEVEL = {
 }
 
 local function defaultG()
-    return { big = 1, small = 1, pLevels = { ['刘备'] = 1, ['关羽'] = 1, ['张飞'] = 1 }, selectedCao = nil }
+    return { big = 1, small = 1, pLevels = { ['刘备'] = 3, ['关羽'] = 3, ['张飞'] = 3 }, selectedCao = nil }
 end
 
 local function saveGame(G)
@@ -398,7 +398,7 @@ local function enterIntro()
         G = defaultG()
         G.big = 2
         G.small = 1
-        G.pLevels = { ['刘备'] = 2, ['关羽'] = 2, ['张飞'] = 2 }
+        G.pLevels = { ['刘备'] = 4, ['关羽'] = 4, ['张飞'] = 4 }
         saveGame(G)
         storyText = currentPack(G).story or ""
         enterStory()

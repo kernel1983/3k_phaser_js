@@ -314,6 +314,16 @@ local function drawButton(b)
     love.graphics.printf(b.label, b.x - b.w / 2, b.y - 10, b.w, "center")
 end
 
+local function drawFullscreenButton()
+    love.graphics.setColor(0.10, 0.17, 0.38)
+    love.graphics.rectangle("fill", W - 105, 9, 90, 30, 6, 6)
+    love.graphics.setColor(0.20, 0.40, 0.70)
+    love.graphics.rectangle("line", W - 105, 9, 90, 30, 6, 6)
+    love.graphics.setFont(fontName)
+    love.graphics.setColor(1, 1, 1)
+    love.graphics.printf("全屏", W - 105, 16, 90, "center")
+end
+
 local function roundRect(mode, x, y, w, h, r)
     love.graphics.rectangle(mode, x, y, w, h, math.min(r, w / 2, h / 2))
 end
@@ -507,6 +517,7 @@ function love.draw()
         love.graphics.setColor(0.6, 0.8, 1)
         love.graphics.printf("吞食九州", 0, 120, W, "center")
         for _, b in ipairs(buttons) do drawButton(b) end
+        drawFullscreenButton()
         return
     end
 
@@ -521,6 +532,7 @@ function love.draw()
         love.graphics.setColor(1, 1, 1)
         love.graphics.printf(storyText, W / 2 - panelW / 2 + 40, H / 2 - 120, panelW - 80, "left")
         for _, b in ipairs(buttons) do drawButton(b) end
+        drawFullscreenButton()
         return
     end
 
@@ -544,6 +556,7 @@ function love.draw()
         love.graphics.setFont(fontUI)
         love.graphics.setColor(1, 1, 1)
         love.graphics.printf("已选 " .. #selectedCao .. " / 2", 0, H / 2 + 100, W, "center")
+        drawFullscreenButton()
         return
     end
 
@@ -609,6 +622,7 @@ function love.draw()
     love.graphics.setFont(fontName)
     love.graphics.setColor(0.7, 0.75, 0.7)
     love.graphics.print("基本规则：数字大者翻面 | R = 重新开始 | ESC = 返回", 20, H - 22)
+    drawFullscreenButton()
 
     -- result overlay
     if result then
@@ -632,6 +646,12 @@ end
 
 function love.mousepressed(mx, my, button)
     if button ~= 1 then return end
+    -- fullscreen button (top-right)
+    if mx >= W - 105 and mx <= W - 15 and my >= 9 and my <= 39 then
+        local fs = love.window.getFullscreen()
+        love.window.setMode(W, H, { fullscreen = not fs, vsync = 1, fullscreentype = "exclusive" })
+        return
+    end
     -- buttons
     for _, b in ipairs(buttons) do
         if mx >= b.x - b.w / 2 and mx <= b.x + b.w / 2 and my >= b.y - b.h / 2 and my <= b.y + b.h / 2 then

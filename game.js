@@ -272,7 +272,8 @@ class IntroScene extends Phaser.Scene {
   }
   create(){
     if (this.cache.audio.exists('introBgm')) {
-      this.bgm = this.sound.add('introBgm', { loop: true, volume: 0.5 });
+      this.bgm = this.sound.add('introBgm', { loop: true, volume: 0.5, mute: true });
+      this.isMuted = true;
       try { this.bgm.play(); } catch(e){}
       this.input.once('pointerdown', ()=>{ if(this.bgm && !this.bgm.isPlaying) this.bgm.play(); });
     }
@@ -281,6 +282,9 @@ class IntroScene extends Phaser.Scene {
     //bg.setDisplaySize(W, H);
     //const g = this.add.graphics(); g.fillStyle(0x000000,0.35); g.fillRect(0,0,W,H);
     this.add.text(W/2, 120, '九州三国', {fontSize:'44px',color:'#9cf',fontFamily:FONT}).setOrigin(0.5,0);
+    const muteBtn = this.add.rectangle(W-60, 40, 90, 30, 0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+    const muteTxt = this.add.text(W-60, 40, '取消静音', {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+    muteBtn.on('pointerdown', ()=>{ this.isMuted = !this.isMuted; if(this.bgm) this.bgm.setMute(this.isMuted); muteTxt.setText(this.isMuted ? '取消静音' : '静音'); });
 
     let y = 320;
     const save = loadGame();
@@ -330,6 +334,9 @@ class GameScene extends Phaser.Scene {
     if(MOBILE) this.footer.setVisible(false);
     const dbg = this.add.rectangle(W-90, 40, 150, 36, 0x663399).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
     const dbt = this.add.text(W-90, 40, '下一关(debug)', {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+    const muteBtn = this.add.rectangle(W-60, 80, 90, 30, 0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+    const muteTxt = this.add.text(W-60, 80, this.sound.mute ? '取消静音' : '静音', {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+    muteBtn.on('pointerdown', ()=>{ this.sound.mute = !this.sound.mute; muteTxt.setText(this.sound.mute ? '取消静音' : '静音'); });
     dbg.on('pointerdown', ()=>{
       const pack = currentPack();
       const max = (pack && pack.smalls.length) || 1;

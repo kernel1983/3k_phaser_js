@@ -85,6 +85,7 @@ local function cardAt(name, lvl)
     local src = CardsData[name][lvl]
     local c = {}
     for k, v in pairs(src) do c[k] = v end
+    c._frame = math.random(8)
     return c
 end
 
@@ -96,6 +97,7 @@ local handP, handA = {}, {}
 local turn = "player"
 local selected = nil
 local aiTimer = 0
+local animTime = 0
 local result = nil
 local currentCfg = nil
 local scene = "intro"
@@ -103,7 +105,13 @@ local buttons = {}
 local selectedCao = {}
 local storyText = ""
 local bgm = nil
+local storyBgm = nil
+local levelBgm = nil
 local introBg = nil
+local cardImg = nil
+local level1Bg = nil
+local cardSheet = nil
+local cardQuads = {}
 
 -- fonts
 local fontNum, fontName, fontUI, fontTitle
@@ -333,24 +341,52 @@ local function numText(v)
     return tostring(v)
 end
 
-local function drawCardFace(card, x, y, w, h)
-    local ownerColor = card._owner == "ai" and {0.55, 0.16, 0.16} or {0.16, 0.27, 0.62}
+local function drawCardFace(card, x, y, w, h, animated)
+    local ownerColor = {0.06, 0.06, 0.08}
+    local edgeColor = card._owner == "ai" and {0.90, 0.40, 0.40} or {0.45, 0.60, 0.95}
     love.graphics.setColor(0.06, 0.06, 0.08)
     roundRect("fill", x, y, w, h, 8)
     love.graphics.setColor(ownerColor[1], ownerColor[2], ownerColor[3])
     roundRect("fill", x + 3, y + 3, w - 6, h - 6, 6)
+    -- edge color shows owner/status
+    love.graphics.setColor(edgeColor[1], edgeColor[2], edgeColor[3])
+    love.graphics.setLineWidth(2)
+    roundRect("line", x + 1, y + 1, w - 2, h - 2, 8)
     love.graphics.setColor(0.10, 0.10, 0.14)
     roundRect("fill", x + 8, y + h * 0.24, w - 16, h * 0.55, 4)
+    local rw, rh = w - 16, h * 0.55
+    if cardSheet and cardQuads[1] then
+        local fw = cardSheet:getWidth() / 8
+        local ih = cardSheet:getHeight()
+        local sc = rw / fw
+        local dh = ih * sc
+        local dy = y + h * 0.24 + (rh - dh) / 2
+        local frame = animated and ((math.floor(animTime * 8) % 8) + 1) or (card._frame or 1)
+        love.graphics.setScissor(x + 8, y + math.floor(h * 0.24), rw, math.floor(rh))
+        love.graphics.setColor(1, 1, 1, 0.85)
+        love.graphics.draw(cardSheet, cardQuads[frame], x + 8, dy, 0, sc, sc)
+        love.graphics.setScissor()
+    elseif cardImg then
+        local iw, ih = cardImg:getWidth(), cardImg:getHeight()
+        local sc = rw / iw
+        local dh = ih * sc
+        local dy = y + h * 0.24 + (rh - dh) / 2
+        love.graphics.setScissor(x + 8, y + math.floor(h * 0.24), rw, math.floor(rh))
+        love.graphics.setColor(1, 1, 1, 0.85)
+        love.graphics.draw(cardImg, x + 8, dy, 0, sc, sc)
+        love.graphics.setScissor()
+    end
     love.graphics.setColor(1, 1, 1)
     love.graphics.setFont(fontName)
     love.graphics.print(card.name, x + 8, y + 5)
     love.graphics.setFont(fontNum)
     love.graphics.setColor(1, 0.95, 0.6)
-    local nw = 22
-    love.graphics.print(numText(card.top), x + (w - nw) / 2, y + h * 0.26)
-    love.graphics.print(numText(card.left), x + 10, y + h * 0.46)
-    love.graphics.print(numText(card.right), x + w - 26, y + h * 0.46)
-    love.graphics.print(numText(card.bottom), x + (w - nw) / 2, y + h - 30)
+    local fh = fontNum:getHeight()
+    local tt, lt, rt, bt = numText(card.top), numText(card.left), numText(card.right), numText(card.bottom)
+    love.graphics.print(tt, x + (w - fontNum:getWidth(tt)) / 2, y)
+    love.graphics.print(lt, x, y + (h - fh) / 2)
+    love.graphics.print(rt, x + w - fontNum:getWidth(rt), y + (h - fh) / 2)
+    love.graphics.print(bt, x + (w - fontNum:getWidth(bt)) / 2, y + h - fh)
     love.graphics.setFont(fontName)
     love.graphics.setColor(0.8, 0.8, 0.9)
     love.graphics.print("Lv" .. card.level, x + 6, y + h - 22)
@@ -368,7 +404,7 @@ local function drawHand(hand, owner, y, selIdx)
     for i = 1, n do
         local x = x0 + (i - 1) * step
         hand[i]._owner = owner
-        drawCardFace(hand[i], x, y, HAND_W, HAND_H)
+        drawCardFace(hand[i], x, y, HAND_W, HAND_H, selIdx == i)
         if selIdx == i then
             love.graphics.setColor(1, 1, 0.3)
             roundRect("line", x - 3, y - 3, HAND_W + 6, HAND_H + 6, 9)
@@ -377,9 +413,18 @@ local function drawHand(hand, owner, y, selIdx)
 end
 
 -- scene enter functions
+local function playLevelMusic()
+    if bgm then bgm:stop() end
+    if storyBgm then storyBgm:stop() end
+    if levelBgm then levelBgm:stop(); levelBgm:play() end
+end
+
 local function enterIntro()
     scene = "intro"
     clearButtons()
+    if storyBgm then storyBgm:stop() end
+    if levelBgm then levelBgm:stop() end
+    if bgm then bgm:stop(); bgm:play() end
     local save = loadGame()
     local y = 320
     if save then
@@ -390,6 +435,7 @@ local function enterIntro()
                 selectedCao = {}
                 enterSelection()
             else
+                playLevelMusic()
                 newMatch()
                 scene = "game"
             end
@@ -418,12 +464,17 @@ end
 function enterStory()
     scene = "story"
     clearButtons()
+    if bgm then bgm:stop() end
+    if levelBgm then levelBgm:stop() end
+    if storyBgm then storyBgm:stop(); storyBgm:play() end
     storyText = (currentPack(G) and currentPack(G).story) or ""
     addButton(W / 2, H / 2 + 120, 160, 46, "继续", function()
+        if storyBgm then storyBgm:stop() end
         if G.big == 2 and G.small == 2 then
             selectedCao = {}
             enterSelection()
         else
+            playLevelMusic()
             newMatch()
             scene = "game"
         end
@@ -452,6 +503,8 @@ function enterSelection()
     end
     addButton(W / 2, H / 2 + 180, 180, 46, "确认出战", function()
         if #selectedCao ~= 2 then return end
+        if storyBgm then storyBgm:stop() end
+        playLevelMusic()
         G.selectedCao = {}
         for i = 1, 2 do G.selectedCao[i] = selectedCao[i] end
         saveGame(G)
@@ -463,13 +516,14 @@ end
 local function enterGame()
     scene = "game"
     clearButtons()
+    playLevelMusic()
     newMatch()
 end
 
 -- love callbacks
 function love.load()
     math.randomseed(os.time())
-    fontNum = love.graphics.newFont(22)
+    fontNum = love.graphics.newFont(16)
     fontName = loadCJK(14)
     fontUI = loadCJK(18)
     fontTitle = loadCJK(44)
@@ -480,14 +534,41 @@ function love.load()
         bgm:setVolume(0.5)
         pcall(function() bgm:play() end)
     end
+    local ok2, src2 = pcall(love.audio.newSource, "level1_intro.ogg", "stream")
+    if ok2 then
+        storyBgm = src2
+        storyBgm:setLooping(true)
+        storyBgm:setVolume(0.5)
+    end
+    local ok3, src3 = pcall(love.audio.newSource, "level1.ogg", "stream")
+    if ok3 then
+        levelBgm = src3
+        levelBgm:setLooping(true)
+        levelBgm:setVolume(0.5)
+    end
     if love.filesystem.getInfo("intro.png") then
         introBg = love.graphics.newImage("intro.png")
+    end
+    if love.filesystem.getInfo("guanyu_frames.png") then
+        cardSheet = love.graphics.newImage("guanyu_frames.png")
+        local fw = cardSheet:getWidth() / 8
+        for i = 1, 8 do
+            cardQuads[i] = love.graphics.newQuad((i - 1) * fw, 0, fw, cardSheet:getHeight(), cardSheet:getDimensions())
+        end
+    elseif love.filesystem.getInfo("guanyu2.png") then
+        cardImg = love.graphics.newImage("guanyu2.png")
+    elseif love.filesystem.getInfo("guanyu.png") then
+        cardImg = love.graphics.newImage("guanyu.png")
+    end
+    if love.filesystem.getInfo("level1.png") then
+        level1Bg = love.graphics.newImage("level1.png")
     end
     G = loadGame() or defaultG()
     enterIntro()
 end
 
 function love.update(dt)
+    animTime = animTime + dt
     if scene ~= "game" then return end
     for i = 1, 9 do
         local c = board[i]
@@ -561,6 +642,10 @@ function love.draw()
     end
 
     -- game scene
+    if G and G.big == 1 and level1Bg then
+        love.graphics.setColor(1, 1, 1)
+        love.graphics.draw(level1Bg, 0, 0, 0, W / level1Bg:getWidth(), H / level1Bg:getHeight())
+    end
     -- scores
     love.graphics.setFont(fontUI)
     love.graphics.setColor(0.95, 0.45, 0.45)

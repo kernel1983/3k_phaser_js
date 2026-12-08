@@ -8,6 +8,8 @@ local GAP = 10
 local BOARD_X, BOARD_Y = 310, 130
 local HAND_W, HAND_H = 100, 133
 
+local CELL_NAMES = {"雍州", "冀州", "兖州", "梁州", "豫州", "青州", "荆州", "扬州", "徐州"}
+
 local DIRS = {
     {dx = 0, dy = -1, side = "top"},
     {dx = -1, dy = 0, side = "left"},
@@ -20,6 +22,15 @@ local GENERAL_LEVEL = {
     ['朱灵']=3,['露昭']=3,['纪灵']=3,['张勋']=2,['陈纪']=2,['雷薄']=2,['陈兰']=2,['韩暹']=2,
     ['典韦']=8,['许褚']=7,['夏侯惇']=7,['夏侯渊']=6,['李典']=5,['乐进']=5,['于禁']=6,['曹洪']=5,['曹仁']=6,
     ['吕布']=9,['陈宫']=4,['张辽']=7,['高顺']=6,['赤兔马']=9,['袁术']=2,
+    ['简雍']=3,['孙乾']=3,['糜竺']=3,['甘夫人']=2,['糜夫人']=2,['车仗护卫']=2,
+    ['颜良']=7,['文丑']=7,['孔秀']=4,['韩福']=5,['孟坦']=4,['卞喜']=4,['王植']=4,['秦琪']=5,
+    ['赵云']=8,['诸葛亮']=9,['徐庶']=7,['庞统']=8,['法正']=7,['黄忠']=8,['魏延']=7,
+    ['周仓']=6,['关平']=6,['廖化']=5,['鲁肃']=5,['周瑜']=8,['黄盖']=7,['程普']=6,
+    ['邢道荣']=5,['刘度']=3,['赵范']=3,['陈应']=4,['鲍隆']=4,['金旋']=4,['巩志']=4,['韩玄']=4,
+    ['张鲁']=6,['张任']=7,['刘循']=4,['严颜']=7,['马超']=9,['马岱']=7,['刘璋']=4,
+    ['姜维']=8,['王平']=6,['马谡']=5,['张郃']=8,['司马懿']=9,['司马师']=7,['司马昭']=7,
+    ['杨仪']=5,['张翼']=5,['夏侯霸']=6,['诸葛瞻']=6,['曹操']=9,['蔡瑁']=5,['张允']=5,
+    ['夏侯杰']=4,['徐晃']=7,['张松']=4,
 }
 
 local function defaultG()
@@ -44,7 +55,7 @@ local function loadGame()
             for name in rest:gmatch("[^,]+") do g.selectedCao[#g.selectedCao + 1] = name end
         elseif line:match(":") then
             local k, v = line:match("^(.-):(%d+)$")
-            if k and v and g.pLevels[k] ~= nil then g.pLevels[k] = tonumber(v) end
+            if k and v then g.pLevels[k] = tonumber(v) end
         else
             -- first two lines are big/small
         end
@@ -58,14 +69,16 @@ local function loadGame()
             elseif idx == 2 then g.small = tonumber(line) or 1 end
         end
     end
+    if not Levels[g.big] then g.big = 1; g.small = 1 end
+    local pack = Levels[g.big]
+    if not pack or not pack.smalls[g.small] then g.small = 1 end
     return g
 end
 
 local function cardLevel(name, G)
-    if name == '刘备' or name == '关羽' or name == '张飞' then
-        return (G.pLevels[name] or 1)
-    end
-    return GENERAL_LEVEL[name] or 1
+    if G.pLevels[name] then return G.pLevels[name] end
+    if GENERAL_LEVEL[name] then return GENERAL_LEVEL[name] end
+    return math.min(10, 1 + (G.big or 1) + math.floor(((G.small or 1) - 1) / 2))
 end
 
 local function currentPack(G)
@@ -77,12 +90,40 @@ local function levelConfig(G, small)
     if not pack then return nil end
     local sl = pack.smalls[small]
     if not sl then return nil end
-    return { title = pack.title, sub = sl.sub, enemies = sl.enemies, player = sl.player }
+    return { title = pack.title, sub = sl.sub, story = sl.story, enemies = sl.enemies, player = sl.player }
+end
+
+local ELEMENT_LIST = {"None", "Fire", "Water", "Earth", "Wind"}
+
+local function nameHash(name)
+    local h = 7
+    for i = 1, #name do
+        h = (h * 131 + name:byte(i)) % 1000003
+    end
+    return h
+end
+
+local function fallbackCard(name, lvl)
+    local h = nameHash(name)
+    local base = 2 + (h % 4) + math.floor(lvl / 2)
+    local function side(seed)
+        local v = base + (math.floor(h / seed) % 3) - 1
+        return math.max(1, math.min(10, v))
+    end
+    return {
+        name = name,
+        level = lvl,
+        top = side(1),
+        left = side(7),
+        right = side(13),
+        bottom = side(29),
+        element = ELEMENT_LIST[(h % #ELEMENT_LIST) + 1],
+    }
 end
 
 local function cardAt(name, lvl)
     lvl = math.min(10, math.max(1, lvl))
-    local src = CardsData[name][lvl]
+    local src = (CardsData[name] and CardsData[name][lvl]) or fallbackCard(name, lvl)
     local c = {}
     for k, v in pairs(src) do c[k] = v end
     c._frame = math.random(8)
@@ -99,6 +140,7 @@ local selected = nil
 local aiTimer = 0
 local animTime = 0
 local result = nil
+local nextG = nil
 local currentCfg = nil
 local scene = "intro"
 local buttons = {}
@@ -114,7 +156,7 @@ local cardSheet = nil
 local cardQuads = {}
 
 -- fonts
-local fontNum, fontName, fontUI, fontTitle
+local fontNum, fontName, fontUI, fontTitle, fontSmall
 
 local function loadCJK(size)
     local bundled = {"wqy-microhei.ttc", "msyh.ttc", "simhei.ttf", "NotoSansSC-Regular.otf"}
@@ -186,13 +228,7 @@ local function newMatch()
         G.small = 1
         currentCfg = levelConfig(G, 1)
     end
-    local playerNames
-    if G.big == 2 and G.small == 2 then
-        local picks = (G.selectedCao and #G.selectedCao == 2) and G.selectedCao or {"典韦", "许褚"}
-        playerNames = {"刘备", "关羽", "张飞", picks[1], picks[2]}
-    else
-        playerNames = (currentCfg.player and #currentCfg.player > 0) and currentCfg.player or {"刘备", "关羽", "张飞", "朱灵", "露昭"}
-    end
+    local playerNames = (currentCfg.player and #currentCfg.player > 0) and currentCfg.player or {"刘备", "关羽", "张飞", "朱灵", "露昭"}
     handP, handA = {}, {}
     for _, name in ipairs(playerNames) do handP[#handP + 1] = cardAt(name, cardLevel(name, G)) end
     for _, name in ipairs(currentCfg.enemies) do handA[#handA + 1] = cardAt(name, cardLevel(name, G)) end
@@ -211,16 +247,54 @@ local function score(owner)
     return s + #hand
 end
 
+local function copyG(g)
+    local n = { big = g.big, small = g.small, pLevels = {}, selectedCao = nil }
+    for k, v in pairs(g.pLevels) do n.pLevels[k] = v end
+    if g.selectedCao then
+        n.selectedCao = {}
+        for i, v in ipairs(g.selectedCao) do n.selectedCao[i] = v end
+    end
+    return n
+end
+
+local function advanceOnWin(G)
+    local pack = currentPack(G)
+    local max = (pack and #pack.smalls) or 1
+    if G.small < max then
+        G.small = G.small + 1
+    else
+        for k in pairs(G.pLevels) do G.pLevels[k] = math.min(10, G.pLevels[k] + 1) end
+        if Levels[G.big + 1] then
+            G.big = G.big + 1
+            G.small = 1
+        else
+            G.small = max
+        end
+    end
+    saveGame(G)
+end
+
 local function checkEnd()
     local filled = 0
     for i = 1, 9 do if board[i] then filled = filled + 1 end end
     if filled == 9 then
         local ps, as = score("player"), score("ai")
-        if ps > as then result = "你赢了!  " .. ps .. " : " .. as
+        if ps > as then
+            result = "你赢了!  " .. ps .. " : " .. as
+            nextG = copyG(G)
+            advanceOnWin(nextG)
         elseif ps < as then result = "你输了...  " .. ps .. " : " .. as
         else result = "平局  " .. ps .. " : " .. as end
         turn = "over"
     end
+end
+
+local function forceWin()
+    if result then return end
+    result = "你赢了!  9 : 0"
+    nextG = copyG(G)
+    advanceOnWin(nextG)
+    turn = "over"
 end
 
 local function placeCard(owner, handIdx, cellIdx)
@@ -288,23 +362,6 @@ local function aiMove()
     if best then placeCard("ai", best[1], best[2]) end
 end
 
-local function advanceOnWin(G)
-    local pack = currentPack(G)
-    local max = (pack and #pack.smalls) or 1
-    if G.small < max then
-        G.small = G.small + 1
-    else
-        for k in pairs(G.pLevels) do G.pLevels[k] = math.min(10, G.pLevels[k] + 1) end
-        if Levels[G.big + 1] then
-            G.big = G.big + 1
-            G.small = 1
-        else
-            G.small = max
-        end
-    end
-    saveGame(G)
-end
-
 -- UI helpers
 local function addButton(x, y, w, h, label, cb)
     buttons[#buttons + 1] = { x = x, y = y, w = w or 220, h = h or 50, label = label, cb = cb }
@@ -320,6 +377,20 @@ local function drawButton(b)
     love.graphics.setFont(fontUI)
     love.graphics.setColor(1, 1, 1)
     love.graphics.printf(b.label, b.x - b.w / 2, b.y - 10, b.w, "center")
+end
+
+local function getResultButtons()
+    local win = result and result:match("^你赢了")
+    if win then
+        return {
+            { x = W / 2 - 120, y = H / 2 + 60, w = 200, h = 46, label = "进入下一关", action = "next" },
+            { x = W / 2 + 120, y = H / 2 + 60, w = 200, h = 46, label = "重玩", action = "replay" },
+        }
+    end
+    return {
+        { x = W / 2 - 120, y = H / 2 + 60, w = 200, h = 46, label = "重新挑战", action = "retry" },
+        { x = W / 2 + 120, y = H / 2 + 60, w = 200, h = 46, label = "退出", action = "exit" },
+    }
 end
 
 local function drawFullscreenButton()
@@ -377,8 +448,10 @@ local function drawCardFace(card, x, y, w, h, animated)
         love.graphics.setScissor()
     end
     love.graphics.setColor(1, 1, 1)
-    love.graphics.setFont(fontName)
-    love.graphics.print(card.name, x + 8, y + 5)
+    local nf = fontName
+    if fontName:getWidth(card.name) > w - 14 then nf = fontSmall end
+    love.graphics.setFont(nf)
+    love.graphics.print(card.name, x + 6, y + 5)
     love.graphics.setFont(fontNum)
     love.graphics.setColor(1, 0.95, 0.6)
     local fh = fontNum:getHeight()
@@ -431,14 +504,7 @@ local function enterIntro()
         addButton(W / 2, y, 220, 50, "继续游戏", function()
             if bgm then bgm:stop() end
             G = save
-            if G.big == 2 and G.small == 2 then
-                selectedCao = {}
-                enterSelection()
-            else
-                playLevelMusic()
-                newMatch()
-                scene = "game"
-            end
+            enterStory()
         end)
         y = y + 70
     end
@@ -446,7 +512,6 @@ local function enterIntro()
         if bgm then bgm:stop() end
         G = defaultG()
         saveGame(G)
-        storyText = currentPack(G).story or ""
         enterStory()
     end)
     addButton(W / 2, y + 70, 220, 50, "第二大关 (debug)", function()
@@ -456,7 +521,15 @@ local function enterIntro()
         G.small = 1
         G.pLevels = { ['刘备'] = 4, ['关羽'] = 4, ['张飞'] = 4 }
         saveGame(G)
-        storyText = currentPack(G).story or ""
+        enterStory()
+    end)
+    addButton(W / 2, y + 140, 220, 50, "第三大关 (debug)", function()
+        if bgm then bgm:stop() end
+        G = defaultG()
+        G.big = 3
+        G.small = 1
+        G.pLevels = { ['刘备'] = 5, ['关羽'] = 5, ['张飞'] = 5 }
+        saveGame(G)
         enterStory()
     end)
 end
@@ -467,17 +540,24 @@ function enterStory()
     if bgm then bgm:stop() end
     if levelBgm then levelBgm:stop() end
     if storyBgm then storyBgm:stop(); storyBgm:play() end
-    storyText = (currentPack(G) and currentPack(G).story) or ""
-    addButton(W / 2, H / 2 + 120, 160, 46, "继续", function()
+    currentCfg = levelConfig(G, G.small)
+    local pack = currentPack(G)
+    local parts = {}
+    if pack and pack.story and pack.story ~= "" then parts[#parts + 1] = pack.story end
+    if currentCfg and currentCfg.story and currentCfg.story ~= "" then
+        parts[#parts + 1] = currentCfg.story
+    end
+    if currentCfg then
+        local player = (currentCfg.player and #currentCfg.player > 0) and currentCfg.player or {"刘备", "关羽", "张飞"}
+        parts[#parts + 1] = "我方：" .. table.concat(player, "、")
+        parts[#parts + 1] = "敌方：" .. table.concat(currentCfg.enemies, "、")
+    end
+    storyText = table.concat(parts, "\n\n")
+    addButton(W / 2, H / 2 + 170, 160, 46, "继续", function()
         if storyBgm then storyBgm:stop() end
-        if G.big == 2 and G.small == 2 then
-            selectedCao = {}
-            enterSelection()
-        else
-            playLevelMusic()
-            newMatch()
-            scene = "game"
-        end
+        playLevelMusic()
+        newMatch()
+        scene = "game"
     end)
 end
 
@@ -527,6 +607,7 @@ function love.load()
     fontName = loadCJK(14)
     fontUI = loadCJK(18)
     fontTitle = loadCJK(44)
+    fontSmall = loadCJK(10)
     local ok, src = pcall(love.audio.newSource, "intro.ogg", "stream")
     if ok then
         bgm = src
@@ -578,7 +659,6 @@ function love.update(dt)
         aiTimer = aiTimer - dt
         if aiTimer <= 0 then
             aiMove()
-            if result and result:match("^你赢了") then advanceOnWin(G) end
             if turn == "ai" then turn = "player"; aiTimer = 0 end
         end
     end
@@ -671,6 +751,11 @@ function love.draw()
         local x, y, w, h = cellRect(i)
         love.graphics.setColor(0.05, 0.10, 0.07)
         roundRect("fill", x, y, w, h, 6)
+        if not board[i] then
+            love.graphics.setFont(fontUI)
+            love.graphics.setColor(0.45, 0.60, 0.45, 0.85)
+            love.graphics.printf(CELL_NAMES[i], x, y + h / 2 - fontUI:getHeight() / 2, w, "center")
+        end
         if turn == "player" and selected and not board[i] then
             local mx, my = love.mouse.getPosition()
             if mx >= x and mx <= x + w and my >= y and my <= y + h then
@@ -708,6 +793,9 @@ function love.draw()
     love.graphics.setColor(0.7, 0.75, 0.7)
     love.graphics.print("基本规则：数字大者翻面 | R = 重新开始 | ESC = 返回", 20, H - 22)
     drawFullscreenButton()
+    if not result then
+        drawButton({ x = W - 60, y = 60, w = 90, h = 30, label = "立即胜利" })
+    end
 
     -- result overlay
     if result then
@@ -720,12 +808,13 @@ function love.draw()
         local win = result:match("^你赢了")
         local lose = result:match("^你输了")
         if win then
-            love.graphics.printf("主角升级！进入下一关", 0, H / 2 - 20, W, "center")
+            love.graphics.printf("胜利！进入下一关或重玩", 0, H / 2 - 20, W, "center")
         elseif lose then
-            love.graphics.printf("战败！读取存档重试", 0, H / 2 - 20, W, "center")
+            love.graphics.printf("战败！重新挑战或退出", 0, H / 2 - 20, W, "center")
         else
-            love.graphics.printf("平局", 0, H / 2 - 20, W, "center")
+            love.graphics.printf("平局！重新挑战或退出", 0, H / 2 - 20, W, "center")
         end
+        for _, b in ipairs(getResultButtons()) do drawButton(b) end
     end
 end
 
@@ -737,6 +826,11 @@ function love.mousepressed(mx, my, button)
         love.window.setMode(W, H, { fullscreen = not fs, vsync = 1, fullscreentype = "exclusive" })
         return
     end
+    -- debug instant win (below fullscreen button)
+    if scene == "game" and not result and mx >= W - 105 and mx <= W - 15 and my >= 45 and my <= 75 then
+        forceWin()
+        return
+    end
     -- buttons
     for _, b in ipairs(buttons) do
         if mx >= b.x - b.w / 2 and mx <= b.x + b.w / 2 and my >= b.y - b.h / 2 and my <= b.y + b.h / 2 then
@@ -745,6 +839,25 @@ function love.mousepressed(mx, my, button)
         end
     end
     if scene ~= "game" then return end
+    if result then
+        for _, b in ipairs(getResultButtons()) do
+            if mx >= b.x - b.w / 2 and mx <= b.x + b.w / 2 and my >= b.y - b.h / 2 and my <= b.y + b.h / 2 then
+                if b.action == "next" then
+                    if nextG then G = nextG end
+                    nextG = nil
+                    enterStory()
+                elseif b.action == "replay" or b.action == "retry" then
+                    nextG = nil
+                    newMatch()
+                elseif b.action == "exit" then
+                    nextG = nil
+                    enterIntro()
+                end
+                return
+            end
+        end
+        return
+    end
     if turn ~= "player" then return end
     local n = #handP
     if n > 0 then
@@ -765,7 +878,6 @@ function love.mousepressed(mx, my, button)
         local ci = cellAt(mx, my)
         if ci and not board[ci] then
             if placeCard("player", selected, ci) then
-                if result and result:match("^你赢了") then advanceOnWin(G) end
                 turn = "ai"
                 aiTimer = 0.8
             end
@@ -785,11 +897,6 @@ function love.keypressed(key)
         if G.small < max then G.small = G.small + 1
         elseif Levels[G.big + 1] then G.big = G.big + 1; G.small = 1 end
         saveGame(G)
-        if G.big == 2 and G.small == 2 then
-            selectedCao = {}
-            enterSelection()
-        else
-            newMatch()
-        end
+        enterStory()
     end
 end

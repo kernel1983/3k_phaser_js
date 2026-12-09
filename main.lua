@@ -1,6 +1,8 @@
 local CardsData = require("cards_data")
 local Levels = require("levels")
 
+local DEBUG = rawget(_G, "DEBUG_MODE") == true
+
 -- layout
 local W, H = 1000, 760
 local CELL_W, CELL_H = 120, 160
@@ -26,19 +28,41 @@ local GENERAL_LEVEL = {
     ['颜良']=7,['文丑']=7,['孔秀']=4,['韩福']=5,['孟坦']=4,['卞喜']=4,['王植']=4,['秦琪']=5,
     ['赵云']=8,['诸葛亮']=9,['徐庶']=7,['庞统']=8,['法正']=7,['黄忠']=8,['魏延']=7,
     ['周仓']=6,['关平']=6,['廖化']=5,['鲁肃']=5,['周瑜']=8,['黄盖']=7,['程普']=6,
+    ['韩当']=6,['蒋钦']=6,['甘宁']=8,['凌统']=7,['周泰']=7,
+    ['满宠']=6,['吕常']=5,['庞德']=8,['马良']=5,['王甫']=5,['董超']=4,['董衡']=4,
+    ['陆逊']=9,['朱然']=7,['徐盛']=7,['潘璋']=6,['黄权']=5,['吴班']=5,['冯习']=5,['张南']=5,
     ['邢道荣']=5,['刘度']=3,['赵范']=3,['陈应']=4,['鲍隆']=4,['金旋']=4,['巩志']=4,['韩玄']=4,
     ['张鲁']=6,['张任']=7,['刘循']=4,['严颜']=7,['马超']=9,['马岱']=7,['刘璋']=4,
-    ['姜维']=8,['王平']=6,['马谡']=5,['张郃']=8,['司马懿']=9,['司马师']=7,['司马昭']=7,
+    ['姜维']=8,['张苞']=8,['关兴']=8,['王平']=6,['马谡']=5,['张郃']=8,['司马懿']=9,['司马师']=7,['司马昭']=7,
     ['杨仪']=5,['张翼']=5,['夏侯霸']=6,['诸葛瞻']=6,['曹操']=9,['蔡瑁']=5,['张允']=5,
     ['夏侯杰']=4,['徐晃']=7,['张松']=4,
+    ['貂蝉']=7,['孙尚香']=7,['大乔']=6,['小乔']=7,['甄姬']=6,['蔡文姬']=5,
+    ['黄月英']=8,['祝融夫人']=7,['吴苋']=4,['关银屏']=7,['卞夫人']=4,['吴国太']=5,
+}
+
+local CORE_NAMES = {"刘备", "关羽", "张飞", "赵云", "诸葛亮"}
+
+local DEPART_AFTER = {
+    ['张飞'] = 10,
+    ['关羽'] = 10,
+    ['刘备'] = 11,
+    ['诸葛亮'] = 12,
 }
 
 local function defaultG()
-    return { big = 1, small = 1, pLevels = { ['刘备'] = 3, ['关羽'] = 3, ['张飞'] = 3 }, selectedCao = nil }
+    return {
+        big = 1,
+        small = 1,
+        pLevels = {
+            ['刘备'] = 3, ['关羽'] = 3, ['张飞'] = 3,
+            ['赵云'] = 3, ['诸葛亮'] = 3,
+        },
+        selectedCao = nil,
+    }
 end
 
 local function saveGame(G)
-    local lines = { tostring(G.big), tostring(G.small) }
+    local lines = { "VER:2", tostring(G.big), tostring(G.small) }
     for k, v in pairs(G.pLevels) do lines[#lines + 1] = k .. ":" .. v end
     if G.selectedCao then lines[#lines + 1] = "CAO:" .. table.concat(G.selectedCao, ",") end
     love.filesystem.write("save.txt", table.concat(lines, "\n"))
@@ -48,8 +72,12 @@ local function loadGame()
     if not love.filesystem.getInfo("save.txt") then return nil end
     local content = love.filesystem.read("save.txt")
     local g = defaultG()
+    local saveVer = 0
     for line in content:gmatch("[^\r\n]+") do
-        if line:match("^CAO:") then
+        local ver = line:match("^VER:(%d+)$")
+        if ver then
+            saveVer = tonumber(ver)
+        elseif line:match("^CAO:") then
             local rest = line:sub(5)
             g.selectedCao = {}
             for name in rest:gmatch("[^,]+") do g.selectedCao[#g.selectedCao + 1] = name end
@@ -69,9 +97,27 @@ local function loadGame()
             elseif idx == 2 then g.small = tonumber(line) or 1 end
         end
     end
+    -- old saves: 北伐/司马懿 shifted down by two after adding 襄樊、夷陵
+    if saveVer < 2 then
+        if g.big == 10 then g.big = 12
+        elseif g.big == 11 then g.big = 13 end
+    end
+    if not content:find("赵云:", 1, true) then
+        g.pLevels['赵云'] = math.min(10, 3 + math.max(0, g.big - 1))
+    end
+    if not content:find("诸葛亮:", 1, true) then
+        g.pLevels['诸葛亮'] = math.min(10, 3 + math.max(0, g.big - 1))
+    end
     if not Levels[g.big] then g.big = 1; g.small = 1 end
     local pack = Levels[g.big]
-    if not pack or not pack.smalls[g.small] then g.small = 1 end
+    if not pack.smalls[g.small] then
+        if g.small > #pack.smalls and Levels[g.big + 1] then
+            g.big = g.big + 1
+            g.small = 1
+        else
+            g.small = math.max(1, math.min(g.small, #pack.smalls))
+        end
+    end
     return g
 end
 
@@ -85,12 +131,29 @@ local function currentPack(G)
     return Levels[G.big]
 end
 
+local function levelUpCore(G)
+    for _, name in ipairs(CORE_NAMES) do
+        local last = DEPART_AFTER[name]
+        if not last or G.big <= last then
+            G.pLevels[name] = math.min(10, (G.pLevels[name] or 1) + 1)
+        end
+    end
+end
+
+local function enemyLevel(name, G)
+    local lvl = cardLevel(name, G)
+    if GENERAL_LEVEL[name] then
+        lvl = lvl + math.floor(((G.big or 1) - 1) / 4)
+    end
+    return math.min(10, math.max(1, lvl))
+end
+
 local function levelConfig(G, small)
     local pack = currentPack(G)
     if not pack then return nil end
     local sl = pack.smalls[small]
     if not sl then return nil end
-    return { title = pack.title, sub = sl.sub, story = sl.story, enemies = sl.enemies, player = sl.player }
+    return { title = pack.title, sub = sl.sub, story = sl.story, enemies = sl.enemies, player = sl.player, female = sl.female, enemyStats = sl.enemyStats }
 end
 
 local ELEMENT_LIST = {"None", "Fire", "Water", "Earth", "Wind"}
@@ -145,6 +208,7 @@ local currentCfg = nil
 local scene = "intro"
 local buttons = {}
 local selectedCao = {}
+local selectedFemale = nil
 local storyText = ""
 local bgm = nil
 local storyBgm = nil
@@ -220,7 +284,41 @@ local function sideValue(card, side, cellIdx)
     return card[side]
 end
 
+local function stateCardToken(card)
+    return string.format("%d,%d,%d,%d", card.top or 0, card.bottom or 0, card.left or 0, card.right or 0)
+end
+
+local function printState()
+    if not DEBUG or not G or not currentCfg then return end
+    local boardTokens = {}
+    for i = 1, 9 do
+        local cell = board[i]
+        if cell then
+            local owner = (cell.owner == "player") and 0 or 1
+            local c = cell.card
+            boardTokens[i] = string.format("%d:%d,%d,%d,%d", owner, c.top or 0, c.bottom or 0, c.left or 0, c.right or 0)
+        else
+            boardTokens[i] = "_"
+        end
+    end
+    local p0, p1 = {}, {}
+    for _, card in ipairs(handP) do p0[#p0 + 1] = stateCardToken(card) end
+    for _, card in ipairs(handA) do p1[#p1 + 1] = stateCardToken(card) end
+    local t = (turn == "ai") and 1 or 0
+    local line = string.format("STATE|%d|%s|%s|%s|big=%d|small=%d",
+        t, table.concat(boardTokens, ";"), table.concat(p0, ";"), table.concat(p1, ";"),
+        G.big or 0, G.small or 0)
+    if io and io.stdout then
+        io.stdout:write(line .. "\n")
+        io.stdout:flush()
+    else
+        io.write(line .. "\n")
+        io.flush()
+    end
+end
+
 local function newMatch()
+    buttons = {}
     board = {}
     for i = 1, 9 do board[i] = nil end
     currentCfg = levelConfig(G, G.small)
@@ -229,13 +327,39 @@ local function newMatch()
         currentCfg = levelConfig(G, 1)
     end
     local playerNames = (currentCfg.player and #currentCfg.player > 0) and currentCfg.player or {"刘备", "关羽", "张飞", "朱灵", "露昭"}
+    local names = {}
+    for _, name in ipairs(playerNames) do names[#names + 1] = name end
+    if selectedFemale and currentCfg.female then
+        local valid = false
+        for _, name in ipairs(currentCfg.female) do
+            if name == selectedFemale then valid = true break end
+        end
+        if valid then
+            local already = false
+            for _, name in ipairs(names) do
+                if name == selectedFemale then already = true break end
+            end
+            if not already then
+                if #names == 0 then names[1] = selectedFemale else names[#names] = selectedFemale end
+            end
+        end
+    end
     handP, handA = {}, {}
-    for _, name in ipairs(playerNames) do handP[#handP + 1] = cardAt(name, cardLevel(name, G)) end
-    for _, name in ipairs(currentCfg.enemies) do handA[#handA + 1] = cardAt(name, cardLevel(name, G)) end
+    for _, name in ipairs(names) do handP[#handP + 1] = cardAt(name, cardLevel(name, G)) end
+    for _, name in ipairs(currentCfg.enemies) do
+        local c = cardAt(name, enemyLevel(name, G))
+        local ov = currentCfg.enemyStats and currentCfg.enemyStats[name]
+        if ov then
+            c.top, c.bottom, c.left, c.right = ov.top, ov.bottom, ov.left, ov.right
+            if ov.level then c.level = ov.level end
+        end
+        handA[#handA + 1] = c
+    end
     turn = "player"
     selected = nil
     aiTimer = 0
     result = nil
+    printState()
 end
 
 local function score(owner)
@@ -263,7 +387,7 @@ local function advanceOnWin(G)
     if G.small < max then
         G.small = G.small + 1
     else
-        for k in pairs(G.pLevels) do G.pLevels[k] = math.min(10, G.pLevels[k] + 1) end
+        levelUpCore(G)
         if Levels[G.big + 1] then
             G.big = G.big + 1
             G.small = 1
@@ -492,6 +616,17 @@ local function playLevelMusic()
     if levelBgm then levelBgm:stop(); levelBgm:play() end
 end
 
+local function debugStartBig(big)
+    if bgm then bgm:stop() end
+    G = defaultG()
+    G.big = big
+    G.small = 1
+    local lvl = math.min(10, 3 + (big - 1))
+    G.pLevels = { ['刘备'] = lvl, ['关羽'] = lvl, ['张飞'] = lvl, ['赵云'] = lvl, ['诸葛亮'] = lvl }
+    saveGame(G)
+    enterStory()
+end
+
 local function enterIntro()
     scene = "intro"
     clearButtons()
@@ -499,7 +634,7 @@ local function enterIntro()
     if levelBgm then levelBgm:stop() end
     if bgm then bgm:stop(); bgm:play() end
     local save = loadGame()
-    local y = 320
+    local y = DEBUG and 270 or 320
     if save then
         addButton(W / 2, y, 220, 50, "继续游戏", function()
             if bgm then bgm:stop() end
@@ -514,29 +649,28 @@ local function enterIntro()
         saveGame(G)
         enterStory()
     end)
-    addButton(W / 2, y + 70, 220, 50, "第二大关 (debug)", function()
-        if bgm then bgm:stop() end
-        G = defaultG()
-        G.big = 2
-        G.small = 1
-        G.pLevels = { ['刘备'] = 4, ['关羽'] = 4, ['张飞'] = 4 }
-        saveGame(G)
-        enterStory()
-    end)
-    addButton(W / 2, y + 140, 220, 50, "第三大关 (debug)", function()
-        if bgm then bgm:stop() end
-        G = defaultG()
-        G.big = 3
-        G.small = 1
-        G.pLevels = { ['刘备'] = 5, ['关羽'] = 5, ['张飞'] = 5 }
-        saveGame(G)
-        enterStory()
-    end)
+    if DEBUG then
+        local cols = 4
+        local bw, bh = 200, 40
+        local gapX, gapY = 30, 14
+        local y0 = 430
+        for big = 1, #Levels do
+            local row = math.floor((big - 1) / cols)
+            local col = (big - 1) % cols
+            local rowCount = math.min(cols, #Levels - row * cols)
+            local rowW = rowCount * bw + (rowCount - 1) * gapX
+            local x = W / 2 - rowW / 2 + bw / 2 + col * (bw + gapX)
+            local yb = y0 + row * (bh + gapY)
+            local name = Levels[big].title:gsub("^第%d+大关：", "")
+            addButton(x, yb, bw, bh, tostring(big) .. ". " .. name, function() debugStartBig(big) end)
+        end
+    end
 end
 
 function enterStory()
     scene = "story"
     clearButtons()
+    selectedFemale = nil
     if bgm then bgm:stop() end
     if levelBgm then levelBgm:stop() end
     if storyBgm then storyBgm:stop(); storyBgm:play() end
@@ -551,10 +685,40 @@ function enterStory()
         local player = (currentCfg.player and #currentCfg.player > 0) and currentCfg.player or {"刘备", "关羽", "张飞"}
         parts[#parts + 1] = "我方：" .. table.concat(player, "、")
         parts[#parts + 1] = "敌方：" .. table.concat(currentCfg.enemies, "、")
+        if currentCfg.female and #currentCfg.female > 0 then
+            parts[#parts + 1] = "可选女将：" .. table.concat(currentCfg.female, "、")
+        end
     end
     storyText = table.concat(parts, "\n\n")
     addButton(W / 2, H / 2 + 170, 160, 46, "继续", function()
         if storyBgm then storyBgm:stop() end
+        if currentCfg and currentCfg.female and #currentCfg.female > 0 then
+            enterFemaleSelect()
+        else
+            playLevelMusic()
+            newMatch()
+            scene = "game"
+        end
+    end)
+end
+
+function enterFemaleSelect()
+    scene = "femaleSelect"
+    clearButtons()
+    selectedFemale = nil
+    local opts = (currentCfg and currentCfg.female) or {}
+    local step = 140
+    local x0 = W / 2 - (#opts - 1) * step / 2
+    for i, name in ipairs(opts) do
+        local x = x0 + (i - 1) * step
+        addButton(x, H / 2 - 80, 120, 80, name, function()
+            selectedFemale = (selectedFemale == name) and nil or name
+        end)
+    end
+    addButton(W / 2, H / 2 + 70, 180, 46, "不选女将", function()
+        selectedFemale = nil
+    end)
+    addButton(W / 2, H / 2 + 140, 180, 46, "确认出战", function()
         playLevelMusic()
         newMatch()
         scene = "game"
@@ -603,6 +767,9 @@ end
 -- love callbacks
 function love.load()
     math.randomseed(os.time())
+    if io and io.stdout then
+        pcall(function() io.stdout:setvbuf("no") end)
+    end
     fontNum = love.graphics.newFont(16)
     fontName = loadCJK(14)
     fontUI = loadCJK(18)
@@ -660,6 +827,7 @@ function love.update(dt)
         if aiTimer <= 0 then
             aiMove()
             if turn == "ai" then turn = "player"; aiTimer = 0 end
+            printState()
         end
     end
     -- update title? no-op
@@ -677,6 +845,11 @@ function love.draw()
         love.graphics.setFont(fontTitle)
         love.graphics.setColor(0.6, 0.8, 1)
         love.graphics.printf("吞食九州", 0, 120, W, "center")
+        if DEBUG then
+            love.graphics.setFont(fontName)
+            love.graphics.setColor(0.7, 0.8, 0.7)
+            love.graphics.printf("调试模式：可直接进入任一大关", 0, 395, W, "center")
+        end
         for _, b in ipairs(buttons) do drawButton(b) end
         drawFullscreenButton()
         return
@@ -717,6 +890,30 @@ function love.draw()
         love.graphics.setFont(fontUI)
         love.graphics.setColor(1, 1, 1)
         love.graphics.printf("已选 " .. #selectedCao .. " / 2", 0, H / 2 + 100, W, "center")
+        drawFullscreenButton()
+        return
+    end
+
+    if scene == "femaleSelect" then
+        local panelW = math.min(760, W - 40)
+        love.graphics.setColor(0, 0, 0, 0.65)
+        love.graphics.rectangle("fill", W / 2 - panelW / 2, H / 2 - 220, panelW, 480, 6, 6)
+        love.graphics.setFont(fontUI)
+        love.graphics.setColor(0.6, 0.8, 1)
+        love.graphics.printf("选择女将出战（可选）", 0, H / 2 - 200, W, "center")
+        love.graphics.setFont(fontName)
+        love.graphics.setColor(1, 1, 1)
+        love.graphics.printf("女将将替换我方最后一位武将；不选则保持原阵容。", 0, H / 2 - 160, W, "center")
+        for _, b in ipairs(buttons) do
+            if b.label == selectedFemale then
+                love.graphics.setColor(0.16, 0.27, 0.62)
+                love.graphics.rectangle("fill", b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 6, 6)
+            end
+            drawButton(b)
+        end
+        love.graphics.setFont(fontUI)
+        love.graphics.setColor(1, 1, 1)
+        love.graphics.printf(selectedFemale and ("已选：" .. selectedFemale) or "未选择女将", 0, H / 2 + 15, W, "center")
         drawFullscreenButton()
         return
     end
@@ -793,7 +990,7 @@ function love.draw()
     love.graphics.setColor(0.7, 0.75, 0.7)
     love.graphics.print("基本规则：数字大者翻面 | R = 重新开始 | ESC = 返回", 20, H - 22)
     drawFullscreenButton()
-    if not result then
+    if not result and DEBUG then
         drawButton({ x = W - 60, y = 60, w = 90, h = 30, label = "立即胜利" })
     end
 
@@ -827,7 +1024,7 @@ function love.mousepressed(mx, my, button)
         return
     end
     -- debug instant win (below fullscreen button)
-    if scene == "game" and not result and mx >= W - 105 and mx <= W - 15 and my >= 45 and my <= 75 then
+    if DEBUG and scene == "game" and not result and mx >= W - 105 and mx <= W - 15 and my >= 45 and my <= 75 then
         forceWin()
         return
     end
@@ -891,6 +1088,8 @@ function love.keypressed(key)
         enterIntro()
     elseif key == "r" and scene == "game" then
         newMatch()
+    elseif key == "p" and scene == "game" then
+        printState()
     elseif key == "n" and scene == "game" then
         local pack = currentPack(G)
         local max = (pack and #pack.smalls) or 1

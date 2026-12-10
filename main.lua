@@ -10,7 +10,7 @@ local GAP = 10
 local BOARD_X, BOARD_Y = 310, 130
 local HAND_W, HAND_H = 100, 133
 
-local CELL_NAMES = {"雍州", "冀州", "兖州", "梁州", "豫州", "青州", "荆州", "扬州", "徐州"}
+local CELL_NAMES = {"并州", "冀州", "幽州", "豫州", "兖州", "徐州", "益州", "荆州", "扬州"}
 
 local DIRS = {
     {dx = 0, dy = -1, side = "top"},

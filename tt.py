@@ -33,6 +33,7 @@ T, B, L, R = 0, 1, 2, 3
 ADJ = [(-3, T, B), (3, B, T), (-1, L, R), (1, R, L)]
 POS_RANK = [4, 1, 5, 2, 0, 3, 6, 8, 7]
 _POS_SCORE = [8 - r for r in POS_RANK]
+PROVINCES = ['并州', '冀州', '幽州', '豫州', '兖州', '徐州', '益州', '荆州', '扬州']
 
 
 class Card:
@@ -213,7 +214,7 @@ class State:
                     else:
                         line += f"{lv:>2} {owner} {rv:<2}|"
                 else:
-                    line += "   ..   |"
+                    line += f"  {PROVINCES[r * 3 + c]}  |"
             print(line)
             line = "|"
             for c in range(3):
@@ -311,8 +312,19 @@ def _quick_move_score(board, card, pos, turn):
     return score + _POS_SCORE[pos] * 2 + sum(card)
 
 
+_step_count = 0
+
+
+def _tick():
+    global _step_count
+    _step_count += 1
+    if _step_count % 100000 == 0:
+        print(f'PROGRESS|steps={_step_count}', file=sys.stderr, flush=True)
+
+
 @lru_cache(maxsize=None)
 def _can_win(board, h0, h1, turn):
+    _tick()
     h0 = tuple(sorted(h0))
     h1 = tuple(sorted(h1))
     if all(c is not None for c in board):
@@ -362,8 +374,10 @@ def situation_text(st):
 
 
 def win_analysis_line(st):
+    global _step_count
     board, h0, h1 = state_to_solver(st)
     print(f'CALCULATING... {situation_text(st)}', file=sys.stderr, flush=True)
+    _step_count = 0
     total = len(st.moves())
     if not _can_win(board, h0, h1, 0):
         return f'WINMOVES|best=|wins=0|total={total}|dead=1|moves='

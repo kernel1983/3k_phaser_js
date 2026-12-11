@@ -153,7 +153,19 @@ local function levelConfig(G, small)
     if not pack then return nil end
     local sl = pack.smalls[small]
     if not sl then return nil end
-    return { title = pack.title, sub = sl.sub, story = sl.story, enemies = sl.enemies, player = sl.player, female = sl.female, enemyStats = sl.enemyStats }
+    return {
+        title = pack.title,
+        sub = sl.sub,
+        story = sl.story,
+        enemies = sl.enemies,
+        player = sl.player,
+        female = sl.female,
+        enemyStats = sl.enemyStats,
+        bgm = sl.bgm or pack.bgm,
+        bgms = sl.bgms or pack.bgms,
+        storyBgm = sl.storyBgm or pack.storyBgm,
+        storyBgms = sl.storyBgms or pack.storyBgms,
+    }
 end
 
 local ELEMENT_LIST = {"None", "Fire", "Water", "Earth", "Wind"}
@@ -210,9 +222,12 @@ local buttons = {}
 local selectedCao = {}
 local selectedFemale = nil
 local storyText = ""
+local storyScroll = 0
+local storyMaxScroll = 0
 local bgm = nil
 local storyBgm = nil
 local levelBgm = nil
+local bgmCache = {}
 local introBg = nil
 local cardImg = nil
 local level1Bg = nil
@@ -610,10 +625,55 @@ local function drawHand(hand, owner, y, selIdx)
 end
 
 -- scene enter functions
+local function pickMusic(cfg, key, listKey, fallback)
+    local v = cfg and (cfg[key] or cfg[listKey])
+    if type(v) == "table" then
+        if #v > 0 then
+            local p = v[math.random(#v)]
+            if type(p) == "string" and p ~= "" then return p end
+        end
+    elseif type(v) == "string" and v ~= "" then
+        return v
+    end
+    return fallback
+end
+
+local function musicSource(path)
+    if bgmCache[path] then return bgmCache[path] end
+    if not love.filesystem.getInfo(path) then return nil end
+    local ok, src = pcall(love.audio.newSource, path, "stream")
+    if not ok or not src then return nil end
+    src:setLooping(true)
+    src:setVolume(0.5)
+    bgmCache[path] = src
+    return src
+end
+
 local function playLevelMusic()
     if bgm then bgm:stop() end
     if storyBgm then storyBgm:stop() end
-    if levelBgm then levelBgm:stop(); levelBgm:play() end
+    local path = pickMusic(currentCfg, "bgm", "bgms", "bgm/battle_1.ogg")
+    local src = musicSource(path)
+    if not src and path ~= "bgm/battle_1.ogg" then
+        src = musicSource("bgm/battle_1.ogg")
+    end
+    if src then
+        if levelBgm and levelBgm ~= src then levelBgm:stop() end
+        levelBgm = src
+        levelBgm:stop()
+        levelBgm:play()
+    end
+end
+
+local function playStoryMusic()
+    local path = pickMusic(currentCfg, "storyBgm", "storyBgms", "bgm/story_1.ogg")
+    local src = musicSource(path)
+    if not src and path ~= "bgm/story_1.ogg" then
+        src = musicSource("bgm/story_1.ogg")
+    end
+    if storyBgm and storyBgm ~= src then storyBgm:stop() end
+    storyBgm = src
+    if storyBgm then storyBgm:stop(); storyBgm:play() end
 end
 
 local function debugStartBig(big)
@@ -667,29 +727,46 @@ local function enterIntro()
     end
 end
 
+local function storyViewRect()
+    local panelW = math.min(900, W - 40)
+    local vx = W / 2 - panelW / 2 + 40
+    local vw = panelW - 80
+    local vy = H / 2 - 135
+    local vh = 250
+    return vx, vy, vw, vh
+end
+
+local function recomputeStoryScroll()
+    local _, _, vw, vh = storyViewRect()
+    local _, lines = fontName:getWrap(storyText, vw)
+    local th = #lines * fontName:getHeight()
+    storyMaxScroll = math.max(0, th - vh)
+    if storyScroll > storyMaxScroll then storyScroll = storyMaxScroll end
+    if storyScroll < 0 then storyScroll = 0 end
+end
+
+local function scrollStory(dy)
+    recomputeStoryScroll()
+    storyScroll = math.max(0, math.min(storyMaxScroll, storyScroll + dy))
+end
+
 function enterStory()
     scene = "story"
     clearButtons()
     selectedFemale = nil
+    currentCfg = levelConfig(G, G.small)
     if bgm then bgm:stop() end
     if levelBgm then levelBgm:stop() end
-    if storyBgm then storyBgm:stop(); storyBgm:play() end
-    currentCfg = levelConfig(G, G.small)
+    playStoryMusic()
     local pack = currentPack(G)
     local parts = {}
     if pack and pack.story and pack.story ~= "" then parts[#parts + 1] = pack.story end
     if currentCfg and currentCfg.story and currentCfg.story ~= "" then
         parts[#parts + 1] = currentCfg.story
     end
-    if currentCfg then
-        local player = (currentCfg.player and #currentCfg.player > 0) and currentCfg.player or {"刘备", "关羽", "张飞"}
-        parts[#parts + 1] = "我方：" .. table.concat(player, "、")
-        parts[#parts + 1] = "敌方：" .. table.concat(currentCfg.enemies, "、")
-        if currentCfg.female and #currentCfg.female > 0 then
-            parts[#parts + 1] = "可选女将：" .. table.concat(currentCfg.female, "、")
-        end
-    end
     storyText = table.concat(parts, "\n\n")
+    storyScroll = 0
+    recomputeStoryScroll()
     addButton(W / 2, H / 2 + 170, 160, 46, "继续", function()
         if storyBgm then storyBgm:stop() end
         if currentCfg and currentCfg.female and #currentCfg.female > 0 then
@@ -782,18 +859,6 @@ function love.load()
         bgm:setVolume(0.5)
         pcall(function() bgm:play() end)
     end
-    local ok2, src2 = pcall(love.audio.newSource, "level1_intro.ogg", "stream")
-    if ok2 then
-        storyBgm = src2
-        storyBgm:setLooping(true)
-        storyBgm:setVolume(0.5)
-    end
-    local ok3, src3 = pcall(love.audio.newSource, "level1.ogg", "stream")
-    if ok3 then
-        levelBgm = src3
-        levelBgm:setLooping(true)
-        levelBgm:setVolume(0.5)
-    end
     if love.filesystem.getInfo("intro.png") then
         introBg = love.graphics.newImage("intro.png")
     end
@@ -862,9 +927,26 @@ function love.draw()
         love.graphics.setFont(fontUI)
         love.graphics.setColor(0.6, 0.8, 1)
         love.graphics.printf("剧情介绍", 0, H / 2 - 180, W, "center")
+        recomputeStoryScroll()
+        local vx, vy, vw, vh = storyViewRect()
+        love.graphics.setScissor(vx, vy, vw, vh)
         love.graphics.setFont(fontName)
         love.graphics.setColor(1, 1, 1)
-        love.graphics.printf(storyText, W / 2 - panelW / 2 + 40, H / 2 - 120, panelW - 80, "left")
+        love.graphics.printf(storyText, vx, vy - storyScroll, vw, "left")
+        love.graphics.setScissor()
+        if storyMaxScroll > 0 then
+            local barX = vx + vw + 12
+            local barH = vh
+            local thumbH = math.max(24, barH * vh / (vh + storyMaxScroll))
+            local thumbY = vy + (barH - thumbH) * (storyScroll / storyMaxScroll)
+            love.graphics.setColor(1, 1, 1, 0.15)
+            love.graphics.rectangle("fill", barX, vy, 4, barH, 2, 2)
+            love.graphics.setColor(0.6, 0.8, 1, 0.85)
+            love.graphics.rectangle("fill", barX, thumbY, 4, thumbH, 2, 2)
+            love.graphics.setFont(fontSmall)
+            love.graphics.setColor(0.7, 0.8, 0.9, 0.7)
+            love.graphics.printf("滚轮 / 方向键 滚动", vx, H / 2 + 128, vw, "center")
+        end
         for _, b in ipairs(buttons) do drawButton(b) end
         drawFullscreenButton()
         return
@@ -1015,6 +1097,12 @@ function love.draw()
     end
 end
 
+function love.wheelmoved(x, y)
+    if scene == "story" then
+        scrollStory(-y * 48)
+    end
+end
+
 function love.mousepressed(mx, my, button)
     if button ~= 1 then return end
     -- fullscreen button (top-right)
@@ -1086,6 +1174,23 @@ function love.keypressed(key)
     if key == "escape" then
         if bgm then bgm:stop() end
         enterIntro()
+    elseif scene == "story" then
+        local _, _, _, vh = storyViewRect()
+        if key == "up" then
+            scrollStory(-48)
+        elseif key == "down" then
+            scrollStory(48)
+        elseif key == "pageup" then
+            scrollStory(-vh * 0.9)
+        elseif key == "pagedown" then
+            scrollStory(vh * 0.9)
+        elseif key == "home" then
+            storyScroll = 0
+            recomputeStoryScroll()
+        elseif key == "end" then
+            recomputeStoryScroll()
+            storyScroll = storyMaxScroll
+        end
     elseif key == "r" and scene == "game" then
         newMatch()
     elseif key == "p" and scene == "game" then

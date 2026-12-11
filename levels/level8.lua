@@ -1,6 +1,7 @@
 return {
     big = 8,
     title = '第8大关：西川风云',
+    bgm = 'bgm/battle_3.ogg',
     story = '刘备入蜀，法正献图，葭萌关、涪水关、落凤坡、雒城连番鏖战。',
     smalls = {
       {

@@ -1,6 +1,7 @@
 return {
     big = 1,
     title = '第1大关：灭袁术（教学关）',
+    bgm = 'bgm/battle_1.ogg',
     story = '袁术获得传国玉玺，自我膨胀称帝。曹操命令刘备剿灭袁术。',
     smalls = {
       {

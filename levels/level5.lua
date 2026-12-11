@@ -1,6 +1,7 @@
 return {
     big = 5,
     title = '第5大关：诸葛亮出山',
+    bgms = {'bgm/battle_2.ogg', 'bgm/battle_3.ogg'},
     story = '诸葛亮初出茅庐，于博望坡、新野连施火攻，长坂坡掩护军民突围。',
     smalls = {
       {

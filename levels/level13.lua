@@ -1,6 +1,7 @@
 return {
     big = 13,
     title = '第13大关：司马懿篡位',
+    bgm = 'bgm/boss_4.ogg',
     story = '司马懿篡位，司马氏进军关中，洛阳决战，天下归一。',
     smalls = {
       {

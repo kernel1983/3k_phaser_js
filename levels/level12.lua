@@ -1,6 +1,7 @@
 return {
     big = 12,
     title = '第12大关：北伐中原',
+    bgms = {'bgm/boss_3.ogg', 'bgm/boss_4.ogg'},
     story = '诸葛亮北伐中原：收姜维、失街亭、曹操陨落、五丈原对峙。',
     smalls = {
       {

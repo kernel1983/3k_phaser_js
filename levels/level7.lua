@@ -1,6 +1,7 @@
 return {
     big = 7,
     title = '第7大关：荆南四郡',
+    bgms = {'bgm/battle_3.ogg', 'bgm/battle_4.ogg'},
     story = '刘备南征荆南四郡，取零陵、桂阳、武陵、长沙。',
     smalls = {
       {

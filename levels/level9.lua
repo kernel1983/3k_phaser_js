@@ -1,6 +1,7 @@
 return {
     big = 9,
     title = '第9大关：平定益州',
+    bgms = {'bgm/battle_4.ogg', 'bgm/battle_5.ogg'},
     story = '刘备军平定益州：义释严颜、收马超、围成都，益州易主。',
     smalls = {
       {

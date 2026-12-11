@@ -1,6 +1,7 @@
 return {
     big = 2,
     title = '第2大关：白马坡',
+    bgms = {'bgm/battle_1.ogg', 'bgm/battle_2.ogg'},
     story = '曹操率军突袭徐州，刘备军被冲散；关羽殿后保卫后勤，刘备与关羽、张飞失去联系。此后关羽暂居曹营，迎来白马坡之战。',
     smalls = {
       {

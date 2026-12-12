@@ -49,10 +49,30 @@ local DEPART_AFTER = {
     ['诸葛亮'] = 12,
 }
 
+local function isBattleStage(stage)
+    return stage and (stage.type == "battle" or (stage.type == nil and stage.enemies ~= nil))
+end
+
+local function isStoryStage(stage)
+    return stage and not isBattleStage(stage)
+end
+
+local function stageIndexForBattle(pack, n)
+    if not pack or not pack.stages then return 1 end
+    local count = 0
+    for i, stage in ipairs(pack.stages) do
+        if isBattleStage(stage) then
+            count = count + 1
+            if count >= (n or 1) then return i end
+        end
+    end
+    return math.max(1, #pack.stages)
+end
+
 local function defaultG()
     return {
         big = 1,
-        small = 1,
+        stage = 1,
         pLevels = {
             ['刘备'] = 3, ['关羽'] = 3, ['张飞'] = 3,
             ['赵云'] = 3, ['诸葛亮'] = 3,
@@ -62,7 +82,7 @@ local function defaultG()
 end
 
 local function saveGame(G)
-    local lines = { "VER:2", tostring(G.big), tostring(G.small) }
+    local lines = { "VER:3", tostring(G.big), tostring(G.stage) }
     for k, v in pairs(G.pLevels) do lines[#lines + 1] = k .. ":" .. v end
     if G.selectedCao then lines[#lines + 1] = "CAO:" .. table.concat(G.selectedCao, ",") end
     love.filesystem.write("save.txt", table.concat(lines, "\n"))
@@ -84,20 +104,16 @@ local function loadGame()
         elseif line:match(":") then
             local k, v = line:match("^(.-):(%d+)$")
             if k and v then g.pLevels[k] = tonumber(v) end
-        else
-            -- first two lines are big/small
         end
     end
-    -- parse big/small from first lines
     local idx = 0
     for line in content:gmatch("[^\r\n]+") do
         if not line:match(":") then
             idx = idx + 1
             if idx == 1 then g.big = tonumber(line) or 1
-            elseif idx == 2 then g.small = tonumber(line) or 1 end
+            elseif idx == 2 then g.stage = tonumber(line) or 1 end
         end
     end
-    -- old saves: 北伐/司马懿 shifted down by two after adding 襄樊、夷陵
     if saveVer < 2 then
         if g.big == 10 then g.big = 12
         elseif g.big == 11 then g.big = 13 end
@@ -108,27 +124,41 @@ local function loadGame()
     if not content:find("诸葛亮:", 1, true) then
         g.pLevels['诸葛亮'] = math.min(10, 3 + math.max(0, g.big - 1))
     end
-    if not Levels[g.big] then g.big = 1; g.small = 1 end
+    if not Levels[g.big] then g.big = 1; g.stage = 1 end
     local pack = Levels[g.big]
-    if not pack.smalls[g.small] then
-        if g.small > #pack.smalls and Levels[g.big + 1] then
+    if saveVer < 3 then
+        g.stage = stageIndexForBattle(pack, g.stage)
+    end
+    local maxStages = (pack.stages and #pack.stages) or 1
+    if not pack.stages or not pack.stages[g.stage] then
+        if (g.stage or 1) > maxStages and Levels[g.big + 1] then
             g.big = g.big + 1
-            g.small = 1
+            g.stage = 1
         else
-            g.small = math.max(1, math.min(g.small, #pack.smalls))
+            g.stage = math.max(1, math.min(g.stage or 1, maxStages))
         end
     end
     return g
 end
 
+local function currentPack(G)
+    return Levels[G.big]
+end
+
+local function battleOrdinal(pack, stageIndex)
+    if not pack or not pack.stages then return 1 end
+    local n = 0
+    for i = 1, math.min(stageIndex or 1, #pack.stages) do
+        if isBattleStage(pack.stages[i]) then n = n + 1 end
+    end
+    return math.max(1, n)
+end
+
 local function cardLevel(name, G)
     if G.pLevels[name] then return G.pLevels[name] end
     if GENERAL_LEVEL[name] then return GENERAL_LEVEL[name] end
-    return math.min(10, 1 + (G.big or 1) + math.floor(((G.small or 1) - 1) / 2))
-end
-
-local function currentPack(G)
-    return Levels[G.big]
+    local ord = battleOrdinal(currentPack(G), G.stage or 1)
+    return math.min(10, 1 + (G.big or 1) + math.floor((ord - 1) / 2))
 end
 
 local function levelUpCore(G)
@@ -148,23 +178,22 @@ local function enemyLevel(name, G)
     return math.min(10, math.max(1, lvl))
 end
 
-local function levelConfig(G, small)
+local function levelConfig(G, stageIndex)
     local pack = currentPack(G)
     if not pack then return nil end
-    local sl = pack.smalls[small]
-    if not sl then return nil end
+    local stage = pack.stages and pack.stages[stageIndex]
+    if not isBattleStage(stage) then return nil end
     return {
         title = pack.title,
-        sub = sl.sub,
-        story = sl.story,
-        enemies = sl.enemies,
-        player = sl.player,
-        female = sl.female,
-        enemyStats = sl.enemyStats,
-        bgm = sl.bgm or pack.bgm,
-        bgms = sl.bgms or pack.bgms,
-        storyBgm = sl.storyBgm or pack.storyBgm,
-        storyBgms = sl.storyBgms or pack.storyBgms,
+        sub = stage.sub,
+        enemies = stage.enemies,
+        player = stage.player,
+        female = stage.female,
+        enemyStats = stage.enemyStats,
+        bgm = stage.bgm or pack.bgm,
+        bgms = stage.bgms or pack.bgms,
+        storyBgm = stage.storyBgm or pack.storyBgm,
+        storyBgms = stage.storyBgms or pack.storyBgms,
     }
 end
 
@@ -224,6 +253,7 @@ local selectedFemale = nil
 local storyText = ""
 local storyScroll = 0
 local storyMaxScroll = 0
+local storyMusicCfg = nil
 local bgm = nil
 local storyBgm = nil
 local levelBgm = nil
@@ -320,9 +350,9 @@ local function printState()
     for _, card in ipairs(handP) do p0[#p0 + 1] = stateCardToken(card) end
     for _, card in ipairs(handA) do p1[#p1 + 1] = stateCardToken(card) end
     local t = (turn == "ai") and 1 or 0
-    local line = string.format("STATE|%d|%s|%s|%s|big=%d|small=%d",
+    local line = string.format("STATE|%d|%s|%s|%s|big=%d|small=%d|stage=%d",
         t, table.concat(boardTokens, ";"), table.concat(p0, ";"), table.concat(p1, ";"),
-        G.big or 0, G.small or 0)
+        G.big or 0, battleOrdinal(currentPack(G), G.stage or 1), G.stage or 0)
     if io and io.stdout then
         io.stdout:write(line .. "\n")
         io.stdout:flush()
@@ -336,10 +366,10 @@ local function newMatch()
     buttons = {}
     board = {}
     for i = 1, 9 do board[i] = nil end
-    currentCfg = levelConfig(G, G.small)
+    currentCfg = levelConfig(G, G.stage)
     if not currentCfg then
-        G.small = 1
-        currentCfg = levelConfig(G, 1)
+        G.stage = stageIndexForBattle(currentPack(G), 1)
+        currentCfg = levelConfig(G, G.stage)
     end
     local playerNames = (currentCfg.player and #currentCfg.player > 0) and currentCfg.player or {"刘备", "关羽", "张飞", "朱灵", "露昭"}
     local names = {}
@@ -387,7 +417,7 @@ local function score(owner)
 end
 
 local function copyG(g)
-    local n = { big = g.big, small = g.small, pLevels = {}, selectedCao = nil }
+    local n = { big = g.big, stage = g.stage, pLevels = {}, selectedCao = nil }
     for k, v in pairs(g.pLevels) do n.pLevels[k] = v end
     if g.selectedCao then
         n.selectedCao = {}
@@ -398,16 +428,16 @@ end
 
 local function advanceOnWin(G)
     local pack = currentPack(G)
-    local max = (pack and #pack.smalls) or 1
-    if G.small < max then
-        G.small = G.small + 1
+    local nextIndex = (G.stage or 1) + 1
+    if pack and pack.stages and nextIndex <= #pack.stages then
+        G.stage = nextIndex
     else
         levelUpCore(G)
         if Levels[G.big + 1] then
             G.big = G.big + 1
-            G.small = 1
+            G.stage = 1
         else
-            G.small = max
+            G.stage = pack and pack.stages and #pack.stages or 1
         end
     end
     saveGame(G)
@@ -666,7 +696,10 @@ local function playLevelMusic()
 end
 
 local function playStoryMusic()
-    local path = pickMusic(currentCfg, "storyBgm", "storyBgms", "bgm/story_1.ogg")
+    local path = pickMusic(storyMusicCfg, "bgm", "bgms", nil)
+    if not path then
+        path = pickMusic(currentCfg, "storyBgm", "storyBgms", "bgm/story_1.ogg")
+    end
     local src = musicSource(path)
     if not src and path ~= "bgm/story_1.ogg" then
         src = musicSource("bgm/story_1.ogg")
@@ -676,15 +709,34 @@ local function playStoryMusic()
     if storyBgm then storyBgm:stop(); storyBgm:play() end
 end
 
+local enterStage
+
+local function advanceStage(G)
+    local pack = currentPack(G)
+    if pack and pack.stages and (G.stage or 1) < #pack.stages then
+        G.stage = (G.stage or 1) + 1
+        saveGame(G)
+        return true
+    end
+    if Levels[G.big + 1] then
+        levelUpCore(G)
+        G.big = G.big + 1
+        G.stage = 1
+        saveGame(G)
+        return true
+    end
+    return false
+end
+
 local function debugStartBig(big)
     if bgm then bgm:stop() end
     G = defaultG()
     G.big = big
-    G.small = 1
+    G.stage = 1
     local lvl = math.min(10, 3 + (big - 1))
     G.pLevels = { ['刘备'] = lvl, ['关羽'] = lvl, ['张飞'] = lvl, ['赵云'] = lvl, ['诸葛亮'] = lvl }
     saveGame(G)
-    enterStory()
+    enterStage()
 end
 
 local function enterIntro()
@@ -699,7 +751,7 @@ local function enterIntro()
         addButton(W / 2, y, 220, 50, "继续游戏", function()
             if bgm then bgm:stop() end
             G = save
-            enterStory()
+            enterStage()
         end)
         y = y + 70
     end
@@ -707,7 +759,7 @@ local function enterIntro()
         if bgm then bgm:stop() end
         G = defaultG()
         saveGame(G)
-        enterStory()
+        enterStage()
     end)
     if DEBUG then
         local cols = 4
@@ -750,31 +802,77 @@ local function scrollStory(dy)
     storyScroll = math.max(0, math.min(storyMaxScroll, storyScroll + dy))
 end
 
+local function normalizeStoryLines(block, out)
+    if block == nil then return out end
+    local lines
+    if type(block) == "string" then
+        lines = { block }
+    elseif type(block) == "table" then
+        if block.lines then
+            lines = block.lines
+        elseif block.text then
+            lines = { block }
+        else
+            lines = block
+        end
+    else
+        return out
+    end
+    for _, line in ipairs(lines) do
+        if type(line) == "string" then
+            out[#out + 1] = { text = line }
+        elseif type(line) == "table" then
+            local text = line.text or line.line or ""
+            if text ~= "" then
+                out[#out + 1] = { speaker = line.speaker or line.name, text = text }
+            end
+        end
+    end
+    return out
+end
+
+local function blockMusic(block)
+    if type(block) ~= "table" then return nil end
+    if block.bgm or block.bgms then
+        return { bgm = block.bgm, bgms = block.bgms }
+    end
+    return nil
+end
+
 function enterStory()
     scene = "story"
     clearButtons()
     selectedFemale = nil
-    currentCfg = levelConfig(G, G.small)
+    currentCfg = nil
+    local pack = currentPack(G)
+    local stage = pack and pack.stages and pack.stages[G.stage]
+    local storyLines = {}
+    if isStoryStage(stage) then
+        normalizeStoryLines(stage, storyLines)
+        storyMusicCfg = blockMusic(stage)
+    else
+        storyMusicCfg = nil
+    end
+    local parts = {}
+    for _, line in ipairs(storyLines) do
+        if line.speaker and line.speaker ~= "" then
+            parts[#parts + 1] = "【" .. line.speaker .. "】" .. line.text
+        else
+            parts[#parts + 1] = line.text
+        end
+    end
+    storyText = table.concat(parts, "\n")
     if bgm then bgm:stop() end
     if levelBgm then levelBgm:stop() end
     playStoryMusic()
-    local pack = currentPack(G)
-    local parts = {}
-    if pack and pack.story and pack.story ~= "" then parts[#parts + 1] = pack.story end
-    if currentCfg and currentCfg.story and currentCfg.story ~= "" then
-        parts[#parts + 1] = currentCfg.story
-    end
-    storyText = table.concat(parts, "\n\n")
     storyScroll = 0
     recomputeStoryScroll()
     addButton(W / 2, H / 2 + 170, 160, 46, "继续", function()
         if storyBgm then storyBgm:stop() end
-        if currentCfg and currentCfg.female and #currentCfg.female > 0 then
-            enterFemaleSelect()
+        if advanceStage(G) then
+            enterStage()
         else
-            playLevelMusic()
-            newMatch()
-            scene = "game"
+            enterIntro()
         end
     end)
 end
@@ -834,11 +932,33 @@ function enterSelection()
     end)
 end
 
-local function enterGame()
-    scene = "game"
+local function enterBattle()
     clearButtons()
-    playLevelMusic()
-    newMatch()
+    currentCfg = levelConfig(G, G.stage)
+    if not currentCfg then
+        enterIntro()
+        return
+    end
+    if currentCfg.female and #currentCfg.female > 0 then
+        enterFemaleSelect()
+    else
+        if storyBgm then storyBgm:stop() end
+        playLevelMusic()
+        newMatch()
+        scene = "game"
+    end
+end
+
+enterStage = function()
+    local pack = currentPack(G)
+    local stage = pack and pack.stages and pack.stages[G.stage]
+    if not stage then
+        enterIntro()
+    elseif isBattleStage(stage) then
+        enterBattle()
+    else
+        enterStory()
+    end
 end
 
 -- love callbacks
@@ -1130,7 +1250,7 @@ function love.mousepressed(mx, my, button)
                 if b.action == "next" then
                     if nextG then G = nextG end
                     nextG = nil
-                    enterStory()
+                    enterStage()
                 elseif b.action == "replay" or b.action == "retry" then
                     nextG = nil
                     newMatch()
@@ -1196,11 +1316,7 @@ function love.keypressed(key)
     elseif key == "p" and scene == "game" then
         printState()
     elseif key == "n" and scene == "game" then
-        local pack = currentPack(G)
-        local max = (pack and #pack.smalls) or 1
-        if G.small < max then G.small = G.small + 1
-        elseif Levels[G.big + 1] then G.big = G.big + 1; G.small = 1 end
-        saveGame(G)
-        enterStory()
+        advanceStage(G)
+        enterStage()
     end
 end

@@ -1,15 +1,17 @@
-return {
-  [1] = require("levels.level1"),
-  [2] = require("levels.level2"),
-  [3] = require("levels.level3"),
-  [4] = require("levels.level4"),
-  [5] = require("levels.level5"),
-  [6] = require("levels.level6"),
-  [7] = require("levels.level7"),
-  [8] = require("levels.level8"),
-  [9] = require("levels.level9"),
-  [10] = require("levels.level10"),
-  [11] = require("levels.level11"),
-  [12] = require("levels.level12"),
-  [13] = require("levels.level13"),
-}
+local json = require("json")
+
+local Levels = {}
+
+for i = 1, 13 do
+    local path = string.format("levels/level%d.json", i)
+    if love.filesystem.getInfo(path) then
+        local content = love.filesystem.read(path)
+        local ok, data = pcall(json.decode, content)
+        if not ok or type(data) ~= "table" then
+            error("failed to load " .. path .. ": " .. tostring(data))
+        end
+        Levels[data.big or i] = data
+    end
+end
+
+return Levels

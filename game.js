@@ -267,7 +267,7 @@ class SelectionScene extends Phaser.Scene {
 class IntroScene extends Phaser.Scene {
   constructor(){ super('IntroScene'); }
   preload(){
-    this.load.audio('introBgm','intro.ogg');
+    this.load.audio('introBgm','bgm/intro.ogg');
     this.load.on('loaderror', (fileObj)=>{ /* ignore missing audio */ });
   }
   create(){

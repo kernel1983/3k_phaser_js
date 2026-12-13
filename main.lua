@@ -260,7 +260,8 @@ local levelBgm = nil
 local bgmCache = {}
 local introBg = nil
 local cardImg = nil
-local level1Bg = nil
+local levelBgs = {}
+local levelBgFiles = { [1] = "level1.png", [3] = "level3.png", [6] = "level6.png" }
 local cardSheet = nil
 local cardQuads = {}
 
@@ -972,7 +973,7 @@ function love.load()
     fontUI = loadCJK(18)
     fontTitle = loadCJK(44)
     fontSmall = loadCJK(10)
-    local ok, src = pcall(love.audio.newSource, "intro.ogg", "stream")
+    local ok, src = pcall(love.audio.newSource, "bgm/intro.ogg", "stream")
     if ok then
         bgm = src
         bgm:setLooping(true)
@@ -993,8 +994,10 @@ function love.load()
     elseif love.filesystem.getInfo("guanyu.png") then
         cardImg = love.graphics.newImage("guanyu.png")
     end
-    if love.filesystem.getInfo("level1.png") then
-        level1Bg = love.graphics.newImage("level1.png")
+    for big, path in pairs(levelBgFiles) do
+        if love.filesystem.getInfo(path) then
+            levelBgs[big] = love.graphics.newImage(path)
+        end
     end
     G = loadGame() or defaultG()
     enterIntro()
@@ -1121,9 +1124,10 @@ function love.draw()
     end
 
     -- game scene
-    if G and G.big == 1 and level1Bg then
+    local levelBg = G and levelBgs[G.big]
+    if levelBg then
         love.graphics.setColor(1, 1, 1)
-        love.graphics.draw(level1Bg, 0, 0, 0, W / level1Bg:getWidth(), H / level1Bg:getHeight())
+        love.graphics.draw(levelBg, 0, 0, 0, W / levelBg:getWidth(), H / levelBg:getHeight())
     end
     -- scores
     love.graphics.setFont(fontUI)

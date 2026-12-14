@@ -441,7 +441,7 @@ class GameScene extends Phaser.Scene {
       }
     }
     if(currentCfg){
-      this.titleText.setText('吞食九州  |  ' + currentCfg.sub);
+      this.titleText.setText(G.big + '-' + G.small + '  |  ' + (currentCfg.sub || ''));
     }
     if(turn==='player') this.hint.setText('轮到你了：先点手牌，再点棋盘');
     else if(turn==='ai') this.hint.setText('AI 思考中...');

@@ -5,10 +5,12 @@ local DEBUG = rawget(_G, "DEBUG_MODE") == true
 
 -- layout
 local W, H = 1000, 760
-local CELL_W, CELL_H = 120, 160
+local CELL_W, CELL_H = 120, 140
 local GAP = 10
-local BOARD_X, BOARD_Y = 310, 130
+local BOARD_X, BOARD_Y = 310, 150
 local HAND_W, HAND_H = 100, 133
+local HAND_TOP_Y = 10
+local HAND_BOTTOM_Y = H - HAND_H - 28
 
 local CELL_NAMES = {"并州", "冀州", "幽州", "豫州", "兖州", "徐州", "益州", "荆州", "扬州"}
 
@@ -261,7 +263,7 @@ local bgmCache = {}
 local introBg = nil
 local cardImg = nil
 local levelBgs = {}
-local levelBgFiles = { [1] = "level1.png", [3] = "level3.png", [6] = "level6.png" }
+local levelBgFiles = { [1] = "level1.png", [2] = "level2.png", [3] = "level3.png", [4] = "level4.png", [5] = "level5.png", [6] = "level6.png" }
 local cardSheet = nil
 local cardQuads = {}
 
@@ -1146,7 +1148,8 @@ function love.draw()
     end
     if currentCfg then
         love.graphics.setColor(0.6, 0.8, 1)
-        love.graphics.print("吞食九州  |  " .. (currentCfg.sub or ""), 20, 34)
+        local stageNo = battleOrdinal(currentPack(G), G.stage or 1)
+        love.graphics.print(string.format("%d-%d  |  %s", G.big or 1, stageNo, currentCfg.sub or ""), 20, 34)
     end
 
     -- board
@@ -1188,8 +1191,8 @@ function love.draw()
     end
 
     -- hands
-    drawHand(handA, "ai", 30)
-    drawHand(handP, "player", H - HAND_H - 35, selected)
+    drawHand(handA, "ai", HAND_TOP_Y)
+    drawHand(handP, "player", HAND_BOTTOM_Y, selected)
 
     -- footer
     love.graphics.setFont(fontName)
@@ -1272,7 +1275,7 @@ function love.mousepressed(mx, my, button)
     if n > 0 then
         local step = HAND_W + 6
         local x0 = W / 2 - (n * step - 6) / 2
-        local hy = H - HAND_H - 35
+        local hy = HAND_BOTTOM_Y
         if my >= hy and my <= hy + HAND_H then
             for i = 1, n do
                 local x = x0 + (i - 1) * step

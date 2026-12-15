@@ -9,6 +9,12 @@ const BOARD_X = MOBILE ? (W - (3*CELL_W + 2*GAP)) / 2 : (W - (3*CELL_W + 2*GAP))
 const BOARD_Y = MOBILE ? 326 : 168;
 const HAND_W = 100, HAND_H = 133;
 const FONT = '"Microsoft YaHei","SimHei","PingFang SC",sans-serif';
+const CHAR_FILE = {
+  '刘备':'liubei','关羽':'guanyu','张飞':'zhangfei','赵云':'zhaoyun','诸葛亮':'zhugeliang',
+  '曹操':'caocao','曹仁':'caoren','袁术':'yuanshu','袁绍':'yuanshao','黄忠':'huangzhong',
+  '魏延':'weiyan','庞统':'pangtong','廖化':'liaohua','周仓':'zhoucang','孙坚':'sunjian',
+  '文丑':'wenchou','颜良':'yanliang','蔡瑁':'caimao','司马徽':'simawei','司马微':'simawei','于禁':'yujing'
+};
 
 const DIRS = [
   { dx:0, dy:-1, side:'top' },
@@ -268,7 +274,11 @@ class IntroScene extends Phaser.Scene {
   constructor(){ super('IntroScene'); }
   preload(){
     this.load.audio('introBgm','bgm/intro.ogg');
-    this.load.on('loaderror', (fileObj)=>{ /* ignore missing audio */ });
+    for (const [name, file] of Object.entries(CHAR_FILE)) {
+      const key = 'char_' + file;
+      if (!this.textures.exists(key)) this.load.image(key, 'char/' + file + '.png');
+    }
+    this.load.on('loaderror', (fileObj)=>{ /* ignore missing audio/image */ });
   }
   create(){
     if (this.cache.audio.exists('introBgm')) {
@@ -568,7 +578,28 @@ function makeCard(scene, card, owner, x, y, w, h){
   const ownerColor = owner==='ai' ? 0x5a1616 : 0x1a2b62;
   const body = scene.add.rectangle(0,0,w,h,0x060608).setOrigin(0,0);
   const inner = scene.add.rectangle(3,3,w-6,h-6,ownerColor).setOrigin(0,0);
-  const panel = scene.add.rectangle(8, Math.floor(h*0.24), w-16, Math.floor(h*0.55), 0x101014).setOrigin(0,0);
+  const panelX = 8, panelY = Math.floor(h*0.24), panelW = w-16, panelH = Math.floor(h*0.55);
+  const panel = scene.add.rectangle(panelX, panelY, panelW, panelH, 0x101014).setOrigin(0,0);
+  cont.add([body,inner,panel]);
+
+  const file = CHAR_FILE[card.name];
+  if (file) {
+    const key = 'char_' + file;
+    if (scene.textures.exists(key)) {
+      const src = scene.textures.get(key).getSourceImage();
+      const sc = Math.max(panelW / src.width, panelH / src.height);
+      const cropW = panelW / sc;
+      const cropH = panelH / sc;
+      const cropX = (src.width - cropW) / 2;
+      const cropY = (src.height - cropH) / 2;
+      const portrait = scene.add.image(panelX + panelW/2, panelY + panelH/2, key);
+      portrait.setCrop(cropX, cropY, cropW, cropH);
+      portrait.setDisplaySize(panelW, panelH);
+      portrait.setAlpha(0.95);
+      cont.add(portrait);
+    }
+  }
+
   const name = scene.add.text(8,5, card.name, {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0,0);
   const nw = 22;
   const topT = scene.add.text(Math.floor((w-nw)/2), Math.floor(h*0.26), numText(card.top), {fontSize:'20px',color:'#fff399',fontFamily:FONT}).setOrigin(0,0);
@@ -576,7 +607,7 @@ function makeCard(scene, card, owner, x, y, w, h){
   const rightT = scene.add.text(w-26, Math.floor(h*0.46), numText(card.right), {fontSize:'20px',color:'#fff399',fontFamily:FONT}).setOrigin(0,0);
   const bottomT = scene.add.text(Math.floor((w-nw)/2), h-30, numText(card.bottom), {fontSize:'20px',color:'#fff399',fontFamily:FONT}).setOrigin(0,0);
   const lvl = scene.add.text(6, h-22, 'Lv'+card.level, {fontSize:'12px',color:'#b0bcb0',fontFamily:FONT}).setOrigin(0,0);
-  cont.add([body,inner,panel,name,topT,leftT,rightT,bottomT,lvl]);
+  cont.add([name,topT,leftT,rightT,bottomT,lvl]);
   return cont;
 }
 

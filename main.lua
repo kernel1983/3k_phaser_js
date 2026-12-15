@@ -261,11 +261,54 @@ local storyBgm = nil
 local levelBgm = nil
 local bgmCache = {}
 local introBg = nil
-local cardImg = nil
 local levelBgs = {}
-local levelBgFiles = { [1] = "level1.png", [2] = "level2.png", [3] = "level3.png", [4] = "level4.png", [5] = "level5.png", [6] = "level6.png" }
-local cardSheet = nil
-local cardQuads = {}
+local levelBgFiles = { [1] = "level1.png", [2] = "level2.png", [3] = "level3.png", [4] = "level4.png", [5] = "level5.png", [6] = "level6.png", [7] = "level7.png" }
+local charImgs = {}
+local charNameMap = {
+    ["刘备"] = "liubei",
+    ["关羽"] = "guanyu",
+    ["张飞"] = "zhangfei",
+    ["赵云"] = "zhaoyun",
+    ["诸葛亮"] = "zhugeliang",
+    ["曹操"] = "caocao",
+    ["曹仁"] = "caoren",
+    ["袁术"] = "yuanshu",
+    ["袁绍"] = "yuanshao",
+    ["黄忠"] = "huangzhong",
+    ["魏延"] = "weiyan",
+    ["庞统"] = "pangtong",
+    ["廖化"] = "liaohua",
+    ["周仓"] = "zhoucang",
+    ["孙坚"] = "sunjian",
+    ["文丑"] = "wenchou",
+    ["颜良"] = "yanliang",
+    ["蔡瑁"] = "caimao",
+    ["司马徽"] = "simawei",
+    ["司马微"] = "simawei",
+    ["于禁"] = "yujing",
+}
+
+local function getCharImg(name)
+    if charImgs[name] ~= nil then
+        if charImgs[name] == false then return nil end
+        return charImgs[name]
+    end
+    local base = charNameMap[name]
+    if not base then
+        charImgs[name] = false
+        return nil
+    end
+    local path = "char/" .. base .. ".png"
+    if love.filesystem.getInfo(path) then
+        local ok, img = pcall(love.graphics.newImage, path)
+        if ok and img then
+            charImgs[name] = img
+            return img
+        end
+    end
+    charImgs[name] = false
+    return nil
+end
 
 -- fonts
 local fontNum, fontName, fontUI, fontTitle, fontSmall
@@ -598,25 +641,16 @@ local function drawCardFace(card, x, y, w, h, animated)
     love.graphics.setColor(0.10, 0.10, 0.14)
     roundRect("fill", x + 8, y + h * 0.24, w - 16, h * 0.55, 4)
     local rw, rh = w - 16, h * 0.55
-    if cardSheet and cardQuads[1] then
-        local fw = cardSheet:getWidth() / 8
-        local ih = cardSheet:getHeight()
-        local sc = rw / fw
-        local dh = ih * sc
+    local portrait = getCharImg(card.name)
+    if portrait then
+        local iw, ih = portrait:getWidth(), portrait:getHeight()
+        local sc = math.max(rw / iw, rh / ih)
+        local dw, dh = iw * sc, ih * sc
+        local dx = x + 8 + (rw - dw) / 2
         local dy = y + h * 0.24 + (rh - dh) / 2
-        local frame = animated and ((math.floor(animTime * 8) % 8) + 1) or (card._frame or 1)
-        love.graphics.setScissor(x + 8, y + math.floor(h * 0.24), rw, math.floor(rh))
-        love.graphics.setColor(1, 1, 1, 0.85)
-        love.graphics.draw(cardSheet, cardQuads[frame], x + 8, dy, 0, sc, sc)
-        love.graphics.setScissor()
-    elseif cardImg then
-        local iw, ih = cardImg:getWidth(), cardImg:getHeight()
-        local sc = rw / iw
-        local dh = ih * sc
-        local dy = y + h * 0.24 + (rh - dh) / 2
-        love.graphics.setScissor(x + 8, y + math.floor(h * 0.24), rw, math.floor(rh))
-        love.graphics.setColor(1, 1, 1, 0.85)
-        love.graphics.draw(cardImg, x + 8, dy, 0, sc, sc)
+        love.graphics.setScissor(x + 8, y + math.floor(h * 0.24), math.floor(rw), math.floor(rh))
+        love.graphics.setColor(1, 1, 1, 0.95)
+        love.graphics.draw(portrait, dx, dy, 0, sc, sc)
         love.graphics.setScissor()
     end
     love.graphics.setColor(1, 1, 1)
@@ -984,17 +1018,6 @@ function love.load()
     end
     if love.filesystem.getInfo("intro.png") then
         introBg = love.graphics.newImage("intro.png")
-    end
-    if love.filesystem.getInfo("guanyu_frames.png") then
-        cardSheet = love.graphics.newImage("guanyu_frames.png")
-        local fw = cardSheet:getWidth() / 8
-        for i = 1, 8 do
-            cardQuads[i] = love.graphics.newQuad((i - 1) * fw, 0, fw, cardSheet:getHeight(), cardSheet:getDimensions())
-        end
-    elseif love.filesystem.getInfo("guanyu2.png") then
-        cardImg = love.graphics.newImage("guanyu2.png")
-    elseif love.filesystem.getInfo("guanyu.png") then
-        cardImg = love.graphics.newImage("guanyu.png")
     end
     for big, path in pairs(levelBgFiles) do
         if love.filesystem.getInfo(path) then

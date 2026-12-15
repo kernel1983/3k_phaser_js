@@ -31,6 +31,7 @@ let turn = 'player';
 let selected = null;
 let aiTimer = 0;
 let result = null;
+let bigClear = null;
 let currentCfg = null;
 
 function defaultG(){ return { big:1, small:1, pLevels:{ '刘备':3, '关羽':3, '张飞':3 } }; }
@@ -70,10 +71,18 @@ function levelConfig(small){
   const idx = small - 1;
   if(idx < 0 || idx >= pack.smalls.length) return null;
   const sl = pack.smalls[idx];
-  return { title: pack.title, sub: sl.sub, enemies: sl.enemies.slice(), player: sl.player ? sl.player.slice() : null };
+  return { title: pack.title, sub: sl.sub, enemies: sl.enemies.slice(), player: sl.player ? sl.player.slice() : null, enemyStats: sl.enemyStats || null };
 }
 
-function cardAt(name, lvl){ lvl = Math.min(10, Math.max(1, lvl)); return JSON.parse(JSON.stringify(CARD_DATA[name][lvl-1])); }
+function cardAt(name, lvl){
+  lvl = Math.min(10, Math.max(1, lvl));
+  if (window.CARD_DATA && CARD_DATA[name] && CARD_DATA[name][lvl-1]) {
+    return JSON.parse(JSON.stringify(CARD_DATA[name][lvl-1]));
+  }
+  // fallback for characters without explicit card data
+  const base = 1 + ((lvl-1) % 5);
+  return { name:name, level:lvl, top:base+2, left:base+1, right:base+1, bottom:base+2, element:'None' };
+}
 
 function saveGame(){ try { localStorage.setItem('tt3k_save', JSON.stringify(G)); } catch(e){} }
 function loadGame(){ try { return migrateG(JSON.parse(localStorage.getItem('tt3k_save'))); } catch(e){ return null; } }
@@ -82,21 +91,28 @@ function clearSave(){ try { localStorage.removeItem('tt3k_save'); } catch(e){} }
 
 function newMatch(){
   board = new Array(9).fill(null);
+  result = null;
+  bigClear = null;
   currentCfg = levelConfig(G.small);
   if(!currentCfg){
     // all clear: reset to 1
     G.small = 1;
     currentCfg = levelConfig(1);
   }
-  let playerNames;
-  if(G.big === 2 && G.small === 2){
-    const picks = (G.selectedCao && G.selectedCao.length===2) ? G.selectedCao : ['典韦','许褚'];
-    playerNames = ['刘备','关羽','张飞'].concat(picks);
-  } else {
-    playerNames = (currentCfg.player && currentCfg.player.length) ? currentCfg.player : ['刘备','关羽','张飞','朱灵','露昭'];
-  }
+  let playerNames = (currentCfg.player && currentCfg.player.length) ? currentCfg.player : ['刘备','关羽','张飞','朱灵','露昭'];
   handP = playerNames.map(name => cardAt(name, cardLevel(name)));
-  handA = currentCfg.enemies.map(n=>cardAt(n, cardLevel(n)));
+  handA = currentCfg.enemies.map(n => {
+    const c = cardAt(n, cardLevel(n));
+    const ov = currentCfg.enemyStats && currentCfg.enemyStats[n];
+    if (ov) {
+      if (ov.level) c.level = ov.level;
+      if (ov.top !== undefined) c.top = ov.top;
+      if (ov.bottom !== undefined) c.bottom = ov.bottom;
+      if (ov.left !== undefined) c.left = ov.left;
+      if (ov.right !== undefined) c.right = ov.right;
+    }
+    return c;
+  });
   turn = 'player';
   selected = null;
   aiTimer = 0;
@@ -114,10 +130,15 @@ function checkEnd(){
   for(let i=0;i<9;i++){ if(board[i]) filled++; }
   if(filled === 9){
     const ps = score('player'), as = score('ai');
-    if(ps > as) result = '你赢了!  ' + ps + ' : ' + as;
-    else if(ps < as) result = '你输了...  ' + ps + ' : ' + as;
-    else result = '平局  ' + ps + ' : ' + as;
-    turn = 'over';
+    if(ps > as) {
+      result = '???!  ' + ps + ' : ' + as;
+      bigClear = advanceOnWin();
+    } else if(ps < as) {
+      result = '???...  ' + ps + ' : ' + as;
+    } else {
+      result = '??  ' + ps + ' : ' + as;
+    }
+    turn='over';
   }
 }
 function sideValue(card, side, cellIdx){ return card[side]; }
@@ -190,18 +211,21 @@ function advanceOnWin(){
   const max = (pack && pack.smalls.length) || 1;
   if(G.small < max){
     G.small = G.small + 1;
-  } else {
-    // complete big level: upgrade protagonists
-    for(const k in G.pLevels){ G.pLevels[k] = Math.min(10, G.pLevels[k]+1); }
-    // advance to next big level if exists
-    if(window.LEVEL_PACKS && window.LEVEL_PACKS[G.big+1]){
-      G.big = G.big + 1;
-      G.small = 1;
-    } else {
-      G.small = max;
-    }
+    saveGame();
+    return null;
   }
+  const clearedBig = G.big || 1;
+  const clearedTitle = (pack && pack.title) || ('?' + clearedBig + '??');
+  for(const k in G.pLevels){ G.pLevels[k] = Math.min(10, G.pLevels[k]+1); }
+  if(window.LEVEL_PACKS && window.LEVEL_PACKS[G.big+1]){
+    G.big = G.big + 1;
+    G.small = 1;
+    saveGame();
+    return { clearedBig, clearedTitle, nextBig: G.big, finished:false };
+  }
+  G.small = max;
   saveGame();
+  return { clearedBig, clearedTitle, nextBig: null, finished:true };
 }
 
 // ---- Intro Scene ----
@@ -353,11 +377,7 @@ class GameScene extends Phaser.Scene {
       if(G.small < max) G.small++;
       else if(window.LEVEL_PACKS && window.LEVEL_PACKS[G.big+1]){ G.big++; G.small=1; }
       saveGame();
-      if(G.big === 2 && G.small === 2){
-        this.scene.start('SelectionScene');
-      } else {
-        newMatch(); this.refresh(); this.resultOverlay.setVisible(false);
-      }
+      newMatch(); this.refresh(); this.resultOverlay.setVisible(false);
     });
 
     this.cellBg = [];
@@ -388,7 +408,7 @@ class GameScene extends Phaser.Scene {
     this.input.on('pointerdown', (p)=>this.onPointerDown(p.x,p.y));
     this.input.keyboard.on('keydown-R', ()=>{ newMatch(); this.refresh(); this.resultOverlay.setVisible(false); });
     this.input.keyboard.on('keydown-ESC', ()=>{ this.scene.start('IntroScene'); });
-    this.input.keyboard.on('keydown-N', ()=>{ const pack=currentPack(); const max=(pack&&pack.smalls.length)||1; if(G.small<max) G.small++; else if(window.LEVEL_PACKS&&window.LEVEL_PACKS[G.big+1]){ G.big++; G.small=1;} saveGame(); if(G.big === 2 && G.small === 2){ this.scene.start('SelectionScene'); } else { newMatch(); this.refresh(); this.resultOverlay.setVisible(false); } });
+    this.input.keyboard.on('keydown-N', ()=>{ const pack=currentPack(); const max=(pack&&pack.smalls.length)||1; if(G.small<max) G.small++; else if(window.LEVEL_PACKS&&window.LEVEL_PACKS[G.big+1]){ G.big++; G.small=1;} saveGame(); newMatch(); this.refresh(); this.resultOverlay.setVisible(false); });
 
     newMatch();
     this.refresh();
@@ -413,23 +433,20 @@ class GameScene extends Phaser.Scene {
   doRetry(){
     const s = loadGame();
     if(s) G = s;
-    if(G.big === 2 && G.small === 2){
-      this.scene.start('SelectionScene');
-    } else {
-      newMatch();
-      this.refresh();
-      this.resultOverlay.setVisible(false);
-    }
+    newMatch();
+    this.refresh();
+    this.resultOverlay.setVisible(false);
   }
-  doNext(){
-    if(!result || !result.startsWith('你赢了')) return;
-    if(G.big === 2 && G.small === 2){
-      this.scene.start('SelectionScene');
-    } else {
-      newMatch();
-      this.refresh();
-      this.resultOverlay.setVisible(false);
+    doNext(){
+    if(!result || !result.startsWith('???')) return;
+    const wasBigClear = bigClear;
+    if (wasBigClear && wasBigClear.finished) {
+      this.scene.start('IntroScene');
+      return;
     }
+    newMatch();
+    this.refresh();
+    this.resultOverlay.setVisible(false);
   }
 
   update(time, delta){
@@ -461,24 +478,33 @@ class GameScene extends Phaser.Scene {
 
     if(result){
       this.resultOverlay.setVisible(true);
-      this.resultText.setText(result);
-      const win = result.startsWith('你赢了');
-      const lose = result.startsWith('你输了');
-      if(win){
-        this.resultSub.setText('主角升级！进入下一关');
+      const win = result.startsWith('???');
+      if (win && bigClear) {
+        const clearedTitle = bigClear.clearedTitle || ('?' + (bigClear.clearedBig||G.big) + '??');
+        const nextTitle = bigClear.finished ? '??????' : ('?????' + (bigClear.nextBig||'') + '??');
+        this.resultText.setText('?????\n' + clearedTitle);
+        this.resultSub.setText(nextTitle + '\n?????' + result + (bigClear.finished ? '' : '\n????????????????'));
+        if (this.btnNext._label) this.btnNext._label.setText(bigClear.finished ? '?????' : '??????');
         this.showBtn(this.btnRetry, false);
         this.showBtn(this.btnNext, true);
-        this.showBtn(this.btnBack, true);
-      } else if(lose){
-        this.resultSub.setText('战败！读取存档重试');
-        this.showBtn(this.btnRetry, true);
-        this.showBtn(this.btnNext, false);
-        this.showBtn(this.btnBack, true);
+        this.btnNext.y = H/2+70; if(this.btnNext._label) this.btnNext._label.y = H/2+70;
+        this.btnBack.y = H/2+130; if(this.btnBack._label) this.btnBack._label.y = H/2+130;
+        this.showBtn(this.btnBack, false);
       } else {
-        this.resultSub.setText('平局');
-        this.showBtn(this.btnRetry, true);
-        this.showBtn(this.btnNext, false);
-        this.showBtn(this.btnBack, true);
+        this.resultText.setText(result);
+        this.resultSub.setText(win ? '???????????' : (result.startsWith('???') ? '??????????' : '??????????'));
+        if (this.btnNext._label) this.btnNext._label.setText('?????');
+        this.showBtn(this.btnRetry, !win);
+        this.showBtn(this.btnNext, win);
+        if(win){
+          this.btnNext.y = H/2+40; if(this.btnNext._label) this.btnNext._label.y = H/2+40;
+          this.btnBack.y = H/2+100; if(this.btnBack._label) this.btnBack._label.y = H/2+100;
+          this.showBtn(this.btnBack, false);
+        } else {
+          this.btnRetry.y = H/2+40; if(this.btnRetry._label) this.btnRetry._label.y = H/2+40;
+          this.btnBack.y = H/2+100; if(this.btnBack._label) this.btnBack._label.y = H/2+100;
+          this.showBtn(this.btnBack, true);
+        }
       }
     } else {
       this.resultOverlay.setVisible(false);

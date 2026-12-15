@@ -247,6 +247,7 @@ local aiTimer = 0
 local animTime = 0
 local result = nil
 local nextG = nil
+local bigClear = nil
 local currentCfg = nil
 local scene = "intro"
 local buttons = {}
@@ -412,6 +413,9 @@ local function newMatch()
     buttons = {}
     board = {}
     for i = 1, 9 do board[i] = nil end
+    result = nil
+    nextG = nil
+    bigClear = nil
     currentCfg = levelConfig(G, G.stage)
     if not currentCfg then
         G.stage = stageIndexForBattle(currentPack(G), 1)
@@ -477,16 +481,23 @@ local function advanceOnWin(G)
     local nextIndex = (G.stage or 1) + 1
     if pack and pack.stages and nextIndex <= #pack.stages then
         G.stage = nextIndex
-    else
-        levelUpCore(G)
-        if Levels[G.big + 1] then
-            G.big = G.big + 1
-            G.stage = 1
-        else
-            G.stage = pack and pack.stages and #pack.stages or 1
-        end
+        saveGame(G)
+        return nil
     end
+
+    local clearedBig = G.big or 1
+    local clearedTitle = (pack and pack.title) or ("第" .. tostring(clearedBig) .. "大关")
+    levelUpCore(G)
+    if Levels[G.big + 1] then
+        G.big = G.big + 1
+        G.stage = 1
+        saveGame(G)
+        return { clearedBig = clearedBig, clearedTitle = clearedTitle, nextBig = G.big, finished = false }
+    end
+
+    G.stage = pack and pack.stages and #pack.stages or 1
     saveGame(G)
+    return { clearedBig = clearedBig, clearedTitle = clearedTitle, nextBig = nil, finished = true }
 end
 
 local function checkEnd()
@@ -497,7 +508,7 @@ local function checkEnd()
         if ps > as then
             result = "你赢了!  " .. ps .. " : " .. as
             nextG = copyG(G)
-            advanceOnWin(nextG)
+            bigClear = advanceOnWin(nextG)
         elseif ps < as then result = "你输了...  " .. ps .. " : " .. as
         else result = "平局  " .. ps .. " : " .. as end
         turn = "over"
@@ -508,7 +519,7 @@ local function forceWin()
     if result then return end
     result = "你赢了!  9 : 0"
     nextG = copyG(G)
-    advanceOnWin(nextG)
+    bigClear = advanceOnWin(nextG)
     turn = "over"
 end
 
@@ -597,9 +608,11 @@ end
 local function getResultButtons()
     local win = result and result:match("^你赢了")
     if win then
+        local nextLabel = (bigClear and not bigClear.finished) and "进入下一大关" or "进入下一关"
+        if bigClear and bigClear.finished then nextLabel = "返回主菜单" end
         return {
-            { x = W / 2 - 120, y = H / 2 + 60, w = 200, h = 46, label = "进入下一关", action = "next" },
-            { x = W / 2 + 120, y = H / 2 + 60, w = 200, h = 46, label = "重玩", action = "replay" },
+            { x = W / 2 - 120, y = H / 2 + 80, w = 200, h = 46, label = nextLabel, action = "next" },
+            { x = W / 2 + 120, y = H / 2 + 80, w = 200, h = 46, label = "重玩本关", action = "replay" },
         }
     end
     return {
@@ -735,11 +748,11 @@ end
 local function playStoryMusic()
     local path = pickMusic(storyMusicCfg, "bgm", "bgms", nil)
     if not path then
-        path = pickMusic(currentCfg, "storyBgm", "storyBgms", "bgm/story_1.ogg")
+        path = pickMusic(currentCfg, "storyBgm", "storyBgms", "bgm/slow_6.ogg")
     end
     local src = musicSource(path)
-    if not src and path ~= "bgm/story_1.ogg" then
-        src = musicSource("bgm/story_1.ogg")
+    if not src and path ~= "bgm/slow_6.ogg" then
+        src = musicSource("bgm/slow_6.ogg")
     end
     if storyBgm and storyBgm ~= src then storyBgm:stop() end
     storyBgm = src
@@ -1228,20 +1241,58 @@ function love.draw()
 
     -- result overlay
     if result then
-        love.graphics.setColor(0, 0, 0, 0.6)
+        love.graphics.setColor(0, 0, 0, 0.65)
         love.graphics.rectangle("fill", 0, 0, W, H)
-        love.graphics.setFont(fontUI)
-        love.graphics.setColor(1, 1, 0.4)
-        love.graphics.printf(result, 0, H / 2 - 60, W, "center")
-        love.graphics.setColor(1, 1, 1)
         local win = result:match("^你赢了")
         local lose = result:match("^你输了")
-        if win then
-            love.graphics.printf("胜利！进入下一关或重玩", 0, H / 2 - 20, W, "center")
-        elseif lose then
-            love.graphics.printf("战败！重新挑战或退出", 0, H / 2 - 20, W, "center")
+
+        if win and bigClear then
+            local clearedBig = bigClear.clearedBig or (G.big or 1)
+            local clearedTitle = bigClear.clearedTitle or ("第" .. tostring(clearedBig) .. "大关")
+            local nextTitle = ""
+            if bigClear.finished then
+                nextTitle = "全剧情已通关"
+            else
+                local np = Levels[bigClear.nextBig or ((G.big or 1) + 1)]
+                nextTitle = "下一站：" .. ((np and np.title) or ("第" .. tostring(bigClear.nextBig or ((G.big or 1) + 1)) .. "大关"))
+            end
+
+            love.graphics.setColor(0.08, 0.12, 0.10, 0.95)
+            roundRect("fill", W / 2 - 300, H / 2 - 170, 600, 320, 12)
+            love.graphics.setColor(0.95, 0.82, 0.35)
+            love.graphics.setLineWidth(3)
+            roundRect("line", W / 2 - 300, H / 2 - 170, 600, 320, 12)
+
+            love.graphics.setFont(fontTitle)
+            love.graphics.setColor(1, 0.92, 0.45)
+            love.graphics.printf("大关完成！", 0, H / 2 - 130, W, "center")
+
+            love.graphics.setFont(fontUI)
+            love.graphics.setColor(0.9, 1.0, 0.9)
+            love.graphics.printf("已通关：第" .. tostring(clearedBig) .. "大关  " .. clearedTitle, 0, H / 2 - 70, W, "center")
+
+            love.graphics.setColor(0.75, 0.9, 1.0)
+            love.graphics.printf(nextTitle, 0, H / 2 - 30, W, "center")
+
+            love.graphics.setColor(1, 1, 1)
+            love.graphics.printf("本场战果：" .. result, 0, H / 2 + 10, W, "center")
+
+            if not bigClear.finished then
+                love.graphics.setColor(0.8, 0.85, 0.8)
+                love.graphics.printf("主将等级已提升，准备迎接下一大关", 0, H / 2 + 40, W, "center")
+            end
         else
-            love.graphics.printf("平局！重新挑战或退出", 0, H / 2 - 20, W, "center")
+            love.graphics.setFont(fontUI)
+            love.graphics.setColor(1, 1, 0.4)
+            love.graphics.printf(result, 0, H / 2 - 60, W, "center")
+            love.graphics.setColor(1, 1, 1)
+            if win then
+                love.graphics.printf("胜利！进入下一关或重玩", 0, H / 2 - 20, W, "center")
+            elseif lose then
+                love.graphics.printf("战败！重新挑战或退出", 0, H / 2 - 20, W, "center")
+            else
+                love.graphics.printf("平局！重新挑战或退出", 0, H / 2 - 20, W, "center")
+            end
         end
         for _, b in ipairs(getResultButtons()) do drawButton(b) end
     end
@@ -1279,13 +1330,24 @@ function love.mousepressed(mx, my, button)
             if mx >= b.x - b.w / 2 and mx <= b.x + b.w / 2 and my >= b.y - b.h / 2 and my <= b.y + b.h / 2 then
                 if b.action == "next" then
                     if nextG then G = nextG end
+                    local wasBigClear = bigClear
                     nextG = nil
-                    enterStage()
+                    bigClear = nil
+                    result = nil
+                    if wasBigClear and wasBigClear.finished then
+                        enterIntro()
+                    else
+                        enterStage()
+                    end
                 elseif b.action == "replay" or b.action == "retry" then
                     nextG = nil
+                    bigClear = nil
+                    result = nil
                     newMatch()
                 elseif b.action == "exit" then
                     nextG = nil
+                    bigClear = nil
+                    result = nil
                     enterIntro()
                 end
                 return

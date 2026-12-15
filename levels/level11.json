@@ -10,7 +10,7 @@
         "",
         "刘备率军深入东吴，陆逊坚守猇亭，避战不出。"
       ],
-      "bgm": "bgm/story_2.ogg"
+      "bgm": "bgm/slow_7.ogg"
     },
     {
       "type": "battle",

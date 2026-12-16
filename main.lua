@@ -26,7 +26,7 @@ local GENERAL_LEVEL = {
     ['朱灵']=3,['露昭']=3,['纪灵']=3,['张勋']=2,['陈纪']=2,['雷薄']=2,['陈兰']=2,['韩暹']=2,
     ['典韦']=8,['许褚']=7,['夏侯惇']=7,['夏侯渊']=6,['李典']=5,['乐进']=5,['于禁']=6,['曹洪']=5,['曹仁']=6,
     ['吕布']=9,['陈宫']=4,['张辽']=7,['高顺']=6,['赤兔马']=9,['袁术']=2,
-    ['简雍']=3,['孙乾']=3,['糜竺']=3,['甘夫人']=2,['糜夫人']=2,['车仗护卫']=2,
+    ['简雍']=3,['孙乾']=3,['糜竺']=3,['甘夫人']=2,['糜夫人']=2,['护卫']=2,
     ['颜良']=7,['文丑']=7,['孔秀']=4,['韩福']=5,['孟坦']=4,['卞喜']=4,['王植']=4,['秦琪']=5,
     ['赵云']=8,['诸葛亮']=9,['徐庶']=7,['庞统']=8,['法正']=7,['黄忠']=8,['魏延']=7,
     ['周仓']=6,['关平']=6,['廖化']=5,['鲁肃']=5,['周瑜']=8,['黄盖']=7,['程普']=6,
@@ -248,6 +248,7 @@ local animTime = 0
 local result = nil
 local nextG = nil
 local bigClear = nil
+local confirmExit = false
 local currentCfg = nil
 local scene = "intro"
 local buttons = {}
@@ -300,6 +301,17 @@ local charNameMap = {
     ["糜芳"] = "mifang",
     ["路招"] = "luzhao",
     ["兵士"] = "bingshi",
+    ["陈纪"] = "chenji",
+    ["陈兰"] = "chenlan",
+    ["韩暹"] = "hanxian",
+    ["纪灵"] = "jiling",
+    ["张勋"] = "zhangxun",
+    ["李典"] = "lidian",
+    ["夏侯惇"] = "xiahoudun",
+    ["夏侯渊"] = "xiahouyuan",
+    ["盗贼"] = "daozei",
+    ["弓手"] = "gongshou",
+    ["护卫"] = "huwei",
 }
 
 local function getCharImg(name)
@@ -429,6 +441,7 @@ local function newMatch()
     result = nil
     nextG = nil
     bigClear = nil
+    confirmExit = false
     currentCfg = levelConfig(G, G.stage)
     if not currentCfg then
         G.stage = stageIndexForBattle(currentPack(G), 1)
@@ -631,6 +644,13 @@ local function getResultButtons()
     return {
         { x = W / 2 - 120, y = H / 2 + 60, w = 200, h = 46, label = "重新挑战", action = "retry" },
         { x = W / 2 + 120, y = H / 2 + 60, w = 200, h = 46, label = "退出", action = "exit" },
+    }
+end
+
+local function exitConfirmButtons()
+    return {
+        { x = W / 2 - 120, y = H / 2 + 60, w = 200, h = 46, label = "确认退出", action = "confirm" },
+        { x = W / 2 + 120, y = H / 2 + 60, w = 200, h = 46, label = "取消", action = "cancel" },
     }
 end
 
@@ -1307,7 +1327,7 @@ function love.draw()
     -- footer
     love.graphics.setFont(fontName)
     love.graphics.setColor(0.7, 0.75, 0.7)
-    love.graphics.print("基本规则：数字大者翻面 | R = 重新开始 | ESC = 返回", 20, H - 22)
+    love.graphics.print("基本规则：数字大者翻面 | R = 重新开始 | ESC = 退出确认", 20, H - 22)
     drawFullscreenButton()
     if not result and DEBUG then
         drawButton({ x = W - 60, y = 60, w = 90, h = 30, label = "立即胜利" })
@@ -1370,6 +1390,27 @@ function love.draw()
         end
         for _, b in ipairs(getResultButtons()) do drawButton(b) end
     end
+
+    -- exit confirmation (drawn on top of everything in game scene)
+    if scene == "game" and confirmExit then
+        love.graphics.setColor(0, 0, 0, 0.7)
+        love.graphics.rectangle("fill", 0, 0, W, H)
+        love.graphics.setColor(0.10, 0.14, 0.12, 0.96)
+        roundRect("fill", W / 2 - 260, H / 2 - 120, 520, 250, 10)
+        love.graphics.setColor(0.95, 0.82, 0.35)
+        love.graphics.setLineWidth(2)
+        roundRect("line", W / 2 - 260, H / 2 - 120, 520, 250, 10)
+
+        love.graphics.setFont(fontTitle)
+        love.graphics.setColor(1, 0.92, 0.45)
+        love.graphics.printf("是否退出？", 0, H / 2 - 90, W, "center")
+
+        love.graphics.setFont(fontUI)
+        love.graphics.setColor(0.9, 0.9, 0.9)
+        love.graphics.printf("确认退出将返回主菜单，当前对局进度不会保存。", 0, H / 2 - 35, W, "center")
+
+        for _, b in ipairs(exitConfirmButtons()) do drawButton(b) end
+    end
 end
 
 function love.wheelmoved(x, y)
@@ -1384,6 +1425,24 @@ function love.mousepressed(mx, my, button)
     if mx >= W - 105 and mx <= W - 15 and my >= 9 and my <= 39 then
         local fs = love.window.getFullscreen()
         love.window.setMode(W, H, { fullscreen = not fs, vsync = 1, fullscreentype = "exclusive" })
+        return
+    end
+    -- exit confirmation: clicks only go to the confirm/cancel buttons
+    if scene == "game" and confirmExit then
+        for _, b in ipairs(exitConfirmButtons()) do
+            if mx >= b.x - b.w / 2 and mx <= b.x + b.w / 2 and my >= b.y - b.h / 2 and my <= b.y + b.h / 2 then
+                confirmExit = false
+                if b.action == "confirm" then
+                    if bgm then bgm:stop() end
+                    if levelBgm then levelBgm:stop() end
+                    nextG = nil
+                    bigClear = nil
+                    result = nil
+                    enterIntro()
+                end
+                return
+            end
+        end
         return
     end
     -- story dialog: click dialog area to advance one line (pilot: Shuijing scene)
@@ -1466,9 +1525,17 @@ end
 
 function love.keypressed(key)
     if key == "escape" then
+        if scene == "game" then
+            -- ESC toggles the exit confirmation; cancel simply resumes the game
+            confirmExit = not confirmExit
+            return
+        end
         if bgm then bgm:stop() end
         enterIntro()
-    elseif scene == "story" then
+        return
+    end
+    if scene == "game" and confirmExit then return end
+    if scene == "story" then
         local _, _, _, vh = storyViewRect()
         if key == "space" or key == "return" or key == "kpenter" then
             if storyDialogMode then

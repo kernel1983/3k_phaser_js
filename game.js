@@ -15,7 +15,10 @@ const CHAR_FILE = {
   '魏延':'weiyan','庞统':'pangtong','廖化':'liaohua','周仓':'zhoucang','孙坚':'sunjian',
   '文丑':'wenchou','颜良':'yanliang','蔡瑁':'caimao','司马徽':'simawei','司马微':'simawei','于禁':'yujing',
   '张辽':'zhangliao','徐晃':'xuhuang','雷薄':'leibo','周瑜':'zhouyu','姜维':'jiangwei',
-  '孙权':'sunquan','法正':'fazheng','糜芳':'mifang','路招':'luzhao','兵士':'bingshi'
+  '孙权':'sunquan','法正':'fazheng','糜芳':'mifang','路招':'luzhao','兵士':'bingshi',
+  '陈纪':'chenji','陈兰':'chenlan','韩暹':'hanxian','纪灵':'jiling','张勋':'zhangxun',
+  '李典':'lidian','夏侯惇':'xiahoudun','夏侯渊':'xiahouyuan',
+  '盗贼':'daozei','弓手':'gongshou','护卫':'huwei'
 };
 
 const DIRS = [
@@ -366,7 +369,7 @@ class GameScene extends Phaser.Scene {
     this.scoreAi = this.add.text(MOBILE ? 20 : 40, MOBILE ? 150 : 160,'',{fontSize:'18px',color:'#f44',fontFamily:FONT});
     this.scoreP = this.add.text(MOBILE ? W-120 : 880, MOBILE ? H-160 : 610,'',{fontSize:'18px',color:'#459',fontFamily:FONT});
     this.hint = this.add.text(20,34,'',{fontSize:'16px',color:'#fff',fontFamily:FONT});
-    this.footer = this.add.text(20,H-22,'基本规则：数字大者翻面 | R = 重新开始 | ESC = 返回',{fontSize:'14px',color:'#b0bcb0',fontFamily:FONT});
+    this.footer = this.add.text(20,H-22,'基本规则：数字大者翻面 | R = 重新开始 | ESC = 退出确认',{fontSize:'14px',color:'#b0bcb0',fontFamily:FONT});
     if(MOBILE) this.footer.setVisible(false);
     const dbg = this.add.rectangle(W-90, 40, 150, 36, 0x663399).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
     const dbt = this.add.text(W-90, 40, '下一关(debug)', {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
@@ -404,13 +407,28 @@ class GameScene extends Phaser.Scene {
     // buttons
     this.btnRetry = this.makeBtn(W/2, H/2+40, '读取存档重试', ()=>this.doRetry());
     this.btnNext = this.makeBtn(W/2, H/2+40, '进入下一关', ()=>this.doNext());
-    this.btnBack = this.makeBtn(W/2, H/2+100, '返回主菜单', ()=>this.scene.start('IntroScene'));
+    this.btnBack = this.makeBtn(W/2, H/2+100, '返回主菜单', ()=>{ if(this.exitConfirm) return; this.scene.start('IntroScene'); });
     this.resultOverlay.add([this.btnRetry,this.btnNext,this.btnBack,this.btnRetry._label,this.btnNext._label,this.btnBack._label]);
 
+    // exit confirmation overlay (above the result overlay)
+    this.exitConfirm = false;
+    this.exitOverlay = this.add.container(0,0).setDepth(200).setVisible(false);
+    const exBg = this.add.rectangle(0,0,W,H,0x000000,0.65).setOrigin(0,0);
+    const exPanel = this.add.rectangle(W/2,H/2,Math.min(520,W-40),250,0x182019,0.96).setStrokeStyle(2,0xf2d16b);
+    const exTitle = this.add.text(W/2,H/2-75,'是否退出？',{fontSize:'24px',color:'#ffe066',fontFamily:FONT}).setOrigin(0.5,0.5);
+    const exMsg = this.add.text(W/2,H/2-20,'确认退出将返回主菜单，当前对局进度不会保存。',{fontSize:'16px',color:'#ddd',fontFamily:FONT,align:'center',wordWrap:{width:Math.min(480,W-80)}}).setOrigin(0.5,0.5);
+    this.exitOverlay.add([exBg,exPanel,exTitle,exMsg]);
+    this.btnExitYes = this.makeBtn(W/2-120, H/2+60, '确认退出', ()=>this.doExit());
+    this.btnExitNo = this.makeBtn(W/2+120, H/2+60, '取消', ()=>this.hideExitConfirm());
+    this.exitOverlay.add([this.btnExitYes,this.btnExitNo,this.btnExitYes._label,this.btnExitNo._label]);
+
     this.input.on('pointerdown', (p)=>this.onPointerDown(p.x,p.y));
-    this.input.keyboard.on('keydown-R', ()=>{ newMatch(); this.refresh(); this.resultOverlay.setVisible(false); });
-    this.input.keyboard.on('keydown-ESC', ()=>{ this.scene.start('IntroScene'); });
-    this.input.keyboard.on('keydown-N', ()=>{ const pack=currentPack(); const max=(pack&&pack.smalls.length)||1; if(G.small<max) G.small++; else if(window.LEVEL_PACKS&&window.LEVEL_PACKS[G.big+1]){ G.big++; G.small=1;} saveGame(); newMatch(); this.refresh(); this.resultOverlay.setVisible(false); });
+    this.input.keyboard.on('keydown-R', ()=>{ if(this.exitConfirm) return; newMatch(); this.refresh(); this.resultOverlay.setVisible(false); });
+    this.input.keyboard.on('keydown-ESC', ()=>{
+      if (this.exitConfirm) this.hideExitConfirm();
+      else this.showExitConfirm();
+    });
+    this.input.keyboard.on('keydown-N', ()=>{ if(this.exitConfirm) return; const pack=currentPack(); const max=(pack&&pack.smalls.length)||1; if(G.small<max) G.small++; else if(window.LEVEL_PACKS&&window.LEVEL_PACKS[G.big+1]){ G.big++; G.small=1;} saveGame(); newMatch(); this.refresh(); this.resultOverlay.setVisible(false); });
 
     newMatch();
     this.refresh();
@@ -432,7 +450,31 @@ class GameScene extends Phaser.Scene {
     if(btn._label) btn._label.setVisible(visible);
   }
 
+  showExitConfirm(){
+    if (this.exitConfirm) return;
+    this.exitConfirm = true;
+    this.exitOverlay.setVisible(true);
+    this.showBtn(this.btnExitYes, true);
+    this.showBtn(this.btnExitNo, true);
+  }
+
+  hideExitConfirm(){
+    if (!this.exitConfirm) return;
+    this.exitConfirm = false;
+    this.exitOverlay.setVisible(false);
+    this.showBtn(this.btnExitYes, false);
+    this.showBtn(this.btnExitNo, false);
+  }
+
+  doExit(){
+    this.hideExitConfirm();
+    result = null;
+    bigClear = null;
+    this.scene.start('IntroScene');
+  }
+
   doRetry(){
+    if(this.exitConfirm) return;
     const s = loadGame();
     if(s) G = s;
     newMatch();
@@ -440,6 +482,7 @@ class GameScene extends Phaser.Scene {
     this.resultOverlay.setVisible(false);
   }
   doNext(){
+    if(this.exitConfirm) return;
     if(!result || !result.startsWith('你赢了')) return;
     const wasBigClear = bigClear;
     if (wasBigClear && wasBigClear.finished) {
@@ -452,6 +495,7 @@ class GameScene extends Phaser.Scene {
   }
 
   update(time, delta){
+    if (this.exitConfirm) return;
     for(let i=0;i<9;i++){
       const c = board[i];
       if(c && c.flash>0){
@@ -517,6 +561,7 @@ class GameScene extends Phaser.Scene {
   }
 
   onPointerDown(mx,my){
+    if(this.exitConfirm) return;
     if(turn!=='player') return;
     const n = handP.length;
     if(n>0){

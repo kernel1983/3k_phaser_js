@@ -267,7 +267,7 @@ local levelBgm = nil
 local bgmCache = {}
 local introBg = nil
 local levelBgs = {}
-local levelBgFiles = { [1] = "level1.png", [2] = "level2.png", [3] = "level3.png", [4] = "level4.png", [5] = "level5.png", [6] = "level6.png", [7] = "level7.png" }
+local levelBgFiles = { [1] = "level1.png", [2] = "level2.png", [3] = "level3.png", [4] = "level4.png", [5] = "level5.png", [6] = "level6.png", [7] = "level7.png", [8] = "level8.png", [9] = "level9.png", [10] = "level10.png", [11] = "level11.png", [12] = "level12.png", [13] = "level13.png" }
 local charImgs = {}
 local charNameMap = {
     ["刘备"] = "liubei",
@@ -312,6 +312,17 @@ local charNameMap = {
     ["盗贼"] = "daozei",
     ["弓手"] = "gongshou",
     ["护卫"] = "huwei",
+    ["典韦"] = "dianwei",
+    ["孔秀"] = "kongxiu",
+    ["刘璋"] = "liuzhang",
+    ["马超"] = "machao",
+    ["马岱"] = "madai",
+    ["司马师"] = "simashi",
+    ["司马懿"] = "simayi",
+    ["司马昭"] = "simazhao",
+    ["许褚"] = "xuchu",
+    ["严颜"] = "yanyan",
+    ["张任"] = "zhangren",
 }
 
 local function getCharImg(name)

@@ -18,7 +18,10 @@ const CHAR_FILE = {
   '孙权':'sunquan','法正':'fazheng','糜芳':'mifang','路招':'luzhao','兵士':'bingshi',
   '陈纪':'chenji','陈兰':'chenlan','韩暹':'hanxian','纪灵':'jiling','张勋':'zhangxun',
   '李典':'lidian','夏侯惇':'xiahoudun','夏侯渊':'xiahouyuan',
-  '盗贼':'daozei','弓手':'gongshou','护卫':'huwei'
+  '盗贼':'daozei','弓手':'gongshou','护卫':'huwei',
+  '典韦':'dianwei','孔秀':'kongxiu','刘璋':'liuzhang','马超':'machao','马岱':'madai',
+  '司马师':'simashi','司马懿':'simayi','司马昭':'simazhao','许褚':'xuchu',
+  '严颜':'yanyan','张任':'zhangren'
 };
 
 const DIRS = [

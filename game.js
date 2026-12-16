@@ -21,7 +21,8 @@ const CHAR_FILE = {
   '盗贼':'daozei','弓手':'gongshou','护卫':'huwei',
   '典韦':'dianwei','孔秀':'kongxiu','刘璋':'liuzhang','马超':'machao','马岱':'madai',
   '司马师':'simashi','司马懿':'simayi','司马昭':'simazhao','许褚':'xuchu',
-  '严颜':'yanyan','张任':'zhangren'
+  '严颜':'yanyan','张任':'zhangren',
+  '关平':'guanping','关兴':'guanxing','马良':'maliang','马谡':'masu'
 };
 
 const DIRS = [

@@ -1,3 +1,5 @@
 bgm/*.AAC
+bgm/*.m4a
 Sprite/*
 Texture2D/*
+*.pyc

@@ -323,6 +323,10 @@ local charNameMap = {
     ["许褚"] = "xuchu",
     ["严颜"] = "yanyan",
     ["张任"] = "zhangren",
+    ["关平"] = "guanping",
+    ["关兴"] = "guanxing",
+    ["马良"] = "maliang",
+    ["马谡"] = "masu",
 }
 
 local function getCharImg(name)

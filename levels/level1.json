@@ -1,7 +1,6 @@
 {
   "big": 1,
   "title": "第1大关：灭袁术（教学关）",
-  "bgm": "bgm/battle_1.ogg",
   "stages": [
     {
       "type": "story",
@@ -15,6 +14,7 @@
     {
       "type": "battle",
       "sub": "第1小关：打败纪灵",
+      "bgm": "bgm/battle_1.ogg",
       "player": [
         "刘备",
         "关羽",
@@ -34,11 +34,13 @@
       "type": "story",
       "lines": [
         "刘备军攻至寿春，袁术亲自率军固守，企图负隅顽抗。"
-      ]
+      ],
+      "bgm": "bgm/slow_1.ogg"
     },
     {
       "type": "battle",
       "sub": "第2小关：消灭袁术",
+      "bgm": "bgm/boss_4.ogg",
       "player": [
         "刘备",
         "关羽",

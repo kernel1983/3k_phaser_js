@@ -1,10 +1,6 @@
 {
   "big": 2,
   "title": "第2大关：徐州失散",
-  "bgms": [
-    "bgm/battle_1.ogg",
-    "bgm/battle_2.ogg"
-  ],
   "stages": [
     {
       "type": "story",
@@ -13,11 +9,12 @@
         "",
         "关羽护送二位嫂嫂退守下邳一带，后被困于土山，孤军与曹军周旋。"
       ],
-      "bgm": "bgm/slow_6.ogg"
+      "bgm": "bgm/slow_5.ogg"
     },
     {
       "type": "battle",
       "sub": "第1小关：徐州劫寨",
+      "bgm": "bgm/battle_6.ogg",
       "player": [
         "刘备",
         "张飞",
@@ -77,11 +74,12 @@
         "",
         "关羽提青龙偃月刀奋力冲下山来，连斩数将，却因寡不敌众，只得退回土山。"
       ],
-      "bgm": "bgm/slow_6.ogg"
+      "bgm": "bgm/slow_4.ogg"
     },
     {
       "type": "battle",
       "sub": "第2小关：土山突围",
+      "bgm": "bgm/battle_8.ogg",
       "player": [
         "关羽",
         "孙乾",
@@ -146,6 +144,7 @@
     {
       "type": "battle",
       "sub": "第3小关：斩颜良",
+      "bgm": "bgm/boss_4.ogg",
       "player": [
         "关羽",
         "张辽",
@@ -203,11 +202,12 @@
       "lines": [
         "文丑为颜良报仇，引军再来。关羽策马冲阵，又斩文丑于军前。"
       ],
-      "bgm": "bgm/slow_6.ogg"
+      "bgm": "bgm/slow_7.ogg"
     },
     {
       "type": "battle",
       "sub": "第4小关：诛文丑",
+      "bgm": "bgm/boss_3.ogg",
       "player": [
         "关羽",
         "张辽",

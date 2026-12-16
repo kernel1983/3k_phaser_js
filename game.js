@@ -13,7 +13,9 @@ const CHAR_FILE = {
   '刘备':'liubei','关羽':'guanyu','张飞':'zhangfei','赵云':'zhaoyun','诸葛亮':'zhugeliang',
   '曹操':'caocao','曹仁':'caoren','袁术':'yuanshu','袁绍':'yuanshao','黄忠':'huangzhong',
   '魏延':'weiyan','庞统':'pangtong','廖化':'liaohua','周仓':'zhoucang','孙坚':'sunjian',
-  '文丑':'wenchou','颜良':'yanliang','蔡瑁':'caimao','司马徽':'simawei','司马微':'simawei','于禁':'yujing'
+  '文丑':'wenchou','颜良':'yanliang','蔡瑁':'caimao','司马徽':'simawei','司马微':'simawei','于禁':'yujing',
+  '张辽':'zhangliao','徐晃':'xuhuang','雷薄':'leibo','周瑜':'zhouyu','姜维':'jiangwei',
+  '孙权':'sunquan','法正':'fazheng','糜芳':'mifang','路招':'luzhao','兵士':'bingshi'
 };
 
 const DIRS = [
@@ -131,12 +133,12 @@ function checkEnd(){
   if(filled === 9){
     const ps = score('player'), as = score('ai');
     if(ps > as) {
-      result = '???!  ' + ps + ' : ' + as;
+      result = '你赢了!  ' + ps + ' : ' + as;
       bigClear = advanceOnWin();
     } else if(ps < as) {
-      result = '???...  ' + ps + ' : ' + as;
+      result = '你输了...  ' + ps + ' : ' + as;
     } else {
-      result = '??  ' + ps + ' : ' + as;
+      result = '平局  ' + ps + ' : ' + as;
     }
     turn='over';
   }
@@ -215,7 +217,7 @@ function advanceOnWin(){
     return null;
   }
   const clearedBig = G.big || 1;
-  const clearedTitle = (pack && pack.title) || ('?' + clearedBig + '??');
+  const clearedTitle = (pack && pack.title) || ('第' + clearedBig + '大关');
   for(const k in G.pLevels){ G.pLevels[k] = Math.min(10, G.pLevels[k]+1); }
   if(window.LEVEL_PACKS && window.LEVEL_PACKS[G.big+1]){
     G.big = G.big + 1;
@@ -437,8 +439,8 @@ class GameScene extends Phaser.Scene {
     this.refresh();
     this.resultOverlay.setVisible(false);
   }
-    doNext(){
-    if(!result || !result.startsWith('???')) return;
+  doNext(){
+    if(!result || !result.startsWith('你赢了')) return;
     const wasBigClear = bigClear;
     if (wasBigClear && wasBigClear.finished) {
       this.scene.start('IntroScene');
@@ -478,13 +480,13 @@ class GameScene extends Phaser.Scene {
 
     if(result){
       this.resultOverlay.setVisible(true);
-      const win = result.startsWith('???');
+      const win = result.startsWith('你赢了');
       if (win && bigClear) {
-        const clearedTitle = bigClear.clearedTitle || ('?' + (bigClear.clearedBig||G.big) + '??');
-        const nextTitle = bigClear.finished ? '??????' : ('?????' + (bigClear.nextBig||'') + '??');
-        this.resultText.setText('?????\n' + clearedTitle);
-        this.resultSub.setText(nextTitle + '\n?????' + result + (bigClear.finished ? '' : '\n????????????????'));
-        if (this.btnNext._label) this.btnNext._label.setText(bigClear.finished ? '?????' : '??????');
+        const clearedTitle = bigClear.clearedTitle || ('第' + (bigClear.clearedBig||G.big) + '大关');
+        const nextTitle = bigClear.finished ? '全剧情已通关' : ('下一站：第' + (bigClear.nextBig||'') + '大关');
+        this.resultText.setText('大关完成！\n' + clearedTitle);
+        this.resultSub.setText(nextTitle + '\n本场战果：' + result + (bigClear.finished ? '' : '\n主将等级已提升，准备迎接下一大关'));
+        if (this.btnNext._label) this.btnNext._label.setText(bigClear.finished ? '返回主菜单' : '进入下一大关');
         this.showBtn(this.btnRetry, false);
         this.showBtn(this.btnNext, true);
         this.btnNext.y = H/2+70; if(this.btnNext._label) this.btnNext._label.y = H/2+70;
@@ -492,8 +494,8 @@ class GameScene extends Phaser.Scene {
         this.showBtn(this.btnBack, false);
       } else {
         this.resultText.setText(result);
-        this.resultSub.setText(win ? '???????????' : (result.startsWith('???') ? '??????????' : '??????????'));
-        if (this.btnNext._label) this.btnNext._label.setText('?????');
+        this.resultSub.setText(win ? '胜利！进入下一关或重玩' : (result.startsWith('你输了') ? '战败！重新挑战或退出' : '平局！重新挑战或退出'));
+        if (this.btnNext._label) this.btnNext._label.setText('进入下一关');
         this.showBtn(this.btnRetry, !win);
         this.showBtn(this.btnNext, win);
         if(win){

@@ -257,6 +257,9 @@ local storyText = ""
 local storyScroll = 0
 local storyMaxScroll = 0
 local storyMusicCfg = nil
+local storyLinesList = {}
+local storyLineIndex = 1
+local storyDialogMode = false
 local bgm = nil
 local storyBgm = nil
 local levelBgm = nil
@@ -287,6 +290,16 @@ local charNameMap = {
     ["司马徽"] = "simawei",
     ["司马微"] = "simawei",
     ["于禁"] = "yujing",
+    ["张辽"] = "zhangliao",
+    ["徐晃"] = "xuhuang",
+    ["雷薄"] = "leibo",
+    ["周瑜"] = "zhouyu",
+    ["姜维"] = "jiangwei",
+    ["孙权"] = "sunquan",
+    ["法正"] = "fazheng",
+    ["糜芳"] = "mifang",
+    ["路招"] = "luzhao",
+    ["兵士"] = "bingshi",
 }
 
 local function getCharImg(name)
@@ -889,6 +902,54 @@ local function blockMusic(block)
     return nil
 end
 
+local function storyLineText(line)
+    if not line then return "" end
+    if line.speaker and line.speaker ~= "" then
+        return "【" .. line.speaker .. "】" .. line.text
+    end
+    return line.text or ""
+end
+
+local function setStoryText(text)
+    storyText = text or ""
+    storyScroll = 0
+    recomputeStoryScroll()
+end
+
+local function isDialogStory(lines)
+    local hasSpeaker = false
+    for _, line in ipairs(lines or {}) do
+        if line.speaker and line.speaker ~= "" then hasSpeaker = true end
+    end
+    -- Pilot: enable click-to-advance only for the Shuijing (Sima Hui) dialog scene.
+    if not hasSpeaker then return false end
+    for _, line in ipairs(lines or {}) do
+        local s = line.speaker or ""
+        local t = line.text or ""
+        if s:find("水镜", 1, true) or t:find("水镜", 1, true)
+            or s:find("司马徽", 1, true) or t:find("司马徽", 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+local function advanceDialogStory()
+    if not storyDialogMode then return false end
+    if storyLineIndex < #storyLinesList then
+        storyLineIndex = storyLineIndex + 1
+        setStoryText(storyLineText(storyLinesList[storyLineIndex]))
+        return true
+    end
+    if storyBgm then storyBgm:stop() end
+    if advanceStage(G) then
+        enterStage()
+    else
+        enterIntro()
+    end
+    return true
+end
+
 function enterStory()
     scene = "story"
     clearButtons()
@@ -903,28 +964,34 @@ function enterStory()
     else
         storyMusicCfg = nil
     end
-    local parts = {}
-    for _, line in ipairs(storyLines) do
-        if line.speaker and line.speaker ~= "" then
-            parts[#parts + 1] = "【" .. line.speaker .. "】" .. line.text
-        else
-            parts[#parts + 1] = line.text
-        end
-    end
-    storyText = table.concat(parts, "\n")
+    storyLinesList = storyLines
+    storyLineIndex = 1
+    storyDialogMode = isDialogStory(storyLinesList)
+
     if bgm then bgm:stop() end
     if levelBgm then levelBgm:stop() end
     playStoryMusic()
-    storyScroll = 0
-    recomputeStoryScroll()
-    addButton(W / 2, H / 2 + 170, 160, 46, "继续", function()
-        if storyBgm then storyBgm:stop() end
-        if advanceStage(G) then
-            enterStage()
-        else
-            enterIntro()
+
+    if storyDialogMode and #storyLinesList > 0 then
+        setStoryText(storyLineText(storyLinesList[1]))
+        addButton(W / 2, H / 2 + 170, 220, 46, "点击/空格 下一句", function()
+            advanceDialogStory()
+        end)
+    else
+        local parts = {}
+        for _, line in ipairs(storyLinesList) do
+            parts[#parts + 1] = storyLineText(line)
         end
-    end)
+        setStoryText(table.concat(parts, "\n"))
+        addButton(W / 2, H / 2 + 170, 160, 46, "继续", function()
+            if storyBgm then storyBgm:stop() end
+            if advanceStage(G) then
+                enterStage()
+            else
+                enterIntro()
+            end
+        end)
+    end
 end
 
 function enterFemaleSelect()
@@ -1087,7 +1154,7 @@ function love.draw()
         love.graphics.rectangle("fill", W / 2 - panelW / 2, H / 2 - 200, panelW, 400, 6, 6)
         love.graphics.setFont(fontUI)
         love.graphics.setColor(0.6, 0.8, 1)
-        love.graphics.printf("剧情介绍", 0, H / 2 - 180, W, "center")
+        love.graphics.printf("剧情过场", 0, H / 2 - 180, W, "center")
         recomputeStoryScroll()
         local vx, vy, vw, vh = storyViewRect()
         love.graphics.setScissor(vx, vy, vw, vh)
@@ -1097,16 +1164,23 @@ function love.draw()
         love.graphics.setScissor()
         if storyMaxScroll > 0 then
             local barX = vx + vw + 12
+            local barY = vy
             local barH = vh
-            local thumbH = math.max(24, barH * vh / (vh + storyMaxScroll))
-            local thumbY = vy + (barH - thumbH) * (storyScroll / storyMaxScroll)
-            love.graphics.setColor(1, 1, 1, 0.15)
-            love.graphics.rectangle("fill", barX, vy, 4, barH, 2, 2)
-            love.graphics.setColor(0.6, 0.8, 1, 0.85)
+            local thumbH = math.max(30, barH * (vh / (vh + storyMaxScroll)))
+            local thumbY = barY + (barH - thumbH) * (storyScroll / math.max(1, storyMaxScroll))
+            love.graphics.setColor(0.20, 0.28, 0.36)
+            love.graphics.rectangle("fill", barX, barY, 4, barH, 2, 2)
+            love.graphics.setColor(0.75, 0.85, 1.0)
             love.graphics.rectangle("fill", barX, thumbY, 4, thumbH, 2, 2)
+        end
+        if storyDialogMode and #storyLinesList > 0 then
             love.graphics.setFont(fontSmall)
-            love.graphics.setColor(0.7, 0.8, 0.9, 0.7)
-            love.graphics.printf("滚轮 / 方向键 滚动", vx, H / 2 + 128, vw, "center")
+            love.graphics.setColor(0.85, 0.9, 1.0)
+            love.graphics.printf("对话 " .. tostring(storyLineIndex) .. " / " .. tostring(#storyLinesList) .. "  点击对话区域 / 空格继续", W/2 - 300, H/2 + 118, 600, "center")
+        elseif storyMaxScroll > 0 then
+            love.graphics.setFont(fontSmall)
+            love.graphics.setColor(0.75, 0.82, 0.75)
+            love.graphics.printf("鼠标滚轮 / 上下键 可滚动", vx, H / 2 + 128, vw, "center")
         end
         for _, b in ipairs(buttons) do drawButton(b) end
         drawFullscreenButton()
@@ -1312,6 +1386,14 @@ function love.mousepressed(mx, my, button)
         love.window.setMode(W, H, { fullscreen = not fs, vsync = 1, fullscreentype = "exclusive" })
         return
     end
+    -- story dialog: click dialog area to advance one line (pilot: Shuijing scene)
+    if scene == "story" and storyDialogMode then
+        local vx, vy, vw, vh = storyViewRect()
+        if mx >= vx - 20 and mx <= vx + vw + 20 and my >= vy - 30 and my <= vy + vh + 50 then
+            advanceDialogStory()
+            return
+        end
+    end
     -- debug instant win (below fullscreen button)
     if DEBUG and scene == "game" and not result and mx >= W - 105 and mx <= W - 15 and my >= 45 and my <= 75 then
         forceWin()
@@ -1388,7 +1470,18 @@ function love.keypressed(key)
         enterIntro()
     elseif scene == "story" then
         local _, _, _, vh = storyViewRect()
-        if key == "up" then
+        if key == "space" or key == "return" or key == "kpenter" then
+            if storyDialogMode then
+                advanceDialogStory()
+            else
+                if storyBgm then storyBgm:stop() end
+                if advanceStage(G) then
+                    enterStage()
+                else
+                    enterIntro()
+                end
+            end
+        elseif key == "up" then
             scrollStory(-48)
         elseif key == "down" then
             scrollStory(48)

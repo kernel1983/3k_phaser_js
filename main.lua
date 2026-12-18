@@ -743,15 +743,50 @@ local function introLabel(label)
     return label
 end
 
-local function drawButton(b)
+local function drawButton(b, selected)
     local label = introLabel(b.label)
-    love.graphics.setColor(0.10, 0.17, 0.38)
+    local mx, my = love.mouse.getPosition()
+    local hover = mx >= b.x - b.w / 2 and mx <= b.x + b.w / 2 and my >= b.y - b.h / 2 and my <= b.y + b.h / 2
+    local accent = selected or hover
+    love.graphics.setColor(0.035, 0.035, 0.035, 0.96)
     love.graphics.rectangle("fill", b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 6, 6)
-    love.graphics.setColor(0.20, 0.40, 0.70)
+    love.graphics.setLineWidth(accent and 2 or 1)
+    if accent then
+        love.graphics.setColor(0.95, 0.82, 0.35, 1)
+    else
+        love.graphics.setColor(0.55, 0.58, 0.55, 0.9)
+    end
     love.graphics.rectangle("line", b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 6, 6)
+    love.graphics.setLineWidth(1)
     love.graphics.setFont(fontUI)
     love.graphics.setColor(1, 1, 1)
     love.graphics.printf(label, b.x - b.w / 2, b.y - 10, b.w, "center")
+end
+
+local function stripLevelLabel(s)
+    s = tostring(s or "")
+    local p, sep = s:find("：", 1, true)
+    local skip
+    if p then
+        skip = #"："
+    else
+        p = s:find(":", 1, true)
+        skip = 1
+    end
+    if not p then return s end
+    local prefix = s:sub(1, p - 1)
+    if not (prefix:match("^第%d+大关$") or prefix:match("^第%d+小关$")) then return s end
+    local rest = s:sub(p + skip)
+    return (rest:gsub("^%s+", ""))
+end
+
+local function updateWindowTitle()
+    if scene == "game" and G then
+        local stageNo = battleOrdinal(currentPack(G), G.stage or 1)
+        love.window.setTitle(string.format("三国九州 - %d-%d 关卡", G.big or 1, stageNo))
+    else
+        love.window.setTitle("三国九州")
+    end
 end
 
 local function getResultButtons()
@@ -1016,6 +1051,7 @@ local function enterIntro()
     scene = "intro"
     introConfirmExit = false
     clearButtons()
+    updateWindowTitle()
     if storyBgm then storyBgm:stop() end
     if levelBgm then levelBgm:stop() end
     if bgm then bgm:stop(); bgm:play() end
@@ -1166,6 +1202,7 @@ function enterStory()
     clearButtons()
     selectedFemale = nil
     currentCfg = nil
+    updateWindowTitle()
     local pack = currentPack(G)
     local stage = pack and pack.stages and pack.stages[G.stage]
     local storyLines = {}
@@ -1225,12 +1262,14 @@ function enterFemaleSelect()
         playLevelMusic()
         newMatch()
         scene = "game"
+        updateWindowTitle()
     end)
 end
 
 function enterSelection()
     scene = "selection"
     clearButtons()
+    updateWindowTitle()
     selectedCao = {}
     local cao = {'典韦', '许褚', '夏侯惇', '夏侯渊', '李典', '乐进', '于禁', '曹洪', '曹仁'}
     local step = 70
@@ -1257,6 +1296,7 @@ function enterSelection()
         saveGame(G)
         newMatch()
         scene = "game"
+        updateWindowTitle()
     end)
 end
 
@@ -1274,6 +1314,7 @@ local function enterBattle()
         playLevelMusic()
         newMatch()
         scene = "game"
+        updateWindowTitle()
     end
 end
 
@@ -1430,15 +1471,10 @@ function drawScene()
         love.graphics.setFont(fontUI)
         love.graphics.setColor(0.6, 0.8, 1)
         love.graphics.printf("选择两位曹方将领", 0, H / 2 - 240, W, "center")
-        -- highlight selected
         for _, b in ipairs(buttons) do
             local isSel = false
             for _, n in ipairs(selectedCao) do if n == b.label then isSel = true break end end
-            if isSel then
-                love.graphics.setColor(0.16, 0.27, 0.62)
-                love.graphics.rectangle("fill", b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 6, 6)
-            end
-            drawButton(b)
+            drawButton(b, isSel)
         end
         love.graphics.setFont(fontUI)
         love.graphics.setColor(1, 1, 1)
@@ -1457,11 +1493,7 @@ function drawScene()
         love.graphics.setColor(1, 1, 1)
         love.graphics.printf("女将将替换我方最后一位武将；不选则保持原阵容。", 0, H / 2 - 160, W, "center")
         for _, b in ipairs(buttons) do
-            if b.label == selectedFemale then
-                love.graphics.setColor(0.16, 0.27, 0.62)
-                love.graphics.rectangle("fill", b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 6, 6)
-            end
-            drawButton(b)
+            drawButton(b, b.label == selectedFemale)
         end
         love.graphics.setFont(fontUI)
         love.graphics.setColor(1, 1, 1)
@@ -1491,8 +1523,7 @@ function drawScene()
         love.graphics.print("AI 思考中...", 20, 8)
     end
     if currentCfg then
-        local stageNo = battleOrdinal(currentPack(G), G.stage or 1)
-        local title = string.format("%d-%d  |  %s", G.big or 1, stageNo, currentCfg.sub or "")
+        local title = string.format("%s - %s", stripLevelLabel(currentCfg.title or ("第" .. tostring(G.big or 1) .. "大关")), stripLevelLabel(currentCfg.sub or ""))
         love.graphics.setFont(fontName)
         love.graphics.setColor(0.35, 0.35, 0.35, 0.95)
         for _, o in ipairs({{-1,0},{1,0},{0,-1},{0,1}}) do

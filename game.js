@@ -58,6 +58,18 @@ let currentCfg = null;
 
 function defaultG(){ return { big:1, small:1, pLevels:{ '刘备':3, '关羽':3, '张飞':3 } }; }
 
+function stripLevelLabel(s){
+  return String(s || '').replace(/^第\d+大关[：:]\s*/, '').replace(/^第\d+小关[：:]\s*/, '');
+}
+
+function updateWindowTitle(sceneName){
+  if (sceneName === 'GameScene' && G) {
+    document.title = '三国九州 - ' +  G.big + '-' + G.small + '关卡';
+  } else {
+    document.title = '三国九州';
+  }
+}
+
 function migrateG(raw){
   if(!raw) return defaultG();
   if(typeof raw.big !== 'number') raw.big = 1;
@@ -311,6 +323,7 @@ class StoryScene extends Phaser.Scene {
   constructor(){ super('StoryScene'); }
   create(){
     introEnglish = false;
+    updateWindowTitle('StoryScene');
     this.sound.stopByKey('introBgm');
     this.cameras.main.setBackgroundColor('rgba(0,0,0,0)');
     const panel = this.add.rectangle(W/2, H/2, Math.min(900,W-40), 400, 0x000000, 0.6).setOrigin(0.5,0.5).setStrokeStyle(2, 0x9cf);
@@ -319,10 +332,9 @@ class StoryScene extends Phaser.Scene {
     const pack = currentPack() || {};
     const text = pack.story || '';
     const t = this.add.text(W/2, H/2-20, text, {fontSize:'22px',color:'#fff',fontFamily:FONT, align:'center', wordWrap:{width:Math.min(820,W-80)}, lineSpacing:8}).setOrigin(0.5,0);
-    const btn = this.add.rectangle(W/2, H/2+120, 160, 46, 0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+    const btn = styleButton(this.add.rectangle(W/2, H/2+120, 160, 46, BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
     const bt = this.add.text(W/2, H/2+120, '继续', {fontSize:'20px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
-    btn.on('pointerover',()=>btn.setFillStyle(0x2a449d));
-    btn.on('pointerout',()=>btn.setFillStyle(0x1a2b62));
+    bindButtonHover(btn);
     btn.on('pointerdown',()=>{
       if(!G){ G=defaultG(); saveGame(); }
       this.scene.start('GameScene');
@@ -335,6 +347,7 @@ class SelectionScene extends Phaser.Scene {
   constructor(){ super('SelectionScene'); }
   create(){
     introEnglish = false;
+    updateWindowTitle('SelectionScene');
     this.cameras.main.setBackgroundColor('rgba(0,0,0,0)');
     const panel = this.add.rectangle(W/2, H/2, Math.min(920,W-40), 520, 0x000000, 0.65).setOrigin(0.5,0.5).setStrokeStyle(2,0x9cf);
     this.add.text(W/2, H/2-220, '选择两位曹方将领', {fontSize:'28px',color:'#9cf',fontFamily:FONT}).setOrigin(0.5,0);
@@ -347,13 +360,15 @@ class SelectionScene extends Phaser.Scene {
     for(let i=0;i<cao.length;i++){
       const x = x0 + i*step;
       const y = H/2 - 60;
-      const btn = this.add.rectangle(x, y, 60, 80, 0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+      const btn = styleButton(this.add.rectangle(x, y, 60, 80, BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
       const txt = this.add.text(x, y, cao[i], {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
       btn._name = cao[i]; btn._txt = txt;
+      bindButtonHover(btn, ()=>this.selected.indexOf(btn._name) >= 0);
       btn.on('pointerdown', ()=>this.toggle(btn));
       this.btns.push(btn);
     }
-    const confirm = this.add.rectangle(W/2, H/2+180, 180, 46, 0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+    const confirm = styleButton(this.add.rectangle(W/2, H/2+180, 180, 46, BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
+    bindButtonHover(confirm);
     const ctext = this.add.text(W/2, H/2+180, '确认出战', {fontSize:'20px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
     confirm.on('pointerdown', ()=>{
       if(this.selected.length !== 2) return;
@@ -366,10 +381,10 @@ class SelectionScene extends Phaser.Scene {
   }
   toggle(btn){
     const idx = this.selected.indexOf(btn._name);
-    if(idx >= 0){ this.selected.splice(idx,1); btn.setFillStyle(0x1a2b62); }
+    if(idx >= 0){ this.selected.splice(idx,1); styleButton(btn, false); }
     else {
       if(this.selected.length >= 2) return;
-      this.selected.push(btn._name); btn.setFillStyle(0x2a449d);
+      this.selected.push(btn._name); styleButton(btn, true);
     }
     this.statusText.setText('已选 ' + this.selected.length + ' / 2');
   }
@@ -388,6 +403,19 @@ function toggleFullscreen(){
   } catch(e){}
 }
 
+const BTN_FILL = 0x080808;
+const BTN_LINE = 0x7a807a;
+const BTN_LINE_HI = 0xe8c766;
+function styleButton(btn, selected){
+  btn.setFillStyle(BTN_FILL, 0.96);
+  btn.setStrokeStyle(selected ? 2 : 1, selected ? BTN_LINE_HI : BTN_LINE, 1);
+  return btn;
+}
+function bindButtonHover(btn, isSelected){
+  btn.on('pointerover', ()=>btn.setStrokeStyle(2, BTN_LINE_HI, 1));
+  btn.on('pointerout', ()=>styleButton(btn, !!(isSelected && isSelected())));
+}
+
 function drawGear(graphics, cx, cy, r, holeColor){
   const teeth = 8;
   const step = Math.PI * 2 / teeth;
@@ -402,13 +430,13 @@ function drawGear(graphics, cx, cy, r, holeColor){
   }
   graphics.fillStyle(0xffffff, 1);
   graphics.fillPoints(pts, true);
-  graphics.fillStyle(holeColor === undefined ? 0x1a2b62 : holeColor, 1);
+  graphics.fillStyle(holeColor === undefined ? BTN_FILL : holeColor, 1);
   graphics.fillCircle(cx, cy, r * 0.32);
 }
 
 function addSettingsButton(scene, x, y, onVolumeChange){
   applyMasterVolume(scene);
-  const btn = scene.add.rectangle(x,y,40,40,0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}).setDepth(300);
+  const btn = styleButton(scene.add.rectangle(x,y,40,40,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}).setDepth(300));
   const gear = scene.add.graphics().setDepth(301);
   drawGear(gear, x, y, 12);
   const panel = scene.add.container(0,0).setDepth(310).setVisible(false);
@@ -416,14 +444,14 @@ function addSettingsButton(scene, x, y, onVolumeChange){
   const box = scene.add.rectangle(W/2,H/2,Math.min(420,W-40),280,0x182019,0.96).setStrokeStyle(2,0xf2d16b);
   const title = scene.add.text(W/2,H/2-105,uiText('设定','Settings'),{fontSize:'24px',color:'#ffe066',fontFamily:FONT}).setOrigin(0.5,0.5);
   const volLabel = scene.add.text(W/2,H/2-82,uiText('音量','Volume'),{fontSize:'18px',color:'#ddd',fontFamily:FONT}).setOrigin(0.5,0.5);
-  const volMinus = scene.add.rectangle(W/2-80,H/2-35,50,40,0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+  const volMinus = styleButton(scene.add.rectangle(W/2-80,H/2-35,50,40,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
   const volMinusTxt = scene.add.text(W/2-80,H/2-35,'-',{fontSize:'22px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
   const volTxt = scene.add.text(W/2,H/2-52,Math.round(masterVolume*100)+'%',{fontSize:'20px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
-  const volPlus = scene.add.rectangle(W/2+80,H/2-35,50,40,0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+  const volPlus = styleButton(scene.add.rectangle(W/2+80,H/2-35,50,40,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
   const volPlusTxt = scene.add.text(W/2+80,H/2-35,'+',{fontSize:'22px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
-  const fsBtn = scene.add.rectangle(W/2,H/2+25,220,46,0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+  const fsBtn = styleButton(scene.add.rectangle(W/2,H/2+25,220,46,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
   const fsTxt = scene.add.text(W/2,H/2+25,uiText('进入全屏','Enter Fullscreen'),{fontSize:'18px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
-  const closeBtn = scene.add.rectangle(W/2,H/2+90,220,46,0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+  const closeBtn = styleButton(scene.add.rectangle(W/2,H/2+90,220,46,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
   const closeTxt = scene.add.text(W/2,H/2+90,uiText('关闭','Close'),{fontSize:'18px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
   panel.add([bg,box,title,volLabel,volMinus,volMinusTxt,volTxt,volPlus,volPlusTxt,fsBtn,fsTxt,closeBtn,closeTxt]);
   const state = { open:false, panel };
@@ -442,8 +470,8 @@ function addSettingsButton(scene, x, y, onVolumeChange){
   };
   state.refresh = refreshVolume;
   const changeVolume = (delta)=>{ setMasterVolume(scene, masterVolume + delta); refreshVolume(); };
-  btn.on('pointerover',()=>{ btn.setFillStyle(0x2a449d); gear.clear(); drawGear(gear, x, y, 12, 0x2a449d); });
-  btn.on('pointerout',()=>{ btn.setFillStyle(0x1a2b62); gear.clear(); drawGear(gear, x, y, 12); });
+  btn.on('pointerover',()=>{ btn.setStrokeStyle(2, BTN_LINE_HI, 1); gear.clear(); drawGear(gear, x, y, 12, BTN_LINE_HI); });
+  btn.on('pointerout',()=>{ styleButton(btn, false); gear.clear(); drawGear(gear, x, y, 12); });
   btn.on('pointerdown',(p,lx,ly,ev)=>{
     stop(p,lx,ly,ev);
     state.open = true;
@@ -478,6 +506,7 @@ class IntroScene extends Phaser.Scene {
   }
   create(){
     introEnglish = false;
+    updateWindowTitle('IntroScene');
     if (this.cache.audio.exists('introBgm')) {
       this.bgm = this.sound.add('introBgm', { loop: true, volume: 1 });
       try { this.bgm.play(); } catch(e){}
@@ -491,7 +520,7 @@ class IntroScene extends Phaser.Scene {
     this.registerIntroText = (obj, zh, en)=>{ this.introTexts.push({obj, zh, en}); return obj; };
     const title = this.add.text(W/2, 120, uiText('三国九州','Three Kingdoms: Nine States'), {fontSize:'44px',color:'#9cf',fontFamily:FONT}).setOrigin(0.5,0);
     this.registerIntroText(title, '三国九州', 'Three Kingdoms: Nine States');
-    const muteBtn = this.add.rectangle(W-60, 90, 90, 30, 0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+    const muteBtn = styleButton(this.add.rectangle(W-60, 90, 90, 30, BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
     const muteTxt = this.add.text(W-60, 90, '', {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
     const refreshMuteTxt = ()=>muteTxt.setText(masterVolume <= 0 ? uiText('取消静音','Unmute') : uiText('静音','Mute'));
     refreshMuteTxt();
@@ -570,12 +599,11 @@ class IntroScene extends Phaser.Scene {
   }
   makeBtn(x,y,label,cb,labelEn){
     const en = labelEn || label;
-    const btn = this.add.rectangle(x,y,220,50,0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+    const btn = styleButton(this.add.rectangle(x,y,220,50,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
     const t = this.add.text(x,y,uiText(label,en),{fontSize:'20px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
     btn._label = t;
     if (this.registerIntroText) this.registerIntroText(t, label, en);
-    btn.on('pointerover',()=>btn.setFillStyle(0x2a449d));
-    btn.on('pointerout',()=>btn.setFillStyle(0x1a2b62));
+    bindButtonHover(btn);
     btn.on('pointerdown',cb);
     return btn;
   }
@@ -588,6 +616,7 @@ class GameScene extends Phaser.Scene {
     introEnglish = false;
     this.sound.stopByKey('introBgm');
     if(!G) { G = defaultG(); saveGame(); }
+    updateWindowTitle('GameScene');
     this.cameras.main.setBackgroundColor('#0b140d');
     const bg = this.add.graphics(); bg.fillStyle(0x09140c,1); bg.fillRect(0,0,W,H);
     this.titleText = this.add.text(20,8,'',{fontSize:'16px',color:'#9cf',fontFamily:FONT}).setShadow(0,0,'#666666',4,true,true).setStroke('#666666',2);
@@ -596,9 +625,10 @@ class GameScene extends Phaser.Scene {
     this.hint = this.add.text(20,34,'',{fontSize:'16px',color:'#fff',fontFamily:FONT});
     this.footer = this.add.text(20,H-22,'基本规则：数字大者翻面 | R = 重新开始 | ESC = 退出确认',{fontSize:'14px',color:'#b0bcb0',fontFamily:FONT});
     if(MOBILE) this.footer.setVisible(false);
-    const dbg = this.add.rectangle(W-200, 40, 150, 36, 0x663399).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+    const dbg = styleButton(this.add.rectangle(W-200, 40, 150, 36, BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
+    bindButtonHover(dbg);
     const dbt = this.add.text(W-200, 40, '下一关(debug)', {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
-    const muteBtn = this.add.rectangle(W-60, 80, 90, 30, 0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+    const muteBtn = styleButton(this.add.rectangle(W-60, 80, 90, 30, BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
     const muteTxt = this.add.text(W-60, 80, masterVolume <= 0 ? '取消静音' : '静音', {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
     const refreshMuteTxt = (v)=>muteTxt.setText(v <= 0 ? '取消静音' : '静音');
     muteBtn.on('pointerdown', ()=>{ toggleMute(this); refreshMuteTxt(masterVolume); });
@@ -650,13 +680,13 @@ class GameScene extends Phaser.Scene {
     this.exitOverlay.add([this.btnExitYes,this.btnExitNo,this.btnExitYes._label,this.btnExitNo._label]);
 
     this.input.on('pointerdown', (p)=>this.onPointerDown(p.x,p.y));
-    this.input.keyboard.on('keydown-R', ()=>{ if(this.exitConfirm || (this.settings && this.settings.open)) return; newMatch(); this.refresh(); this.resultOverlay.setVisible(false); });
+    this.input.keyboard.on('keydown-R', ()=>{ if(this.exitConfirm || (this.settings && this.settings.open)) return; newMatch(); updateWindowTitle('GameScene'); this.refresh(); this.resultOverlay.setVisible(false); });
     this.input.keyboard.on('keydown-ESC', ()=>{
       if (this.settings && this.settings.open) { this.settings.close(); return; }
       if (this.exitConfirm) this.hideExitConfirm();
       else this.showExitConfirm();
     });
-    this.input.keyboard.on('keydown-N', ()=>{ if(this.exitConfirm || (this.settings && this.settings.open)) return; const pack=currentPack(); const max=(pack&&pack.smalls.length)||1; if(G.small<max) G.small++; else if(window.LEVEL_PACKS&&window.LEVEL_PACKS[G.big+1]){ G.big++; G.small=1;} saveGame(); newMatch(); this.refresh(); this.resultOverlay.setVisible(false); });
+    this.input.keyboard.on('keydown-N', ()=>{ if(this.exitConfirm || (this.settings && this.settings.open)) return; const pack=currentPack(); const max=(pack&&pack.smalls.length)||1; if(G.small<max) G.small++; else if(window.LEVEL_PACKS&&window.LEVEL_PACKS[G.big+1]){ G.big++; G.small=1;} saveGame(); newMatch(); updateWindowTitle('GameScene'); this.refresh(); this.resultOverlay.setVisible(false); });
     const adjustVolume = (delta)=>{ if(this.settings && this.settings.open){ setMasterVolume(this, masterVolume + delta); this.settings.refresh(); } };
     this.input.keyboard.on('keydown-LEFT', ()=>adjustVolume(-0.1));
     this.input.keyboard.on('keydown-DOWN', ()=>adjustVolume(-0.1));
@@ -668,10 +698,9 @@ class GameScene extends Phaser.Scene {
   }
 
   makeBtn(x,y,label,cb){
-    const btn = this.add.rectangle(x,y,220,50,0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}).setVisible(false);
+    const btn = styleButton(this.add.rectangle(x,y,220,50,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}).setVisible(false));
     const t = this.add.text(x,y,label,{fontSize:'18px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5).setVisible(false);
-    btn.on('pointerover',()=>btn.setFillStyle(0x2a449d));
-    btn.on('pointerout',()=>btn.setFillStyle(0x1a2b62));
+    bindButtonHover(btn);
     btn.on('pointerdown',cb);
     // group into container-like by returning both? We'll manage separately
     btn._label = t;
@@ -711,6 +740,7 @@ class GameScene extends Phaser.Scene {
     const s = loadGame();
     if(s) G = s;
     newMatch();
+    updateWindowTitle('GameScene');
     this.refresh();
     this.resultOverlay.setVisible(false);
   }
@@ -723,6 +753,7 @@ class GameScene extends Phaser.Scene {
       return;
     }
     newMatch();
+    updateWindowTitle('GameScene');
     this.refresh();
     this.resultOverlay.setVisible(false);
   }
@@ -747,7 +778,7 @@ class GameScene extends Phaser.Scene {
       }
     }
     if(currentCfg){
-      this.titleText.setText(G.big + '-' + G.small + '  |  ' + (currentCfg.sub || ''));
+      this.titleText.setText(stripLevelLabel(currentCfg.title || ('第' + G.big + '大关')) + ' - ' + stripLevelLabel(currentCfg.sub || ''));
     }
     if(turn==='player') this.hint.setText('轮到你了：先点手牌，再点棋盘');
     else if(turn==='ai') this.hint.setText('AI 思考中...');

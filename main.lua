@@ -249,6 +249,8 @@ local result = nil
 local nextG = nil
 local bigClear = nil
 local confirmExit = false
+local introConfirmExit = false
+local settingsOpen = false
 local currentCfg = nil
 local scene = "intro"
 local buttons = {}
@@ -265,6 +267,20 @@ local bgm = nil
 local storyBgm = nil
 local levelBgm = nil
 local bgmCache = {}
+local masterVolume = 0.5
+
+local function applyVolume()
+    for _, src in pairs(bgmCache) do src:setVolume(masterVolume) end
+    if bgm then bgm:setVolume(masterVolume) end
+    if storyBgm then storyBgm:setVolume(masterVolume) end
+    if levelBgm then levelBgm:setVolume(masterVolume) end
+end
+
+local function setMasterVolume(v)
+    masterVolume = math.max(0, math.min(1, v))
+    applyVolume()
+    pcall(love.filesystem.write, "volume.txt", tostring(masterVolume))
+end
 local introBg = nil
 local levelBgs = {}
 local levelBgFiles = { [1] = "level1.png", [2] = "level2.png", [3] = "level3.png", [4] = "level4.png", [5] = "level5.png", [6] = "level6.png", [7] = "level7.png", [8] = "level8.png", [9] = "level9.png", [10] = "level10.png", [11] = "level11.png", [12] = "level12.png", [13] = "level13.png" }
@@ -352,6 +368,33 @@ local charNameMap = {
     ["赵范"] = "zhaofan",
     ["周泰"] = "zhoutai",
     ["诸葛瞻"] = "zhugezhan",
+    ["乐进"] = "lejin",
+    ["冯习"] = "fengxi",
+    ["卞喜"] = "bianxi",
+    ["吕常"] = "lvchang",
+    ["吴班"] = "wuban",
+    ["孙乾"] = "sunqian",
+    ["孟坦"] = "mengtan",
+    ["张南"] = "zhangnan",
+    ["张武"] = "zhangwu",
+    ["徐盛"] = "xusheng",
+    ["朱灵"] = "zhuling",
+    ["朱然"] = "zhuran",
+    ["满宠"] = "manchong",
+    ["潘璋"] = "panzhang",
+    ["王平"] = "wangping",
+    ["王植"] = "wangzhi",
+    ["王甫"] = "wangfu",
+    ["甘宁"] = "ganning",
+    ["秦琪"] = "qinqi",
+    ["简雍"] = "jianyong",
+    ["糜竺"] = "mizhu",
+    ["董承"] = "dongcheng",
+    ["董超"] = "dongchao",
+    ["蒯越"] = "kuaiyue",
+    ["陈孙"] = "chensun",
+    ["陈应"] = "chenying",
+    ["韩福"] = "hanfu",
 }
 
 local function getCharImg(name)
@@ -661,14 +704,54 @@ end
 
 local function clearButtons() buttons = {} end
 
+local function introCtrlDown()
+    return scene == "intro" and love.keyboard.isDown("lctrl", "rctrl")
+end
+
+local function introLabel(label)
+    if not introCtrlDown() then return label end
+    if label == "继续游戏" then return "Continue" end
+    if label == "从新开始" then return "New Game" end
+    if label == "是否退出？" then return "Quit game?" end
+    if label == "确认退出将关闭游戏。" then return "This will close the game." end
+    if label == "确认退出" then return "Quit" end
+    if label == "取消" then return "Cancel" end
+    if label == "设定" then return "Settings" end
+    if label == "进入全屏" then return "Enter Fullscreen" end
+    if label == "退出全屏" then return "Exit Fullscreen" end
+    if label == "关闭" then return "Close" end
+    if label == "音量" then return "Volume" end
+    local n, name = label:match("^(%d+)%.%s*(.+)$")
+    if n and name then
+        local en = ({
+            ["灭袁术（教学关）"] = "Defeat Yuan Shu (Tutorial)",
+            ["徐州失散"] = "Scattered in Xuzhou",
+            ["千里走单骑"] = "Riding Alone for Thousands of Miles",
+            ["三顾茅庐"] = "Three Visits to the Thatched Cottage",
+            ["诸葛亮出山"] = "Zhuge Liang's Debut",
+            ["赤壁"] = "Battle of Red Cliffs",
+            ["荆南四郡"] = "Four Southern Commanderies",
+            ["西川风云"] = "Turbulence in Xichuan",
+            ["平定益州"] = "Pacifying Yizhou",
+            ["襄樊之战"] = "Battle of Xiangfan",
+            ["夷陵之战"] = "Battle of Yiling",
+            ["北伐中原"] = "Northern Expedition",
+            ["司马懿篡位"] = "Sima Yi's Usurpation",
+        })[name]
+        return n .. ". " .. (en or name)
+    end
+    return label
+end
+
 local function drawButton(b)
+    local label = introLabel(b.label)
     love.graphics.setColor(0.10, 0.17, 0.38)
     love.graphics.rectangle("fill", b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 6, 6)
     love.graphics.setColor(0.20, 0.40, 0.70)
     love.graphics.rectangle("line", b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 6, 6)
     love.graphics.setFont(fontUI)
     love.graphics.setColor(1, 1, 1)
-    love.graphics.printf(b.label, b.x - b.w / 2, b.y - 10, b.w, "center")
+    love.graphics.printf(label, b.x - b.w / 2, b.y - 10, b.w, "center")
 end
 
 local function getResultButtons()
@@ -694,14 +777,81 @@ local function exitConfirmButtons()
     }
 end
 
-local function drawFullscreenButton()
-    love.graphics.setColor(0.10, 0.17, 0.38)
-    love.graphics.rectangle("fill", W - 105, 9, 90, 30, 6, 6)
-    love.graphics.setColor(0.20, 0.40, 0.70)
-    love.graphics.rectangle("line", W - 105, 9, 90, 30, 6, 6)
-    love.graphics.setFont(fontName)
+local function saveFullscreenPref(on)
+    pcall(love.filesystem.write, "fullscreen.txt", on and "1" or "0")
+end
+
+local function toggleFullscreen()
+    local fs = love.window.getFullscreen()
+    love.window.setMode(W, H, { fullscreen = not fs, vsync = 1, fullscreentype = "exclusive" })
+    saveFullscreenPref(love.window.getFullscreen())
+end
+
+local function settingsButtonRect()
+    return W - 78, 6, 36, 36
+end
+
+local function drawGearIcon(cx, cy, r)
+    local teeth = 8
+    local step = math.pi * 2 / teeth
+    local pts = {}
+    for i = 0, teeth - 1 do
+        local a = i * step
+        local inner = r * 0.72
+        table.insert(pts, cx + math.cos(a - step * 0.42) * inner)
+        table.insert(pts, cy + math.sin(a - step * 0.42) * inner)
+        table.insert(pts, cx + math.cos(a - step * 0.20) * r)
+        table.insert(pts, cy + math.sin(a - step * 0.20) * r)
+        table.insert(pts, cx + math.cos(a + step * 0.20) * r)
+        table.insert(pts, cy + math.sin(a + step * 0.20) * r)
+        table.insert(pts, cx + math.cos(a + step * 0.42) * inner)
+        table.insert(pts, cy + math.sin(a + step * 0.42) * inner)
+    end
     love.graphics.setColor(1, 1, 1)
-    love.graphics.printf("全屏", W - 105, 16, 90, "center")
+    love.graphics.polygon("fill", pts)
+    love.graphics.setColor(0.10, 0.17, 0.38)
+    love.graphics.circle("fill", cx, cy, r * 0.32)
+end
+
+local function drawSettingsButton()
+    local x, y, w, h = settingsButtonRect()
+    love.graphics.setColor(0.10, 0.17, 0.38)
+    love.graphics.rectangle("fill", x, y, w, h, 6, 6)
+    love.graphics.setColor(0.20, 0.40, 0.70)
+    love.graphics.rectangle("line", x, y, w, h, 6, 6)
+    drawGearIcon(x + w / 2, y + h / 2, 10)
+end
+
+local function settingsPanelRect()
+    return W / 2 - 210, H / 2 - 140, 420, 280
+end
+
+local function settingsPanelButtons()
+    return {
+        { x = W / 2 - 80, y = H / 2 - 40, w = 50, h = 40, label = "-", action = "volumeDown" },
+        { x = W / 2 + 80, y = H / 2 - 40, w = 50, h = 40, label = "+", action = "volumeUp" },
+        { x = W / 2, y = H / 2 + 25, w = 220, h = 46, label = introLabel(love.window.getFullscreen() and "退出全屏" or "进入全屏"), action = "fullscreen" },
+        { x = W / 2, y = H / 2 + 90, w = 220, h = 46, label = introLabel("关闭"), action = "close" },
+    }
+end
+
+local function drawSettingsPanel()
+    local px, py, pw, ph = settingsPanelRect()
+    love.graphics.setColor(0, 0, 0, 0.65)
+    love.graphics.rectangle("fill", 0, 0, W, H)
+    love.graphics.setColor(0.10, 0.14, 0.12, 0.96)
+    love.graphics.rectangle("fill", px, py, pw, ph, 8, 8)
+    love.graphics.setColor(0.95, 0.82, 0.35)
+    love.graphics.setLineWidth(2)
+    love.graphics.rectangle("line", px, py, pw, ph, 8, 8)
+    love.graphics.setFont(fontTitle)
+    love.graphics.setColor(1, 0.92, 0.45)
+    love.graphics.printf(introLabel("设定"), 0, py + 14, W, "center")
+    love.graphics.setFont(fontUI)
+    love.graphics.setColor(0.9, 0.92, 0.9)
+    love.graphics.printf(introLabel("音量"), W / 2 - 40, H / 2 - 82, 80, "center")
+    love.graphics.printf(tostring(math.floor(masterVolume * 100 + 0.5)) .. "%", W / 2 - 40, H / 2 - 52, 80, "center")
+    for _, b in ipairs(settingsPanelButtons()) do drawButton(b) end
 end
 
 local function roundRect(mode, x, y, w, h, r)
@@ -797,7 +947,7 @@ local function musicSource(path)
     local ok, src = pcall(love.audio.newSource, path, "stream")
     if not ok or not src then return nil end
     src:setLooping(true)
-    src:setVolume(0.5)
+    src:setVolume(masterVolume)
     bgmCache[path] = src
     return src
 end
@@ -864,6 +1014,7 @@ end
 
 local function enterIntro()
     scene = "intro"
+    introConfirmExit = false
     clearButtons()
     if storyBgm then storyBgm:stop() end
     if levelBgm then levelBgm:stop() end
@@ -1149,11 +1300,21 @@ function love.load()
     fontUI = loadCJK(18)
     fontTitle = loadCJK(44)
     fontSmall = loadCJK(10)
+    local vok, vdata = pcall(love.filesystem.read, "volume.txt")
+    if vok and vdata then
+        local saved = tonumber(vdata)
+        if saved then masterVolume = math.max(0, math.min(1, saved)) end
+    end
+    local fok, fdata = pcall(love.filesystem.read, "fullscreen.txt")
+    if fok and fdata == "1" and not love.window.getFullscreen() then
+        local okSet = pcall(love.window.setMode, W, H, { fullscreen = true, vsync = 1, fullscreentype = "exclusive" })
+        if not okSet or not love.window.getFullscreen() then saveFullscreenPref(false) end
+    end
     local ok, src = pcall(love.audio.newSource, "bgm/intro.ogg", "stream")
     if ok then
         bgm = src
         bgm:setLooping(true)
-        bgm:setVolume(0.5)
+        bgm:setVolume(masterVolume)
         pcall(function() bgm:play() end)
     end
     if love.filesystem.getInfo("intro.png") then
@@ -1186,7 +1347,7 @@ function love.update(dt)
     -- update title? no-op
 end
 
-function love.draw()
+function drawScene()
     love.graphics.setColor(0.09, 0.20, 0.12)
     love.graphics.rectangle("fill", 0, 0, W, H)
 
@@ -1197,14 +1358,30 @@ function love.draw()
         end
         love.graphics.setFont(fontTitle)
         love.graphics.setColor(0.6, 0.8, 1)
-        love.graphics.printf("吞食九州", 0, 120, W, "center")
+        love.graphics.printf(introCtrlDown() and "Three Kingdoms: Nine States" or "三国九州", 0, 120, W, "center")
         if DEBUG then
             love.graphics.setFont(fontName)
             love.graphics.setColor(0.7, 0.8, 0.7)
-            love.graphics.printf("调试模式：可直接进入任一大关", 0, 395, W, "center")
+            love.graphics.printf(introCtrlDown() and "Debug mode: jump to any chapter" or "调试模式：可直接进入任一大关", 0, 395, W, "center")
         end
         for _, b in ipairs(buttons) do drawButton(b) end
-        drawFullscreenButton()
+        if introConfirmExit then
+            local panelW = math.min(520, W - 40)
+            love.graphics.setColor(0, 0, 0, 0.65)
+            love.graphics.rectangle("fill", 0, 0, W, H)
+            love.graphics.setColor(0.09, 0.13, 0.10, 0.96)
+            love.graphics.rectangle("fill", W / 2 - panelW / 2, H / 2 - 125, panelW, 250, 8, 8)
+            love.graphics.setColor(0.95, 0.82, 0.35)
+            love.graphics.setLineWidth(2)
+            love.graphics.rectangle("line", W / 2 - panelW / 2, H / 2 - 125, panelW, 250, 8, 8)
+            love.graphics.setFont(fontTitle)
+            love.graphics.setColor(1, 0.92, 0.45)
+            love.graphics.printf(introLabel("是否退出？"), 0, H / 2 - 90, W, "center")
+            love.graphics.setFont(fontUI)
+            love.graphics.setColor(0.9, 0.9, 0.9)
+            love.graphics.printf(introLabel("确认退出将关闭游戏。"), 0, H / 2 - 35, W, "center")
+            for _, b in ipairs(exitConfirmButtons()) do drawButton(b) end
+        end
         return
     end
 
@@ -1243,7 +1420,6 @@ function love.draw()
             love.graphics.printf("鼠标滚轮 / 上下键 可滚动", vx, H / 2 + 128, vw, "center")
         end
         for _, b in ipairs(buttons) do drawButton(b) end
-        drawFullscreenButton()
         return
     end
 
@@ -1267,7 +1443,6 @@ function love.draw()
         love.graphics.setFont(fontUI)
         love.graphics.setColor(1, 1, 1)
         love.graphics.printf("已选 " .. #selectedCao .. " / 2", 0, H / 2 + 100, W, "center")
-        drawFullscreenButton()
         return
     end
 
@@ -1291,7 +1466,6 @@ function love.draw()
         love.graphics.setFont(fontUI)
         love.graphics.setColor(1, 1, 1)
         love.graphics.printf(selectedFemale and ("已选：" .. selectedFemale) or "未选择女将", 0, H / 2 + 15, W, "center")
-        drawFullscreenButton()
         return
     end
 
@@ -1317,9 +1491,15 @@ function love.draw()
         love.graphics.print("AI 思考中...", 20, 8)
     end
     if currentCfg then
-        love.graphics.setColor(0.6, 0.8, 1)
         local stageNo = battleOrdinal(currentPack(G), G.stage or 1)
-        love.graphics.print(string.format("%d-%d  |  %s", G.big or 1, stageNo, currentCfg.sub or ""), 20, 34)
+        local title = string.format("%d-%d  |  %s", G.big or 1, stageNo, currentCfg.sub or "")
+        love.graphics.setFont(fontName)
+        love.graphics.setColor(0.35, 0.35, 0.35, 0.95)
+        for _, o in ipairs({{-1,0},{1,0},{0,-1},{0,1}}) do
+            love.graphics.print(title, 20 + o[1], 34 + o[2])
+        end
+        love.graphics.setColor(0.6, 0.8, 1)
+        love.graphics.print(title, 20, 34)
     end
 
     -- board
@@ -1368,7 +1548,6 @@ function love.draw()
     love.graphics.setFont(fontName)
     love.graphics.setColor(0.7, 0.75, 0.7)
     love.graphics.print("基本规则：数字大者翻面 | R = 重新开始 | ESC = 退出确认", 20, H - 22)
-    drawFullscreenButton()
     if not result and DEBUG then
         drawButton({ x = W - 60, y = 60, w = 90, h = 30, label = "立即胜利" })
     end
@@ -1453,7 +1632,14 @@ function love.draw()
     end
 end
 
+function love.draw()
+    drawScene()
+    if not introConfirmExit then drawSettingsButton() end
+    if settingsOpen then drawSettingsPanel() end
+end
+
 function love.wheelmoved(x, y)
+    if settingsOpen then return end
     if scene == "story" then
         scrollStory(-y * 48)
     end
@@ -1461,10 +1647,42 @@ end
 
 function love.mousepressed(mx, my, button)
     if button ~= 1 then return end
-    -- fullscreen button (top-right)
-    if mx >= W - 105 and mx <= W - 15 and my >= 9 and my <= 39 then
-        local fs = love.window.getFullscreen()
-        love.window.setMode(W, H, { fullscreen = not fs, vsync = 1, fullscreentype = "exclusive" })
+    -- settings panel takes priority over the current scene
+    if settingsOpen then
+        for _, b in ipairs(settingsPanelButtons()) do
+            if mx >= b.x - b.w / 2 and mx <= b.x + b.w / 2 and my >= b.y - b.h / 2 and my <= b.y + b.h / 2 then
+                local keepOpen = (b.action == "volumeDown" or b.action == "volumeUp")
+                if not keepOpen then settingsOpen = false end
+                if b.action == "volumeDown" then setMasterVolume(masterVolume - 0.1) end
+                if b.action == "volumeUp" then setMasterVolume(masterVolume + 0.1) end
+                if b.action == "fullscreen" then toggleFullscreen() end
+                return
+            end
+        end
+        local px, py, pw, ph = settingsPanelRect()
+        if mx < px or mx > px + pw or my < py or my > py + ph then settingsOpen = false end
+        return
+    end
+    -- intro exit confirmation: clicks only go to the confirm/cancel buttons
+    if scene == "intro" and introConfirmExit then
+        for _, b in ipairs(exitConfirmButtons()) do
+            if mx >= b.x - b.w / 2 and mx <= b.x + b.w / 2 and my >= b.y - b.h / 2 and my <= b.y + b.h / 2 then
+                introConfirmExit = false
+                if b.action == "confirm" then
+                    if bgm then bgm:stop() end
+                    if levelBgm then levelBgm:stop() end
+                    if storyBgm then storyBgm:stop() end
+                    love.event.quit()
+                end
+                return
+            end
+        end
+        return
+    end
+    -- settings button (top-right gear)
+    local sx, sy, sw, sh = settingsButtonRect()
+    if mx >= sx and mx <= sx + sw and my >= sy and my <= sy + sh then
+        settingsOpen = true
         return
     end
     -- exit confirmation: clicks only go to the confirm/cancel buttons
@@ -1493,7 +1711,7 @@ function love.mousepressed(mx, my, button)
             return
         end
     end
-    -- debug instant win (below fullscreen button)
+    -- debug instant win (below settings button)
     if DEBUG and scene == "game" and not result and mx >= W - 105 and mx <= W - 15 and my >= 45 and my <= 75 then
         forceWin()
         return
@@ -1564,7 +1782,17 @@ function love.mousepressed(mx, my, button)
 end
 
 function love.keypressed(key)
+    if settingsOpen then
+        if key == "escape" then settingsOpen = false
+        elseif key == "left" or key == "down" then setMasterVolume(masterVolume - 0.1)
+        elseif key == "right" or key == "up" then setMasterVolume(masterVolume + 0.1) end
+        return
+    end
     if key == "escape" then
+        if scene == "intro" then
+            introConfirmExit = not introConfirmExit
+            return
+        end
         if scene == "game" then
             -- ESC toggles the exit confirmation; cancel simply resumes the game
             confirmExit = not confirmExit
@@ -1574,6 +1802,7 @@ function love.keypressed(key)
         enterIntro()
         return
     end
+    if scene == "intro" and introConfirmExit then return end
     if scene == "game" and confirmExit then return end
     if scene == "story" then
         local _, _, _, vh = storyViewRect()

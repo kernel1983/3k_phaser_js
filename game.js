@@ -27,7 +27,13 @@ const CHAR_FILE = {
   '韩玄':'hanxuan','黄盖':'huanggai','蒋钦':'jiangqin','金旋':'jinxuan','凌统':'lingtong',
   '刘度':'liudu','刘循':'liuxun','鲁肃':'lusu','陆逊':'luxun','吕蒙':'lvmeng','庞德':'pangde',
   '夏侯杰':'xiahoujie','邢道荣':'xingdaorong','徐庶':'xushu','张苞':'zhangbao',
-  '张郃':'zhanghe','张允':'zhangyun','赵范':'zhaofan','周泰':'zhoutai','诸葛瞻':'zhugezhan'
+  '张郃':'zhanghe','张允':'zhangyun','赵范':'zhaofan','周泰':'zhoutai','诸葛瞻':'zhugezhan',
+   '乐进':'lejin','冯习':'fengxi','卞喜':'bianxi','吕常':'lvchang','吴班':'wuban',
+   '孙乾':'sunqian','孟坦':'mengtan','张南':'zhangnan','张武':'zhangwu','徐盛':'xusheng',
+   '朱灵':'zhuling','朱然':'zhuran','满宠':'manchong','潘璋':'panzhang','王平':'wangping',
+   '王植':'wangzhi','王甫':'wangfu','甘宁':'ganning','秦琪':'qinqi','简雍':'jianyong',
+   '糜竺':'mizhu','董承':'dongcheng','董超':'dongchao','蒯越':'kuaiyue','陈孙':'chensun',
+   '陈应':'chenying','韩福':'hanfu'
 };
 
 const DIRS = [
@@ -39,6 +45,8 @@ const DIRS = [
 const OPP = { top:'bottom', left:'right', right:'left', bottom:'top' };
 
 let G = null;
+let introEnglish = false;
+function uiText(zh, en){ return introEnglish ? en : zh; }
 let board = [];
 let handP = [], handA = [];
 let turn = 'player';
@@ -101,6 +109,61 @@ function cardAt(name, lvl){
 function saveGame(){ try { localStorage.setItem('tt3k_save', JSON.stringify(G)); } catch(e){} }
 function loadGame(){ try { return migrateG(JSON.parse(localStorage.getItem('tt3k_save'))); } catch(e){ return null; } }
 function clearSave(){ try { localStorage.removeItem('tt3k_save'); } catch(e){} }
+
+const VOLUME_KEY = 'tt3k_volume';
+let masterVolume = (()=>{ try { const v = parseFloat(localStorage.getItem(VOLUME_KEY)); return isNaN(v) ? 0.5 : Math.max(0, Math.min(1, v)); } catch(e){ return 0.5; } })();
+let lastNonZeroVolume = masterVolume > 0 ? masterVolume : 0.5;
+
+function applyMasterVolume(scene){
+  if (!scene || !scene.sound) return;
+  scene.sound.mute = masterVolume <= 0;
+  scene.sound.volume = masterVolume;
+  if (scene.bgm) { scene.bgm.setMute(false); scene.bgm.setVolume(1); }
+}
+
+function setMasterVolume(scene, v){
+  masterVolume = Math.max(0, Math.min(1, v));
+  if (masterVolume > 0) lastNonZeroVolume = masterVolume;
+  try { localStorage.setItem(VOLUME_KEY, String(masterVolume)); } catch(e){}
+  applyMasterVolume(scene);
+  return masterVolume;
+}
+
+function toggleMute(scene){
+  if (masterVolume > 0) { lastNonZeroVolume = masterVolume; return setMasterVolume(scene, 0); }
+  return setMasterVolume(scene, lastNonZeroVolume || 0.5);
+}
+
+const FULLSCREEN_KEY = 'tt3k_fullscreen';
+let fullscreenPref = (()=>{ try { return localStorage.getItem(FULLSCREEN_KEY) === '1'; } catch(e){ return false; } })();
+function hasFullscreen(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+function saveFullscreenPref(on){
+  fullscreenPref = !!on;
+  try { localStorage.setItem(FULLSCREEN_KEY, fullscreenPref ? '1' : '0'); } catch(e){}
+}
+function detachFullscreenGesture(){
+  document.removeEventListener('pointerdown', applyFullscreenPref);
+  document.removeEventListener('keydown', applyFullscreenPref);
+}
+function applyFullscreenPref(){
+  if (!fullscreenPref || hasFullscreen()) { detachFullscreenGesture(); return; }
+  try {
+    const el = document.documentElement;
+    if (el.requestFullscreen) el.requestFullscreen();
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  } catch(e){}
+  if (hasFullscreen()) detachFullscreenGesture();
+}
+function onFullscreenChange(){
+  saveFullscreenPref(hasFullscreen());
+  if (hasFullscreen()) detachFullscreenGesture();
+}
+document.addEventListener('fullscreenchange', onFullscreenChange);
+document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+if (fullscreenPref && !hasFullscreen()) {
+  document.addEventListener('pointerdown', applyFullscreenPref);
+  document.addEventListener('keydown', applyFullscreenPref);
+}
 
 
 function newMatch(){
@@ -247,10 +310,12 @@ function advanceOnWin(){
 class StoryScene extends Phaser.Scene {
   constructor(){ super('StoryScene'); }
   create(){
+    introEnglish = false;
     this.sound.stopByKey('introBgm');
     this.cameras.main.setBackgroundColor('rgba(0,0,0,0)');
     const panel = this.add.rectangle(W/2, H/2, Math.min(900,W-40), 400, 0x000000, 0.6).setOrigin(0.5,0.5).setStrokeStyle(2, 0x9cf);
     const title = this.add.text(W/2, H/2-150, '剧情介绍', {fontSize:'28px',color:'#9cf',fontFamily:FONT}).setOrigin(0.5,0);
+    this.settings = addSettingsButton(this, W-60, 40);
     const pack = currentPack() || {};
     const text = pack.story || '';
     const t = this.add.text(W/2, H/2-20, text, {fontSize:'22px',color:'#fff',fontFamily:FONT, align:'center', wordWrap:{width:Math.min(820,W-80)}, lineSpacing:8}).setOrigin(0.5,0);
@@ -269,9 +334,11 @@ class StoryScene extends Phaser.Scene {
 class SelectionScene extends Phaser.Scene {
   constructor(){ super('SelectionScene'); }
   create(){
+    introEnglish = false;
     this.cameras.main.setBackgroundColor('rgba(0,0,0,0)');
     const panel = this.add.rectangle(W/2, H/2, Math.min(920,W-40), 520, 0x000000, 0.65).setOrigin(0.5,0.5).setStrokeStyle(2,0x9cf);
     this.add.text(W/2, H/2-220, '选择两位曹方将领', {fontSize:'28px',color:'#9cf',fontFamily:FONT}).setOrigin(0.5,0);
+    this.settings = addSettingsButton(this, W-60, 40);
     const cao = ['典韦','许褚','夏侯惇','夏侯渊','李典','乐进','于禁','曹洪','曹仁'];
     this.selected = [];
     this.btns = [];
@@ -308,6 +375,97 @@ class SelectionScene extends Phaser.Scene {
   }
 }
 
+function toggleFullscreen(){
+  try {
+    if (hasFullscreen()) {
+      if (document.exitFullscreen) document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } else {
+      const el = document.documentElement;
+      if (el.requestFullscreen) el.requestFullscreen();
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    }
+  } catch(e){}
+}
+
+function drawGear(graphics, cx, cy, r, holeColor){
+  const teeth = 8;
+  const step = Math.PI * 2 / teeth;
+  const inner = r * 0.72;
+  const pts = [];
+  for (let i = 0; i < teeth; i++) {
+    const a = i * step;
+    pts.push({x:cx + Math.cos(a - step * 0.42) * inner, y:cy + Math.sin(a - step * 0.42) * inner});
+    pts.push({x:cx + Math.cos(a - step * 0.20) * r,     y:cy + Math.sin(a - step * 0.20) * r});
+    pts.push({x:cx + Math.cos(a + step * 0.20) * r,     y:cy + Math.sin(a + step * 0.20) * r});
+    pts.push({x:cx + Math.cos(a + step * 0.42) * inner, y:cy + Math.sin(a + step * 0.42) * inner});
+  }
+  graphics.fillStyle(0xffffff, 1);
+  graphics.fillPoints(pts, true);
+  graphics.fillStyle(holeColor === undefined ? 0x1a2b62 : holeColor, 1);
+  graphics.fillCircle(cx, cy, r * 0.32);
+}
+
+function addSettingsButton(scene, x, y, onVolumeChange){
+  applyMasterVolume(scene);
+  const btn = scene.add.rectangle(x,y,40,40,0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}).setDepth(300);
+  const gear = scene.add.graphics().setDepth(301);
+  drawGear(gear, x, y, 12);
+  const panel = scene.add.container(0,0).setDepth(310).setVisible(false);
+  const bg = scene.add.rectangle(0,0,W,H,0x000000,0.65).setOrigin(0,0).setInteractive();
+  const box = scene.add.rectangle(W/2,H/2,Math.min(420,W-40),280,0x182019,0.96).setStrokeStyle(2,0xf2d16b);
+  const title = scene.add.text(W/2,H/2-105,uiText('设定','Settings'),{fontSize:'24px',color:'#ffe066',fontFamily:FONT}).setOrigin(0.5,0.5);
+  const volLabel = scene.add.text(W/2,H/2-82,uiText('音量','Volume'),{fontSize:'18px',color:'#ddd',fontFamily:FONT}).setOrigin(0.5,0.5);
+  const volMinus = scene.add.rectangle(W/2-80,H/2-35,50,40,0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+  const volMinusTxt = scene.add.text(W/2-80,H/2-35,'-',{fontSize:'22px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+  const volTxt = scene.add.text(W/2,H/2-52,Math.round(masterVolume*100)+'%',{fontSize:'20px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+  const volPlus = scene.add.rectangle(W/2+80,H/2-35,50,40,0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+  const volPlusTxt = scene.add.text(W/2+80,H/2-35,'+',{fontSize:'22px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+  const fsBtn = scene.add.rectangle(W/2,H/2+25,220,46,0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+  const fsTxt = scene.add.text(W/2,H/2+25,uiText('进入全屏','Enter Fullscreen'),{fontSize:'18px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+  const closeBtn = scene.add.rectangle(W/2,H/2+90,220,46,0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+  const closeTxt = scene.add.text(W/2,H/2+90,uiText('关闭','Close'),{fontSize:'18px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+  panel.add([bg,box,title,volLabel,volMinus,volMinusTxt,volTxt,volPlus,volPlusTxt,fsBtn,fsTxt,closeBtn,closeTxt]);
+  const state = { open:false, panel };
+  state.close = ()=>{ state.open = false; panel.setVisible(false); };
+  const syncFullscreen = ()=>fsTxt.setText((document.fullscreenElement || document.webkitFullscreenElement) ? uiText('退出全屏','Exit Fullscreen') : uiText('进入全屏','Enter Fullscreen'));
+  state.refreshLabels = ()=>{
+    title.setText(uiText('设定','Settings'));
+    volLabel.setText(uiText('音量','Volume'));
+    closeTxt.setText(uiText('关闭','Close'));
+    syncFullscreen();
+  };
+  const stop = (p,lx,ly,ev)=>{ if(ev) ev.stopPropagation(); };
+  const refreshVolume = ()=>{
+    volTxt.setText(Math.round(masterVolume * 100) + '%');
+    if (onVolumeChange) onVolumeChange(masterVolume);
+  };
+  state.refresh = refreshVolume;
+  const changeVolume = (delta)=>{ setMasterVolume(scene, masterVolume + delta); refreshVolume(); };
+  btn.on('pointerover',()=>{ btn.setFillStyle(0x2a449d); gear.clear(); drawGear(gear, x, y, 12, 0x2a449d); });
+  btn.on('pointerout',()=>{ btn.setFillStyle(0x1a2b62); gear.clear(); drawGear(gear, x, y, 12); });
+  btn.on('pointerdown',(p,lx,ly,ev)=>{
+    stop(p,lx,ly,ev);
+    state.open = true;
+    panel.setVisible(true);
+    syncFullscreen();
+    refreshVolume();
+  });
+  bg.on('pointerdown', stop);
+  volMinus.on('pointerdown',(p,lx,ly,ev)=>{ stop(p,lx,ly,ev); changeVolume(-0.1); });
+  volPlus.on('pointerdown',(p,lx,ly,ev)=>{ stop(p,lx,ly,ev); changeVolume(0.1); });
+  fsBtn.on('pointerdown',(p,lx,ly,ev)=>{
+    stop(p,lx,ly,ev);
+    toggleFullscreen();
+    state.close();
+  });
+  closeBtn.on('pointerdown',(p,lx,ly,ev)=>{
+    stop(p,lx,ly,ev);
+    state.close();
+  });
+  return state;
+}
+
 class IntroScene extends Phaser.Scene {
   constructor(){ super('IntroScene'); }
   preload(){
@@ -319,9 +477,9 @@ class IntroScene extends Phaser.Scene {
     this.load.on('loaderror', (fileObj)=>{ /* ignore missing audio/image */ });
   }
   create(){
+    introEnglish = false;
     if (this.cache.audio.exists('introBgm')) {
-      this.bgm = this.sound.add('introBgm', { loop: true, volume: 0.5, mute: true });
-      this.isMuted = true;
+      this.bgm = this.sound.add('introBgm', { loop: true, volume: 1 });
       try { this.bgm.play(); } catch(e){}
       this.input.once('pointerdown', ()=>{ if(this.bgm && !this.bgm.isPlaying) this.bgm.play(); });
     }
@@ -329,15 +487,35 @@ class IntroScene extends Phaser.Scene {
     //const bg = this.add.image(W/2, H/2, 'introBg');
     //bg.setDisplaySize(W, H);
     //const g = this.add.graphics(); g.fillStyle(0x000000,0.35); g.fillRect(0,0,W,H);
-    this.add.text(W/2, 120, '九州三国', {fontSize:'44px',color:'#9cf',fontFamily:FONT}).setOrigin(0.5,0);
-    const muteBtn = this.add.rectangle(W-60, 40, 90, 30, 0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
-    const muteTxt = this.add.text(W-60, 40, '取消静音', {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
-    muteBtn.on('pointerdown', ()=>{ this.isMuted = !this.isMuted; if(this.bgm) this.bgm.setMute(this.isMuted); muteTxt.setText(this.isMuted ? '取消静音' : '静音'); });
+    this.introTexts = [];
+    this.registerIntroText = (obj, zh, en)=>{ this.introTexts.push({obj, zh, en}); return obj; };
+    const title = this.add.text(W/2, 120, uiText('三国九州','Three Kingdoms: Nine States'), {fontSize:'44px',color:'#9cf',fontFamily:FONT}).setOrigin(0.5,0);
+    this.registerIntroText(title, '三国九州', 'Three Kingdoms: Nine States');
+    const muteBtn = this.add.rectangle(W-60, 90, 90, 30, 0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+    const muteTxt = this.add.text(W-60, 90, '', {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+    const refreshMuteTxt = ()=>muteTxt.setText(masterVolume <= 0 ? uiText('取消静音','Unmute') : uiText('静音','Mute'));
+    refreshMuteTxt();
+    muteBtn.on('pointerdown', ()=>{ toggleMute(this); refreshMuteTxt(); });
+    this.settings = addSettingsButton(this, W-60, 40, refreshMuteTxt);
+
+    this.introExitConfirm = false;
+    this.introExitOverlay = this.add.container(0,0).setDepth(320).setVisible(false);
+    const exBg = this.add.rectangle(0,0,W,H,0x000000,0.65).setOrigin(0,0).setInteractive();
+    const exPanel = this.add.rectangle(W/2,H/2,Math.min(520,W-40),250,0x182019,0.96).setStrokeStyle(2,0xf2d16b);
+    const exTitle = this.add.text(W/2,H/2-75,uiText('是否退出？','Quit game?'),{fontSize:'24px',color:'#ffe066',fontFamily:FONT}).setOrigin(0.5,0.5);
+    const exMsg = this.add.text(W/2,H/2-20,uiText('确认退出将关闭游戏。','This will close the game.'),{fontSize:'16px',color:'#ddd',fontFamily:FONT,align:'center',wordWrap:{width:Math.min(480,W-80)}}).setOrigin(0.5,0.5);
+    this.introExitOverlay.add([exBg,exPanel,exTitle,exMsg]);
+    this.registerIntroText(exTitle, '是否退出？', 'Quit game?');
+    this.registerIntroText(exMsg, '确认退出将关闭游戏。', 'This will close the game.');
+    this.btnIntroExitYes = this.makeBtn(W/2-120, H/2+60, '确认退出', ()=>this.doIntroExit(), 'Quit');
+    this.btnIntroExitNo = this.makeBtn(W/2+120, H/2+60, '取消', ()=>this.hideIntroExitConfirm(), 'Cancel');
+    this.introExitOverlay.add([this.btnIntroExitYes,this.btnIntroExitNo,this.btnIntroExitYes._label,this.btnIntroExitNo._label]);
+    exBg.on('pointerdown', (p,lx,ly,ev)=>{ if(ev) ev.stopPropagation(); });
 
     let y = 320;
     const save = loadGame();
     if(save){
-      this.makeBtn(W/2, y, '继续游戏', ()=>{ if(this.bgm) this.bgm.stop(); loadLevelPack(save.big||1, ()=>{ G = save; this.scene.start('GameScene'); }); });
+      this.makeBtn(W/2, y, '继续游戏', ()=>{ if(this.bgm) this.bgm.stop(); loadLevelPack(save.big||1, ()=>{ G = save; this.scene.start('GameScene'); }); }, 'Continue');
       y += 70;
     }
     this.makeBtn(W/2, y, '从新开始', ()=>{
@@ -345,7 +523,7 @@ class IntroScene extends Phaser.Scene {
       G = defaultG();
       saveGame();
       loadLevelPack(G.big, ()=>{ if(this.bgm) this.bgm.stop(); this.scene.start('StoryScene'); });
-    });
+    }, 'New Game');
     this.makeBtn(W/2, y+70, '第二大关 (debug)', ()=>{
       clearSave();
       G = defaultG();
@@ -354,11 +532,48 @@ class IntroScene extends Phaser.Scene {
       G.pLevels = { '刘备':4, '关羽':4, '张飞':4 };
       saveGame();
       loadLevelPack(2, ()=>{ if(this.bgm) this.bgm.stop(); this.scene.start('StoryScene'); });
+    }, 'Chapter 2 (debug)');
+
+    this.ctrlKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.CTRL);
+    this.refreshIntroLanguage = ()=>{
+      introEnglish = !!this.ctrlKey.isDown;
+      for (const t of this.introTexts) t.obj.setText(uiText(t.zh, t.en));
+      refreshMuteTxt();
+      if (this.settings && this.settings.refreshLabels) this.settings.refreshLabels();
+    };
+    this.input.keyboard.on('keydown-CTRL', this.refreshIntroLanguage);
+    this.input.keyboard.on('keyup-CTRL', this.refreshIntroLanguage);
+    this.input.keyboard.on('keydown', (e)=>{ if(e.key === 'Control') this.refreshIntroLanguage(); });
+    this.input.keyboard.on('keyup', (e)=>{ if(e.key === 'Control') this.refreshIntroLanguage(); });
+    this.input.keyboard.on('keydown-ESC', ()=>{
+      if (this.settings && this.settings.open) { this.settings.close(); return; }
+      if (this.introExitConfirm) this.hideIntroExitConfirm();
+      else this.showIntroExitConfirm();
     });
+    this.refreshIntroLanguage();
   }
-  makeBtn(x,y,label,cb){
+  showIntroExitConfirm(){
+    if (this.introExitConfirm) return;
+    this.introExitConfirm = true;
+    this.introExitOverlay.setVisible(true);
+  }
+  hideIntroExitConfirm(){
+    if (!this.introExitConfirm) return;
+    this.introExitConfirm = false;
+    this.introExitOverlay.setVisible(false);
+  }
+  doIntroExit(){
+    this.hideIntroExitConfirm();
+    if (this.bgm) this.bgm.stop();
+    try { window.close(); } catch(e){}
+    try { window.location.href = 'about:blank'; } catch(e){}
+  }
+  makeBtn(x,y,label,cb,labelEn){
+    const en = labelEn || label;
     const btn = this.add.rectangle(x,y,220,50,0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
-    const t = this.add.text(x,y,label,{fontSize:'20px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+    const t = this.add.text(x,y,uiText(label,en),{fontSize:'20px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+    btn._label = t;
+    if (this.registerIntroText) this.registerIntroText(t, label, en);
     btn.on('pointerover',()=>btn.setFillStyle(0x2a449d));
     btn.on('pointerout',()=>btn.setFillStyle(0x1a2b62));
     btn.on('pointerdown',cb);
@@ -370,21 +585,24 @@ class IntroScene extends Phaser.Scene {
 class GameScene extends Phaser.Scene {
   constructor(){ super('GameScene'); }
   create(){
+    introEnglish = false;
     this.sound.stopByKey('introBgm');
     if(!G) { G = defaultG(); saveGame(); }
     this.cameras.main.setBackgroundColor('#0b140d');
     const bg = this.add.graphics(); bg.fillStyle(0x09140c,1); bg.fillRect(0,0,W,H);
-    this.titleText = this.add.text(20,8,'',{fontSize:'16px',color:'#9cf',fontFamily:FONT});
+    this.titleText = this.add.text(20,8,'',{fontSize:'16px',color:'#9cf',fontFamily:FONT}).setShadow(0,0,'#666666',4,true,true).setStroke('#666666',2);
     this.scoreAi = this.add.text(MOBILE ? 20 : 40, MOBILE ? 150 : 160,'',{fontSize:'18px',color:'#f44',fontFamily:FONT});
     this.scoreP = this.add.text(MOBILE ? W-120 : 880, MOBILE ? H-160 : 610,'',{fontSize:'18px',color:'#459',fontFamily:FONT});
     this.hint = this.add.text(20,34,'',{fontSize:'16px',color:'#fff',fontFamily:FONT});
     this.footer = this.add.text(20,H-22,'基本规则：数字大者翻面 | R = 重新开始 | ESC = 退出确认',{fontSize:'14px',color:'#b0bcb0',fontFamily:FONT});
     if(MOBILE) this.footer.setVisible(false);
-    const dbg = this.add.rectangle(W-90, 40, 150, 36, 0x663399).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
-    const dbt = this.add.text(W-90, 40, '下一关(debug)', {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+    const dbg = this.add.rectangle(W-200, 40, 150, 36, 0x663399).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
+    const dbt = this.add.text(W-200, 40, '下一关(debug)', {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
     const muteBtn = this.add.rectangle(W-60, 80, 90, 30, 0x1a2b62).setOrigin(0.5,0.5).setInteractive({useHandCursor:true});
-    const muteTxt = this.add.text(W-60, 80, this.sound.mute ? '取消静音' : '静音', {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
-    muteBtn.on('pointerdown', ()=>{ this.sound.mute = !this.sound.mute; muteTxt.setText(this.sound.mute ? '取消静音' : '静音'); });
+    const muteTxt = this.add.text(W-60, 80, masterVolume <= 0 ? '取消静音' : '静音', {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+    const refreshMuteTxt = (v)=>muteTxt.setText(v <= 0 ? '取消静音' : '静音');
+    muteBtn.on('pointerdown', ()=>{ toggleMute(this); refreshMuteTxt(masterVolume); });
+    this.settings = addSettingsButton(this, W-60, 40, refreshMuteTxt);
     dbg.on('pointerdown', ()=>{
       const pack = currentPack();
       const max = (pack && pack.smalls.length) || 1;
@@ -432,12 +650,18 @@ class GameScene extends Phaser.Scene {
     this.exitOverlay.add([this.btnExitYes,this.btnExitNo,this.btnExitYes._label,this.btnExitNo._label]);
 
     this.input.on('pointerdown', (p)=>this.onPointerDown(p.x,p.y));
-    this.input.keyboard.on('keydown-R', ()=>{ if(this.exitConfirm) return; newMatch(); this.refresh(); this.resultOverlay.setVisible(false); });
+    this.input.keyboard.on('keydown-R', ()=>{ if(this.exitConfirm || (this.settings && this.settings.open)) return; newMatch(); this.refresh(); this.resultOverlay.setVisible(false); });
     this.input.keyboard.on('keydown-ESC', ()=>{
+      if (this.settings && this.settings.open) { this.settings.close(); return; }
       if (this.exitConfirm) this.hideExitConfirm();
       else this.showExitConfirm();
     });
-    this.input.keyboard.on('keydown-N', ()=>{ if(this.exitConfirm) return; const pack=currentPack(); const max=(pack&&pack.smalls.length)||1; if(G.small<max) G.small++; else if(window.LEVEL_PACKS&&window.LEVEL_PACKS[G.big+1]){ G.big++; G.small=1;} saveGame(); newMatch(); this.refresh(); this.resultOverlay.setVisible(false); });
+    this.input.keyboard.on('keydown-N', ()=>{ if(this.exitConfirm || (this.settings && this.settings.open)) return; const pack=currentPack(); const max=(pack&&pack.smalls.length)||1; if(G.small<max) G.small++; else if(window.LEVEL_PACKS&&window.LEVEL_PACKS[G.big+1]){ G.big++; G.small=1;} saveGame(); newMatch(); this.refresh(); this.resultOverlay.setVisible(false); });
+    const adjustVolume = (delta)=>{ if(this.settings && this.settings.open){ setMasterVolume(this, masterVolume + delta); this.settings.refresh(); } };
+    this.input.keyboard.on('keydown-LEFT', ()=>adjustVolume(-0.1));
+    this.input.keyboard.on('keydown-DOWN', ()=>adjustVolume(-0.1));
+    this.input.keyboard.on('keydown-RIGHT', ()=>adjustVolume(0.1));
+    this.input.keyboard.on('keydown-UP', ()=>adjustVolume(0.1));
 
     newMatch();
     this.refresh();
@@ -570,7 +794,7 @@ class GameScene extends Phaser.Scene {
   }
 
   onPointerDown(mx,my){
-    if(this.exitConfirm) return;
+    if(this.exitConfirm || (this.settings && this.settings.open)) return;
     if(turn!=='player') return;
     const n = handP.length;
     if(n>0){

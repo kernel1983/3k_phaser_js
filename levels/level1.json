@@ -9,7 +9,8 @@
         "",
         "刘备奉曹操之命南下讨伐袁术，于徐州南面山寨遭遇纪灵拦路。"
       ],
-      "bgm": "bgm/slow_6.ogg"
+      "bgm": "bgm/slow_6.ogg",
+      "image": "level1_1.png"
     },
     {
       "type": "battle",

@@ -263,6 +263,7 @@ local storyMusicCfg = nil
 local storyLinesList = {}
 local storyLineIndex = 1
 local storyDialogMode = false
+local handHoverScale = { player = {}, ai = {} }
 local bgm = nil
 local storyBgm = nil
 local levelBgm = nil
@@ -282,9 +283,24 @@ local function setMasterVolume(v)
     pcall(love.filesystem.write, "volume.txt", tostring(masterVolume))
 end
 local introBg = nil
+local storyBg = nil
+local storyBgCache = {}
 local levelBgs = {}
 local levelBgFiles = { [1] = "level1.png", [2] = "level2.png", [3] = "level3.png", [4] = "level4.png", [5] = "level5.png", [6] = "level6.png", [7] = "level7.png", [8] = "level8.png", [9] = "level9.png", [10] = "level10.png", [11] = "level11.png", [12] = "level12.png", [13] = "level13.png" }
 local charImgs = {}
+local charAtlas = nil
+local CHAR_ATLAS_CELL = 128
+local charAtlasCells = {
+    ["bianxi"] = {x=0,y=0}, ["bingshi"] = {x=128,y=0}, ["caimao"] = {x=256,y=0}, ["caocao"] = {x=384,y=0}, ["caohong"] = {x=512,y=0}, ["caoren"] = {x=640,y=0}, ["chengpu"] = {x=768,y=0}, ["chenji"] = {x=896,y=0}, ["chenlan"] = {x=1024,y=0}, ["chensun"] = {x=1152,y=0}, ["chenying"] = {x=1280,y=0}, ["daozei"] = {x=1408,y=0},
+    ["dianwei"] = {x=0,y=128}, ["dongchao"] = {x=128,y=128}, ["dongcheng"] = {x=256,y=128}, ["dongheng"] = {x=384,y=128}, ["fazheng"] = {x=512,y=128}, ["fengxi"] = {x=640,y=128}, ["ganning"] = {x=768,y=128}, ["gongshou"] = {x=896,y=128}, ["gongzhi"] = {x=1024,y=128}, ["guanping"] = {x=1152,y=128}, ["guanxing"] = {x=1280,y=128}, ["guanyu"] = {x=1408,y=128},
+    ["handang"] = {x=0,y=256}, ["hanfu"] = {x=128,y=256}, ["hanxian"] = {x=256,y=256}, ["hanxuan"] = {x=384,y=256}, ["huanggai"] = {x=512,y=256}, ["huangzhong"] = {x=640,y=256}, ["huwei"] = {x=768,y=256}, ["jiangqin"] = {x=896,y=256}, ["jiangwei"] = {x=1024,y=256}, ["jianyong"] = {x=1152,y=256}, ["jiling"] = {x=1280,y=256}, ["jinxuan"] = {x=1408,y=256},
+    ["kongxiu"] = {x=0,y=384}, ["kuaiyue"] = {x=128,y=384}, ["leibo"] = {x=256,y=384}, ["lejin"] = {x=384,y=384}, ["liaohua"] = {x=512,y=384}, ["lidian"] = {x=640,y=384}, ["lingtong"] = {x=768,y=384}, ["liubei"] = {x=896,y=384}, ["liudu"] = {x=1024,y=384}, ["liuxun"] = {x=1152,y=384}, ["liuzhang"] = {x=1280,y=384}, ["lusu"] = {x=1408,y=384},
+    ["luxun"] = {x=0,y=512}, ["luzhao"] = {x=128,y=512}, ["lvchang"] = {x=256,y=512}, ["lvmeng"] = {x=384,y=512}, ["machao"] = {x=512,y=512}, ["madai"] = {x=640,y=512}, ["maliang"] = {x=768,y=512}, ["manchong"] = {x=896,y=512}, ["masu"] = {x=1024,y=512}, ["mengtan"] = {x=1152,y=512}, ["mifang"] = {x=1280,y=512}, ["mizhu"] = {x=1408,y=512},
+    ["pangde"] = {x=0,y=640}, ["pangtong"] = {x=128,y=640}, ["panzhang"] = {x=256,y=640}, ["qinqi"] = {x=384,y=640}, ["simashi"] = {x=512,y=640}, ["simawei"] = {x=640,y=640}, ["simayi"] = {x=768,y=640}, ["simazhao"] = {x=896,y=640}, ["sunjian"] = {x=1024,y=640}, ["sunqian"] = {x=1152,y=640}, ["sunquan"] = {x=1280,y=640}, ["wangfu"] = {x=1408,y=640},
+    ["wangping"] = {x=0,y=768}, ["wangzhi"] = {x=128,y=768}, ["weiyan"] = {x=256,y=768}, ["wenchou"] = {x=384,y=768}, ["wuban"] = {x=512,y=768}, ["xiahoudun"] = {x=640,y=768}, ["xiahoujie"] = {x=768,y=768}, ["xiahouyuan"] = {x=896,y=768}, ["xingdaorong"] = {x=1024,y=768}, ["xuchu"] = {x=1152,y=768}, ["xuhuang"] = {x=1280,y=768}, ["xusheng"] = {x=1408,y=768},
+    ["xushu"] = {x=0,y=896}, ["yanliang"] = {x=128,y=896}, ["yanyan"] = {x=256,y=896}, ["yuanshao"] = {x=384,y=896}, ["yuanshu"] = {x=512,y=896}, ["yujing"] = {x=640,y=896}, ["zhangbao"] = {x=768,y=896}, ["zhangfei"] = {x=896,y=896}, ["zhanghe"] = {x=1024,y=896}, ["zhangliao"] = {x=1152,y=896}, ["zhangnan"] = {x=1280,y=896}, ["zhangren"] = {x=1408,y=896},
+    ["zhangwu"] = {x=0,y=1024}, ["zhangxun"] = {x=128,y=1024}, ["zhangyun"] = {x=256,y=1024}, ["zhaofan"] = {x=384,y=1024}, ["zhaoyun"] = {x=512,y=1024}, ["zhoucang"] = {x=640,y=1024}, ["zhoutai"] = {x=768,y=1024}, ["zhouyu"] = {x=896,y=1024}, ["zhugeliang"] = {x=1024,y=1024}, ["zhugezhan"] = {x=1152,y=1024}, ["zhuling"] = {x=1280,y=1024}, ["zhuran"] = {x=1408,y=1024},
+}
 local charNameMap = {
     ["刘备"] = "liubei",
     ["关羽"] = "guanyu",
@@ -399,23 +415,35 @@ local charNameMap = {
 
 local function getCharImg(name)
     if charImgs[name] ~= nil then
-        if charImgs[name] == false then return nil end
-        return charImgs[name]
+        if charImgs[name] == false then return nil, nil end
+        return charAtlas, charImgs[name]
     end
     local base = charNameMap[name]
-    if not base then
+    local cell = base and charAtlasCells[base]
+    if not cell then
         charImgs[name] = false
+        return nil, nil
+    end
+    charImgs[name] = love.graphics.newQuad(cell.x, cell.y, CHAR_ATLAS_CELL, CHAR_ATLAS_CELL,
+        charAtlas:getWidth(), charAtlas:getHeight())
+    return charAtlas, charImgs[name]
+end
+
+local function getStoryBg(path)
+    if type(path) ~= "string" or path == "" then return nil end
+    if storyBgCache[path] ~= nil then
+        return storyBgCache[path] or nil
+    end
+    if not love.filesystem.getInfo(path) then
+        storyBgCache[path] = false
         return nil
     end
-    local path = "char/" .. base .. ".png"
-    if love.filesystem.getInfo(path) then
-        local ok, img = pcall(love.graphics.newImage, path)
-        if ok and img then
-            charImgs[name] = img
-            return img
-        end
+    local ok, image = pcall(love.graphics.newImage, path)
+    if ok and image then
+        storyBgCache[path] = image
+        return image
     end
-    charImgs[name] = false
+    storyBgCache[path] = false
     return nil
 end
 
@@ -636,7 +664,7 @@ local function placeCard(owner, handIdx, cellIdx)
     local hand = (owner == "player") and handP or handA
     local card = hand[handIdx]
     table.remove(hand, handIdx)
-    board[cellIdx] = { card = card, owner = owner, flash = 0 }
+    board[cellIdx] = { card = card, owner = owner, flash = 0, flipTime = 0, flipFrom = nil }
     local col = (cellIdx - 1) % 3
     local row = math.floor((cellIdx - 1) / 3)
     for _, d in ipairs(DIRS) do
@@ -648,6 +676,8 @@ local function placeCard(owner, handIdx, cellIdx)
                 local mine = sideValue(card, d.side, cellIdx)
                 local theirs = sideValue(occ.card, OPP[d.side], ni)
                 if mine > theirs then
+                    occ.flipFrom = occ.owner
+                    occ.flipTime = 0.32
                     occ.owner = owner
                     occ.flash = 0.6
                 end
@@ -850,10 +880,8 @@ end
 
 local function drawSettingsButton()
     local x, y, w, h = settingsButtonRect()
-    love.graphics.setColor(0.10, 0.17, 0.38)
+    love.graphics.setColor(0.42, 0.42, 0.42)
     love.graphics.rectangle("fill", x, y, w, h, 6, 6)
-    love.graphics.setColor(0.20, 0.40, 0.70)
-    love.graphics.rectangle("line", x, y, w, h, 6, 6)
     drawGearIcon(x + w / 2, y + h / 2, 10)
 end
 
@@ -911,17 +939,17 @@ local function drawCardFace(card, x, y, w, h, animated)
     roundRect("line", x + 1, y + 1, w - 2, h - 2, 8)
     love.graphics.setColor(0.10, 0.10, 0.14)
     roundRect("fill", x + 8, y + h * 0.24, w - 16, h * 0.55, 4)
-    local rw, rh = w - 16, h * 0.55
-    local portrait = getCharImg(card.name)
-    if portrait then
-        local iw, ih = portrait:getWidth(), portrait:getHeight()
+    local rw, rh = math.max(0, w - 16), math.max(0, h * 0.55)
+    local portrait, quad = getCharImg(card.name)
+    if portrait and rw >= 2 and rh >= 2 then
+        local iw, ih = CHAR_ATLAS_CELL, CHAR_ATLAS_CELL
         local sc = math.max(rw / iw, rh / ih)
         local dw, dh = iw * sc, ih * sc
         local dx = x + 8 + (rw - dw) / 2
         local dy = y + h * 0.24 + (rh - dh) / 2
-        love.graphics.setScissor(x + 8, y + math.floor(h * 0.24), math.floor(rw), math.floor(rh))
+        love.graphics.setScissor(x + 8, y + math.floor(h * 0.24), math.max(1, math.floor(rw)), math.max(1, math.floor(rh)))
         love.graphics.setColor(1, 1, 1, 0.95)
-        love.graphics.draw(portrait, dx, dy, 0, sc, sc)
+        love.graphics.draw(portrait, quad, dx, dy, 0, sc, sc)
         love.graphics.setScissor()
     end
     love.graphics.setColor(1, 1, 1)
@@ -954,10 +982,20 @@ local function drawHand(hand, owner, y, selIdx)
     for i = 1, n do
         local x = x0 + (i - 1) * step
         hand[i]._owner = owner
-        drawCardFace(hand[i], x, y, HAND_W, HAND_H, selIdx == i)
+        local mx, my = love.mouse.getPosition()
+        local hovered = owner == "player" and scene == "game" and not result
+            and mx >= x and mx <= x + HAND_W and my >= y and my <= y + HAND_H
+        local target = hovered and 1.10 or 1
+        local ownerScales = handHoverScale[owner] or handHoverScale.ai
+        local scale = ownerScales[i] or 1
+        scale = scale + (target - scale) * math.min(1, love.timer.getDelta() * 14)
+        ownerScales[i] = scale
+        local dw, dh = HAND_W * scale, HAND_H * scale
+        local dx, dy = x - (dw - HAND_W) / 2, y - (dh - HAND_H)
+        drawCardFace(hand[i], dx, dy, dw, dh, selIdx == i)
         if selIdx == i then
             love.graphics.setColor(1, 1, 0.3)
-            roundRect("line", x - 3, y - 3, HAND_W + 6, HAND_H + 6, 9)
+            roundRect("line", dx - 3, dy - 3, dw + 6, dh + 6, 9)
         end
     end
 end
@@ -1205,41 +1243,30 @@ function enterStory()
     updateWindowTitle()
     local pack = currentPack(G)
     local stage = pack and pack.stages and pack.stages[G.stage]
+    storyBg = nil
     local storyLines = {}
     if isStoryStage(stage) then
         normalizeStoryLines(stage, storyLines)
         storyMusicCfg = blockMusic(stage)
+        storyBg = getStoryBg(stage.image or stage.background or stage.bg)
     else
         storyMusicCfg = nil
     end
     storyLinesList = storyLines
     storyLineIndex = 1
-    storyDialogMode = isDialogStory(storyLinesList)
+    -- Story stages are now map/background screens.  Keep the parsed data for
+    -- compatibility, but do not stop on a dialogue or create a continue button.
+    storyDialogMode = false
 
     if bgm then bgm:stop() end
     if levelBgm then levelBgm:stop() end
     playStoryMusic()
 
-    if storyDialogMode and #storyLinesList > 0 then
-        setStoryText(storyLineText(storyLinesList[1]))
-        addButton(W / 2, H / 2 + 170, 220, 46, "点击/空格 下一句", function()
-            advanceDialogStory()
-        end)
-    else
-        local parts = {}
-        for _, line in ipairs(storyLinesList) do
-            parts[#parts + 1] = storyLineText(line)
-        end
-        setStoryText(table.concat(parts, "\n"))
-        addButton(W / 2, H / 2 + 170, 160, 46, "继续", function()
-            if storyBgm then storyBgm:stop() end
-            if advanceStage(G) then
-                enterStage()
-            else
-                enterIntro()
-            end
-        end)
+    local parts = {}
+    for _, line in ipairs(storyLinesList) do
+        parts[#parts + 1] = storyLineText(line)
     end
+    setStoryText(table.concat(parts, "\n"))
 end
 
 function enterFemaleSelect()
@@ -1361,6 +1388,9 @@ function love.load()
     if love.filesystem.getInfo("intro.png") then
         introBg = love.graphics.newImage("intro.png")
     end
+    if love.filesystem.getInfo("char_atlas.png") then
+        charAtlas = love.graphics.newImage("char_atlas.png")
+    end
     for big, path in pairs(levelBgFiles) do
         if love.filesystem.getInfo(path) then
             levelBgs[big] = love.graphics.newImage(path)
@@ -1376,6 +1406,7 @@ function love.update(dt)
     for i = 1, 9 do
         local c = board[i]
         if c and c.flash > 0 then c.flash = math.max(0, c.flash - dt) end
+        if c and c.flipTime > 0 then c.flipTime = math.max(0, c.flipTime - dt) end
     end
     if turn == "ai" then
         aiTimer = aiTimer - dt
@@ -1427,12 +1458,22 @@ function drawScene()
     end
 
     if scene == "story" then
+        if storyBg then
+            local scale = math.max(W / storyBg:getWidth(), H / storyBg:getHeight())
+            local drawW = storyBg:getWidth() * scale
+            local drawH = storyBg:getHeight() * scale
+            love.graphics.setColor(1, 1, 1, 1)
+            love.graphics.draw(storyBg, (W - drawW) / 2, (H - drawH) / 2, 0, scale, scale)
+            love.graphics.setColor(0, 0, 0, 0.42)
+            love.graphics.rectangle("fill", 0, 0, W, H)
+        else
+            -- Keep story stages without artwork on screen until the player clicks.
+            love.graphics.setColor(0.09, 0.12, 0.10, 1)
+            love.graphics.rectangle("fill", 0, 0, W, H)
+        end
         local panelW = math.min(900, W - 40)
         love.graphics.setColor(0, 0, 0, 0.6)
         love.graphics.rectangle("fill", W / 2 - panelW / 2, H / 2 - 200, panelW, 400, 6, 6)
-        love.graphics.setFont(fontUI)
-        love.graphics.setColor(0.6, 0.8, 1)
-        love.graphics.printf("剧情过场", 0, H / 2 - 180, W, "center")
         recomputeStoryScroll()
         local vx, vy, vw, vh = storyViewRect()
         love.graphics.setScissor(vx, vy, vw, vh)
@@ -1451,16 +1492,6 @@ function drawScene()
             love.graphics.setColor(0.75, 0.85, 1.0)
             love.graphics.rectangle("fill", barX, thumbY, 4, thumbH, 2, 2)
         end
-        if storyDialogMode and #storyLinesList > 0 then
-            love.graphics.setFont(fontSmall)
-            love.graphics.setColor(0.85, 0.9, 1.0)
-            love.graphics.printf("对话 " .. tostring(storyLineIndex) .. " / " .. tostring(#storyLinesList) .. "  点击对话区域 / 空格继续", W/2 - 300, H/2 + 118, 600, "center")
-        elseif storyMaxScroll > 0 then
-            love.graphics.setFont(fontSmall)
-            love.graphics.setColor(0.75, 0.82, 0.75)
-            love.graphics.printf("鼠标滚轮 / 上下键 可滚动", vx, H / 2 + 128, vw, "center")
-        end
-        for _, b in ipairs(buttons) do drawButton(b) end
         return
     end
 
@@ -1558,7 +1589,16 @@ function drawScene()
                 roundRect("fill", x, y, w, h, 8)
             end
             c.card._owner = c.owner
-            drawCardFace(c.card, x, y, w, h)
+            local flipProgress = c.flipTime and (1 - c.flipTime / 0.32) or 1
+            if flipProgress < 1 then
+                local drawW = math.max(2, w * math.abs(math.cos(flipProgress * math.pi)))
+                local drawX = x + (w - drawW) / 2
+                if flipProgress < 0.5 then c.card._owner = c.flipFrom end
+                drawCardFace(c.card, drawX, y, drawW, h)
+                c.card._owner = c.owner
+            else
+                drawCardFace(c.card, x, y, w, h)
+            end
         end
     end
     if selected then
@@ -1734,13 +1774,15 @@ function love.mousepressed(mx, my, button)
         end
         return
     end
-    -- story dialog: click dialog area to advance one line (pilot: Shuijing scene)
-    if scene == "story" and storyDialogMode then
-        local vx, vy, vw, vh = storyViewRect()
-        if mx >= vx - 20 and mx <= vx + vw + 20 and my >= vy - 30 and my <= vy + vh + 50 then
-            advanceDialogStory()
-            return
+    -- Story stages are background screens: any click advances to the next stage.
+    if scene == "story" then
+        if storyBgm then storyBgm:stop() end
+        if advanceStage(G) then
+            enterStage()
+        else
+            enterIntro()
         end
+        return
     end
     -- debug instant win (below settings button)
     if DEBUG and scene == "game" and not result and mx >= W - 105 and mx <= W - 15 and my >= 45 and my <= 75 then

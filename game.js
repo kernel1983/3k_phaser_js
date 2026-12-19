@@ -16,6 +16,7 @@ const CHAR_FILE = {
   '文丑':'wenchou','颜良':'yanliang','蔡瑁':'caimao','司马徽':'simawei','司马微':'simawei','于禁':'yujing',
   '张辽':'zhangliao','徐晃':'xuhuang','雷薄':'leibo','周瑜':'zhouyu','姜维':'jiangwei',
   '孙权':'sunquan','法正':'fazheng','糜芳':'mifang','路招':'luzhao','兵士':'bingshi',
+  '刀斧手':'daofushou','山贼':'shanzei','步兵':'bubing','水军':'shuijun','骑兵':'qibing',
   '陈纪':'chenji','陈兰':'chenlan','韩暹':'hanxian','纪灵':'jiling','张勋':'zhangxun',
   '李典':'lidian','夏侯惇':'xiahoudun','夏侯渊':'xiahouyuan',
   '盗贼':'daozei','弓手':'gongshou','护卫':'huwei',
@@ -83,7 +84,7 @@ function enemyLevel(){ return 1; }
 const GENERAL_LEVEL = {
   '朱灵':3,'露昭':3,'纪灵':3,'张勋':2,'陈纪':2,'雷薄':2,'陈兰':2,'韩暹':2,
   '典韦':8,'许褚':7,'夏侯惇':7,'夏侯渊':6,'李典':5,'乐进':5,'于禁':6,'曹洪':5,'曹仁':6,
-  '吕布':9,'陈宫':4,'张辽':7,'高顺':6,'赤兔马':9,'袁术':2
+  '吕布':9,'陈宫':4,'张辽':7,'高顺':6,'袁术':2
 };
 function cardLevel(name){
   if(name==='刘备'||name==='关羽'||name==='张飞') return G.pLevels[name];
@@ -321,19 +322,36 @@ function advanceOnWin(){
 
 class StoryScene extends Phaser.Scene {
   constructor(){ super('StoryScene'); }
+  preload(){
+    const pack = currentPack() || {};
+    if (pack.storyImage) this.load.image('storyImg', pack.storyImage);
+    this.load.on('loaderror', ()=>{});
+  }
   create(){
     introEnglish = false;
     updateWindowTitle('StoryScene');
     this.sound.stopByKey('introBgm');
     this.cameras.main.setBackgroundColor('rgba(0,0,0,0)');
-    const panel = this.add.rectangle(W/2, H/2, Math.min(900,W-40), 400, 0x000000, 0.6).setOrigin(0.5,0.5).setStrokeStyle(2, 0x9cf);
-    const title = this.add.text(W/2, H/2-150, '剧情介绍', {fontSize:'28px',color:'#9cf',fontFamily:FONT}).setOrigin(0.5,0);
-    this.settings = addSettingsButton(this, W-60, 40);
     const pack = currentPack() || {};
+    const hasImg = !!(pack.storyImage && this.textures.exists('storyImg'));
+    const panelW = Math.min(900, W-40);
+    const panelH = hasImg ? (MOBILE ? 720 : 580) : 400;
+    const panelTop = H/2 - panelH/2;
+    const panel = this.add.rectangle(W/2, H/2, panelW, panelH, 0x000000, 0.6).setOrigin(0.5,0.5).setStrokeStyle(2, 0x9cf);
+    const title = this.add.text(W/2, panelTop + 20, '剧情介绍', {fontSize:'28px',color:'#9cf',fontFamily:FONT}).setOrigin(0.5,0);
+    this.settings = addSettingsButton(this, W-60, 40);
+    let textY = H/2 - 20;
+    if (hasImg) {
+      const imgW = Math.min(560, panelW - 80);
+      const img = this.add.image(W/2, panelTop + 46, 'storyImg').setOrigin(0.5, 0);
+      img.setDisplaySize(imgW, imgW * (img.height / img.width));
+      textY = panelTop + 46 + img.displayHeight + 16;
+    }
     const text = pack.story || '';
-    const t = this.add.text(W/2, H/2-20, text, {fontSize:'22px',color:'#fff',fontFamily:FONT, align:'center', wordWrap:{width:Math.min(820,W-80)}, lineSpacing:8}).setOrigin(0.5,0);
-    const btn = styleButton(this.add.rectangle(W/2, H/2+120, 160, 46, BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
-    const bt = this.add.text(W/2, H/2+120, '继续', {fontSize:'20px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+    const t = this.add.text(W/2, textY, text, {fontSize:(MOBILE?'20px':'22px'),color:'#fff',fontFamily:FONT, align:'center', wordWrap:{width:Math.min(820,panelW-80)}, lineSpacing:8}).setOrigin(0.5,0);
+    const btnY = panelTop + panelH - 40;
+    const btn = styleButton(this.add.rectangle(W/2, btnY, 160, 46, BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
+    const bt = this.add.text(W/2, btnY, '继续', {fontSize:'20px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
     bindButtonHover(btn);
     btn.on('pointerdown',()=>{
       if(!G){ G=defaultG(); saveGame(); }

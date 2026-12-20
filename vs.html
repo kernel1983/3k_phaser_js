@@ -85,39 +85,86 @@ canvas{display:block;touch-action:none;}
   } from 'https://cdn.jsdelivr.net/npm/@magic-sdk/provider@33.14.0/+esm';
   import { OAuthExtension } from 'https://cdn.jsdelivr.net/npm/@magic-ext/oauth2@15.15.0/+esm';
 
-  const MAGIC_STORAGE_PREFIX = 'tt3k_magic_sdk_';
+  // Magic SDK expects a localforage-like async storage that can preserve structured
+  // values (CryptoKey/Uint8Array). localStorage would stringify them and break webcrypto.
+  // Clean up corrupted stringified values written by an earlier localStorage adapter.
+  try {
+    Object.keys(localStorage)
+      .filter(k => k.startsWith('tt3k_magic_sdk_'))
+      .forEach(k => localStorage.removeItem(k));
+  } catch (e) {}
+
+  const MAGIC_DB_NAME = 'tt3k_magic_storage';
+  const MAGIC_DB_STORE = 'kv';
+  function openMagicDb() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) {
+        reject(new Error('IndexedDB unavailable'));
+        return;
+      }
+      const req = indexedDB.open(MAGIC_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(MAGIC_DB_STORE)) db.createObjectStore(MAGIC_DB_STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('IndexedDB open failed'));
+    });
+  }
+  async function withMagicStore(mode, fn) {
+    const db = await openMagicDb();
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(MAGIC_DB_STORE, mode);
+        const store = tx.objectStore(MAGIC_DB_STORE);
+        let result;
+        Promise.resolve(fn(store, tx)).then(v => { result = v; }).catch(reject);
+        tx.oncomplete = () => resolve(result);
+        tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
+        tx.onerror = () => reject(tx.error || new Error('IndexedDB transaction failed'));
+      });
+    } finally {
+      db.close();
+    }
+  }
+  function idbReq(req) {
+    return new Promise((resolve, reject) => {
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('IndexedDB request failed'));
+    });
+  }
   const magicStorage = {
     ready: () => Promise.resolve(),
-    _storedKeys() {
-      return Object.keys(localStorage).filter(k => k.startsWith(MAGIC_STORAGE_PREFIX));
-    },
     async getItem(key) {
-      return localStorage.getItem(MAGIC_STORAGE_PREFIX + key);
+      const value = await withMagicStore('readonly', store => idbReq(store.get(key)));
+      return value === undefined ? null : value;
     },
     async setItem(key, value) {
-      localStorage.setItem(MAGIC_STORAGE_PREFIX + key, String(value));
+      await withMagicStore('readwrite', store => { store.put(value, key); });
+      return value;
     },
     async removeItem(key) {
-      localStorage.removeItem(MAGIC_STORAGE_PREFIX + key);
+      await withMagicStore('readwrite', store => { store.delete(key); });
     },
     async clear() {
-      this._storedKeys().forEach(k => localStorage.removeItem(k));
-    },
-    async key(index) {
-      const k = this._storedKeys()[index];
-      return k ? k.slice(MAGIC_STORAGE_PREFIX.length) : null;
+      await withMagicStore('readwrite', store => { store.clear(); });
     },
     async keys() {
-      return this._storedKeys().map(k => k.slice(MAGIC_STORAGE_PREFIX.length));
+      return await withMagicStore('readonly', store => idbReq(store.getAllKeys()));
+    },
+    async key(index) {
+      const keys = await this.keys();
+      return index >= 0 && index < keys.length ? keys[index] : null;
     },
     async length() {
-      return this._storedKeys().length;
+      const keys = await this.keys();
+      return keys.length;
     },
     async iterate(callback) {
-      const stored = this._storedKeys();
-      for (let i = 0; i < stored.length; i++) {
-        const publicKey = stored[i].slice(MAGIC_STORAGE_PREFIX.length);
-        const result = await callback(localStorage.getItem(stored[i]), publicKey, i + 1);
+      const keys = await this.keys();
+      for (let i = 0; i < keys.length; i++) {
+        const value = await this.getItem(keys[i]);
+        const result = await callback(value, keys[i], i + 1);
         if (result !== undefined) return result;
       }
       return undefined;
@@ -303,8 +350,17 @@ canvas{display:block;touch-action:none;}
     const candidates = [
       result && result.oauth && result.oauth.userInfo && result.oauth.userInfo.email,
       result && result.oauth && result.oauth.user && result.oauth.user.email,
+      result && result.magic && result.magic.userMetadata && result.magic.userMetadata.email,
       result && result.userInfo && result.userInfo.email,
       result && result.email
+    ];
+    return candidates.find(Boolean) || '';
+  }
+  function extractWallet(result){
+    const candidates = [
+      result && result.magic && result.magic.userMetadata && result.magic.userMetadata.publicAddress,
+      result && result.oauth && result.oauth.userInfo && result.oauth.userInfo.publicAddress,
+      result && result.publicAddress
     ];
     return candidates.find(Boolean) || '';
   }
@@ -346,8 +402,8 @@ canvas{display:block;touch-action:none;}
     }
   }
 
-  async function getUserInfo(m, fallbackEmail){
-    const out = { email: fallbackEmail || '', wallet: '' };
+  async function getUserInfo(m, fallback){
+    const out = { email: (fallback && fallback.email) || '', wallet: (fallback && fallback.wallet) || '' };
     try {
       const info = await m.user.getInfo();
       if (info && info.email) out.email = info.email;
@@ -356,8 +412,8 @@ canvas{display:block;touch-action:none;}
     return out;
   }
 
-  async function showLoggedIn(m, fallbackEmail, message){
-    const info = await getUserInfo(m, fallbackEmail);
+  async function showLoggedIn(m, fallback, message){
+    const info = await getUserInfo(m, fallback);
     showLoggedInView(info.email, info.wallet, message || '');
   }
 
@@ -370,7 +426,7 @@ canvas{display:block;touch-action:none;}
     setStatus('正在发送 Magic Link，请查收邮件并完成登录…', false);
     try {
       await m.auth.loginWithMagicLink({ email, showUI: true });
-      await showLoggedIn(m, email, '登录成功。');
+      await showLoggedIn(m, { email }, '登录成功。');
     } catch (err) {
       showLoginView('', false);
       setStatus('Magic Link 登录失败：' + formatError(err), true);
@@ -389,7 +445,7 @@ canvas{display:block;touch-action:none;}
         provider: 'google',
         scope: ['openid', 'email', 'profile']
       });
-      await showLoggedIn(m, extractEmail(result), '登录成功。');
+      await showLoggedIn(m, { email: extractEmail(result), wallet: extractWallet(result) }, '登录成功。');
     } catch (err) {
       showLoginView('', false);
       setStatus('Google 登录失败：' + formatError(err), true);
@@ -438,7 +494,7 @@ canvas{display:block;touch-action:none;}
       try {
         const result = await m.oauth2.getRedirectResult();
         if (result) {
-          await showLoggedIn(m, extractEmail(result), '');
+          await showLoggedIn(m, { email: extractEmail(result), wallet: extractWallet(result) }, '');
           return;
         }
       } catch (err) {

@@ -23,7 +23,7 @@ local DIRS = {
 local OPP = {top = "bottom", left = "right", right = "left", bottom = "top"}
 
 local GENERAL_LEVEL = {
-    ['朱灵']=3,['露昭']=3,['纪灵']=3,['张勋']=2,['陈纪']=2,['雷薄']=2,['陈兰']=2,['韩暹']=2,
+    ['朱灵']=3,['路招']=3,['纪灵']=3,['张勋']=2,['陈纪']=2,['雷薄']=2,['陈兰']=2,['韩暹']=2,
     ['典韦']=8,['许褚']=7,['夏侯惇']=7,['夏侯渊']=6,['李典']=5,['乐进']=5,['于禁']=6,['曹洪']=5,['曹仁']=6,
     ['吕布']=9,['陈宫']=4,['张辽']=7,['高顺']=6,['袁术']=2,
     ['简雍']=3,['孙乾']=3,['糜竺']=3,['护卫']=2,
@@ -566,7 +566,7 @@ local function newMatch()
         G.stage = stageIndexForBattle(currentPack(G), 1)
         currentCfg = levelConfig(G, G.stage)
     end
-    local playerNames = (currentCfg.player and #currentCfg.player > 0) and currentCfg.player or {"刘备", "关羽", "张飞", "朱灵", "露昭"}
+    local playerNames = (currentCfg.player and #currentCfg.player > 0) and currentCfg.player or {"刘备", "关羽", "张飞", "朱灵", "路招"}
     local names = {}
     for _, name in ipairs(playerNames) do names[#names + 1] = name end
     if selectedFemale and currentCfg.female then

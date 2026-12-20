@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>三国九州 - Magic Login</title>
+<style>
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:url('intro.png') no-repeat center center fixed;background-size:100% 100%;touch-action:none;}
+body{display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;}
+#game{margin:0 auto;width:100%;height:100%;overflow:hidden;}
+canvas{display:block;touch-action:none;}
+
+.auth-overlay{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);color:#fff;}
+.auth-overlay[hidden]{display:none;}
+.auth-card{width:min(400px,calc(100vw - 32px));box-sizing:border-box;padding:28px 26px;border:1px solid #7a807a;border-radius:8px;background:rgba(8,12,10,.97);box-shadow:0 12px 40px rgba(0,0,0,.6);}
+.auth-title{margin:0 0 6px;text-align:center;font-size:26px;color:#f0d27a;letter-spacing:2px;}
+.auth-sub{margin:0 0 22px;text-align:center;font-size:13px;color:#9aa69a;}
+.auth-field{margin-bottom:14px;}
+.auth-label{display:block;margin-bottom:6px;font-size:13px;color:#c8d0c8;}
+.auth-input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #5f6a5f;border-radius:5px;outline:none;background:#050806;color:#fff;font-size:14px;}
+.auth-input:focus{border-color:#e8c766;}
+.auth-btn{width:100%;margin-top:8px;padding:11px 12px;border:1px solid #7a807a;border-radius:5px;background:#080808;color:#fff;font-size:15px;cursor:pointer;transition:border-color .15s,color .15s;}
+.auth-btn:hover:not(:disabled){border-color:#e8c766;color:#ffe9a8;}
+.auth-btn:disabled{opacity:.55;cursor:not-allowed;}
+.auth-or{margin:16px 0 6px;text-align:center;font-size:12px;color:#7f8b7f;}
+.auth-status{min-height:20px;margin-top:14px;text-align:center;font-size:12px;line-height:1.5;color:#ffb4a8;word-break:break-word;}
+.auth-hint{margin-top:10px;text-align:center;font-size:11px;color:#778277;line-height:1.6;}
+.auth-user{margin-top:12px;text-align:center;font-size:12px;color:#a8d8a8;}
+</style>
+</head>
+<body>
+<div id="game"></div>
+
+<div id="authOverlay" class="auth-overlay">
+  <div class="auth-card">
+    <h1 class="auth-title">三国九州</h1>
+    <p class="auth-sub">Magic Link / Google 登录</p>
+
+    <div class="auth-field">
+      <label class="auth-label" for="magicKey">Magic Publishable Key</label>
+      <input id="magicKey" class="auth-input" type="text" autocomplete="off" spellcheck="false" placeholder="pk_live_...">
+    </div>
+    <div class="auth-field">
+      <label class="auth-label" for="magicEmail">邮箱（Magic Link）</label>
+      <input id="magicEmail" class="auth-input" type="email" autocomplete="email" placeholder="you@example.com">
+    </div>
+
+    <button id="magicLinkBtn" class="auth-btn" type="button">发送 Magic Link 并登录</button>
+    <div class="auth-or">— 或 —</div>
+    <button id="googleBtn" class="auth-btn" type="button">使用 Google 登录</button>
+
+    <div id="authStatus" class="auth-status"></div>
+    <div id="authUser" class="auth-user"></div>
+    <div class="auth-hint">Key 也可通过 <code>?magicKey=pk_live_...</code> 或 <code>localStorage.tt3k_magic_key</code> 提供。<br>需在 Magic 控制台启用 Email Magic Link 与 Google 登录。</div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
+<script src="cards_data.js"></script>
+<script type="module">
+  // Use the requested provider bundle directly. magic-sdk's high-level package only adds
+  // a browser ViewController and localforage storage around this SDKBase, so we supply
+  // lightweight browser equivalents here.
+  import {
+    SDKBase,
+    createSDK,
+    ViewController,
+    createURL,
+    MagicSDKError,
+    MagicRPCError
+  } from 'https://cdn.jsdelivr.net/npm/@magic-sdk/provider@33.14.0/+esm';
+  import { OAuthExtension } from 'https://cdn.jsdelivr.net/npm/@magic-ext/oauth2@15.15.0/+esm';
+
+  const MAGIC_STORAGE_PREFIX = 'tt3k_magic_sdk_';
+  const magicStorage = {
+    ready: () => Promise.resolve(),
+    _storedKeys() {
+      return Object.keys(localStorage).filter(k => k.startsWith(MAGIC_STORAGE_PREFIX));
+    },
+    async getItem(key) {
+      return localStorage.getItem(MAGIC_STORAGE_PREFIX + key);
+    },
+    async setItem(key, value) {
+      localStorage.setItem(MAGIC_STORAGE_PREFIX + key, String(value));
+    },
+    async removeItem(key) {
+      localStorage.removeItem(MAGIC_STORAGE_PREFIX + key);
+    },
+    async clear() {
+      this._storedKeys().forEach(k => localStorage.removeItem(k));
+    },
+    async key(index) {
+      const k = this._storedKeys()[index];
+      return k ? k.slice(MAGIC_STORAGE_PREFIX.length) : null;
+    },
+    async keys() {
+      return this._storedKeys().map(k => k.slice(MAGIC_STORAGE_PREFIX.length));
+    },
+    async length() {
+      return this._storedKeys().length;
+    },
+    async iterate(callback) {
+      const stored = this._storedKeys();
+      for (let i = 0; i < stored.length; i++) {
+        const publicKey = stored[i].slice(MAGIC_STORAGE_PREFIX.length);
+        const result = await callback(localStorage.getItem(stored[i]), publicKey, i + 1);
+        if (result !== undefined) return result;
+      }
+      return undefined;
+    }
+  };
+
+  class BrowserViewController extends ViewController {
+    activeElement = null;
+    iframe = null;
+
+    get relayerSrc() {
+      return createURL(`/send?params=${encodeURIComponent(this.parameters)}`, this.endpoint).href;
+    }
+
+    init() {
+      const ensureIframe = () => {
+        const existing = Array.from(document.querySelectorAll('.magic-iframe'))
+          .find(el => el.src.includes(encodeURIComponent(this.parameters)));
+        if (existing) {
+          this.iframe = Promise.resolve(existing);
+          return;
+        }
+        const iframe = document.createElement('iframe');
+        iframe.classList.add('magic-iframe');
+        iframe.dataset.magicIframeLabel = createURL(this.endpoint).host;
+        iframe.title = 'Secure Modal';
+        iframe.src = this.relayerSrc;
+        iframe.allow = 'clipboard-read; clipboard-write';
+        Object.assign(iframe.style, {
+          display: 'none',
+          position: 'fixed',
+          top: '0',
+          right: '0',
+          width: '100%',
+          height: '100%',
+          borderRadius: '0',
+          border: 'none',
+          opacity: '0',
+          zIndex: '-1'
+        });
+        document.body.appendChild(iframe);
+        this.iframe = Promise.resolve(iframe);
+      };
+
+      if (['loaded', 'interactive', 'complete'].includes(document.readyState)) {
+        ensureIframe();
+      } else {
+        window.addEventListener('load', ensureIframe, { once: true });
+      }
+
+      this.iframe.then(iframe => {
+        iframe.addEventListener('load', () => this.heartbeatDebounce());
+      }).catch(() => {});
+
+      window.addEventListener('message', event => {
+        if (event.origin !== this.endpoint || !event.data || !event.data.msgType) return;
+        if (event.data.msgType.includes('MAGIC_PONG')) {
+          this.lastPongTime = Date.now();
+        } else if (event.data.msgType.includes('MAGIC_THIRD_PARTY_WALLET_REQUEST')) {
+          this.thirdPartyWalletRequestHandler(event.data);
+          return;
+        }
+        event.data.response = event.data.response || {};
+        this.stopHeartBeat();
+        this.messageHandlers.forEach(handler => handler(event));
+      });
+      window.addEventListener('beforeunload', () => this.stopHeartBeat());
+    }
+
+    waitForReady() {
+      if (this.isReadyForRequest) return Promise.resolve();
+      return super.waitForReady();
+    }
+
+    async showOverlay() {
+      const iframe = await this.iframe;
+      iframe.style.display = 'block';
+      iframe.style.zIndex = '2147483647';
+      iframe.style.opacity = '1';
+      this.activeElement = document.activeElement;
+      iframe.focus();
+    }
+
+    async hideOverlay() {
+      const iframe = await this.iframe;
+      iframe.style.display = 'none';
+      iframe.style.zIndex = '-1';
+      iframe.style.opacity = '0';
+      if (this.activeElement && this.activeElement.focus) this.activeElement.focus();
+      this.activeElement = null;
+    }
+
+    async _post(message) {
+      const iframe = await this.iframe;
+      if (!iframe || !iframe.contentWindow) throw new Error('Magic modal is not ready');
+      iframe.contentWindow.postMessage(message, this.endpoint);
+    }
+
+    async checkRelayerExistsInDOM() {
+      const iframe = await this.iframe;
+      return !!iframe && !!iframe.contentWindow &&
+        Array.from(document.querySelectorAll('.magic-iframe'))
+          .some(el => el.src.includes(encodeURIComponent(this.parameters)));
+    }
+
+    async reloadRelayer() {
+      const iframe = await this.iframe;
+      if (!iframe) {
+        this.init();
+        return;
+      }
+      if (!iframe.contentWindow) {
+        document.body.appendChild(iframe);
+        return;
+      }
+      iframe.src = this.relayerSrc;
+    }
+  }
+
+  const Magic = createSDK(SDKBase, {
+    platform: 'web',
+    sdkName: 'magic-sdk',
+    version: '33.14.0',
+    defaultEndpoint: 'https://auth.magic.link/',
+    ViewController: BrowserViewController,
+    configureStorage: async () => magicStorage
+  });
+
+  const overlay = document.getElementById('authOverlay');
+  const statusEl = document.getElementById('authStatus');
+  const userEl = document.getElementById('authUser');
+  const keyInput = document.getElementById('magicKey');
+  const emailInput = document.getElementById('magicEmail');
+  const linkBtn = document.getElementById('magicLinkBtn');
+  const googleBtn = document.getElementById('googleBtn');
+
+  const search = new URLSearchParams(location.search);
+  const urlKey = search.get('magicKey') || '';
+  const savedKey = (()=>{ try { return localStorage.getItem('tt3k_magic_key') || ''; } catch(e){ return ''; } })();
+  keyInput.value = urlKey || savedKey;
+
+  let magic = null;
+  let activeKey = '';
+  let gameStarted = false;
+
+  function setStatus(msg, bad){
+    statusEl.textContent = msg || '';
+    statusEl.style.color = bad ? '#ffb4a8' : '#a8d8a8';
+  }
+  function setBusy(busy){
+    linkBtn.disabled = busy;
+    googleBtn.disabled = busy;
+  }
+  function formatError(err){
+    if (err instanceof MagicSDKError || err instanceof MagicRPCError) {
+      return `[${err.code}] ${err.rawMessage || err.message}`;
+    }
+    return err && err.message ? err.message : String(err);
+  }
+  function extractEmail(result){
+    const candidates = [
+      result && result.oauth && result.oauth.userInfo && result.oauth.userInfo.email,
+      result && result.oauth && result.oauth.user && result.oauth.user.email,
+      result && result.userInfo && result.userInfo.email,
+      result && result.email
+    ];
+    return candidates.find(Boolean) || '';
+  }
+
+  function ensureMagic(){
+    const key = keyInput.value.trim();
+    if (!key || !/^pk_/.test(key)) {
+      setStatus('请先填写有效的 Magic Publishable Key（pk_ 开头）。', true);
+      return null;
+    }
+    try {
+      if (!magic || activeKey !== key) {
+        magic = new Magic(key, { extensions: [new OAuthExtension()] });
+        activeKey = key;
+        try { localStorage.setItem('tt3k_magic_key', key); } catch(e){}
+      }
+      return magic;
+    } catch (err) {
+      setStatus('初始化 Magic SDK 失败：' + formatError(err), true);
+      return null;
+    }
+  }
+
+  function startGame(){
+    if (gameStarted) return;
+    gameStarted = true;
+    overlay.hidden = true;
+    if (!document.querySelector('script[src="game.js"]')) {
+      const s = document.createElement('script');
+      s.src = 'game.js';
+      s.onerror = () => {
+        overlay.hidden = false;
+        setStatus('游戏脚本 game.js 加载失败。', true);
+      };
+      document.body.appendChild(s);
+    }
+  }
+
+  async function showUserInfo(m, fallback){
+    try {
+      const info = await m.user.getInfo();
+      userEl.textContent = info && info.email ? ('已登录：' + info.email) : (fallback || '');
+    } catch(e) {
+      userEl.textContent = fallback || '';
+    }
+  }
+
+  linkBtn.addEventListener('click', async ()=>{
+    const m = ensureMagic();
+    if (!m) return;
+    const email = emailInput.value.trim();
+    if (!email) { setStatus('请输入邮箱地址。', true); return; }
+    setBusy(true);
+    setStatus('正在发送 Magic Link，请查收邮件并完成登录…', false);
+    try {
+      await m.auth.loginWithMagicLink({ email, showUI: true });
+      await showUserInfo(m, email);
+      setStatus('登录成功，正在进入游戏…', false);
+      startGame();
+    } catch (err) {
+      setStatus('Magic Link 登录失败：' + formatError(err), true);
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  googleBtn.addEventListener('click', async ()=>{
+    const m = ensureMagic();
+    if (!m) return;
+    setBusy(true);
+    setStatus('正在打开 Google 登录…', false);
+    try {
+      const result = await m.oauth2.loginWithPopup({
+        provider: 'google',
+        scope: ['openid', 'email', 'profile']
+      });
+      await showUserInfo(m, extractEmail(result));
+      setStatus('登录成功，正在进入游戏…', false);
+      startGame();
+    } catch (err) {
+      setStatus('Google 登录失败：' + formatError(err), true);
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  // Popup login is used above; optionally consume an OAuth redirect if the page was
+  // returned to with OpenID query parameters, then restore an existing Magic session.
+  async function restoreSession(){
+    const m = ensureMagic();
+    if (!m) return;
+    if (search.get('openid.ns') || search.has('state') || search.has('code')) {
+      try {
+        const result = await m.oauth2.getRedirectResult();
+        if (result) {
+          await showUserInfo(m, extractEmail(result));
+          setStatus('登录成功，正在进入游戏…', false);
+          startGame();
+          return;
+        }
+      } catch (err) {
+        // Not a valid OAuth redirect; fall through to the normal session check.
+      }
+    }
+    try {
+      if (await m.user.isLoggedIn()) {
+        await showUserInfo(m, '');
+        setStatus('已恢复登录，正在进入游戏…', false);
+        startGame();
+      }
+    } catch (err) {
+      // Ignore session-check errors and let the user log in manually.
+    }
+  }
+  restoreSession();
+</script>
+</body>
+</html>

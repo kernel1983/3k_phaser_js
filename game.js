@@ -91,7 +91,7 @@ function migrateG(raw){
 
 function enemyLevel(){ return 1; }
 const GENERAL_LEVEL = {
-  '朱灵':3,'露昭':3,'纪灵':3,'张勋':2,'陈纪':2,'雷薄':2,'陈兰':2,'韩暹':2,
+  '朱灵':3,'路招':3,'纪灵':3,'张勋':2,'陈纪':2,'雷薄':2,'陈兰':2,'韩暹':2,
   '典韦':8,'许褚':7,'夏侯惇':7,'夏侯渊':6,'李典':5,'乐进':5,'于禁':6,'曹洪':5,'曹仁':6,
   '吕布':9,'陈宫':4,'张辽':7,'高顺':6,'袁术':2
 };
@@ -198,7 +198,7 @@ function newMatch(){
     G.small = 1;
     currentCfg = levelConfig(1);
   }
-  let playerNames = (currentCfg.player && currentCfg.player.length) ? currentCfg.player : ['刘备','关羽','张飞','朱灵','露昭'];
+  let playerNames = (currentCfg.player && currentCfg.player.length) ? currentCfg.player : ['刘备','关羽','张飞','朱灵','路招'];
   handP = playerNames.map(name => cardAt(name, cardLevel(name)));
   handA = currentCfg.enemies.map(n => {
     const c = cardAt(n, cardLevel(n));

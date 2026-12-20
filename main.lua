@@ -269,6 +269,8 @@ local storyBgm = nil
 local levelBgm = nil
 local bgmCache = {}
 local masterVolume = 0.5
+local lang = nil -- "zh" | "en"
+local langChoosing = false
 
 local function applyVolume()
     for _, src in pairs(bgmCache) do src:setVolume(masterVolume) end
@@ -740,12 +742,20 @@ end
 
 local function clearButtons() buttons = {} end
 
-local function introCtrlDown()
-    return scene == "intro" and love.keyboard.isDown("lctrl", "rctrl")
+local function isEnglish()
+    local en = (lang == "en")
+    if scene == "intro" and love.keyboard.isDown("lctrl", "rctrl") then en = not en end
+    return en
+end
+
+local function setLang(v)
+    if v ~= "zh" and v ~= "en" then return end
+    lang = v
+    pcall(love.filesystem.write, "lang.txt", lang)
 end
 
 local function introLabel(label)
-    if not introCtrlDown() then return label end
+    if not isEnglish() then return label end
     if label == "继续游戏" then return "Continue" end
     if label == "从新开始" then return "New Game" end
     if label == "是否退出？" then return "Quit game?" end
@@ -757,6 +767,7 @@ local function introLabel(label)
     if label == "退出全屏" then return "Exit Fullscreen" end
     if label == "关闭" then return "Close" end
     if label == "音量" then return "Volume" end
+    if label == "语言" then return "Language" end
     local n, name = label:match("^(%d+)%.%s*(.+)$")
     if n and name then
         local en = ({
@@ -892,15 +903,17 @@ local function drawSettingsButton()
 end
 
 local function settingsPanelRect()
-    return W / 2 - 210, H / 2 - 140, 420, 280
+    return W / 2 - 210, H / 2 - 170, 420, 340
 end
 
 local function settingsPanelButtons()
     return {
-        { x = W / 2 - 80, y = H / 2 - 40, w = 50, h = 40, label = "-", action = "volumeDown" },
-        { x = W / 2 + 80, y = H / 2 - 40, w = 50, h = 40, label = "+", action = "volumeUp" },
-        { x = W / 2, y = H / 2 + 25, w = 220, h = 46, label = introLabel(love.window.getFullscreen() and "退出全屏" or "进入全屏"), action = "fullscreen" },
-        { x = W / 2, y = H / 2 + 90, w = 220, h = 46, label = introLabel("关闭"), action = "close" },
+        { x = W / 2 - 80, y = H / 2 - 70, w = 50, h = 40, label = "-", action = "volumeDown" },
+        { x = W / 2 + 80, y = H / 2 - 70, w = 50, h = 40, label = "+", action = "volumeUp" },
+        { x = W / 2 - 60, y = H / 2 + 10, w = 100, h = 40, label = "中文", action = "langZh", selected = (lang ~= "en") },
+        { x = W / 2 + 60, y = H / 2 + 10, w = 100, h = 40, label = "English", action = "langEn", selected = (lang == "en") },
+        { x = W / 2, y = H / 2 + 70, w = 220, h = 46, label = introLabel(love.window.getFullscreen() and "退出全屏" or "进入全屏"), action = "fullscreen" },
+        { x = W / 2, y = H / 2 + 130, w = 220, h = 46, label = introLabel("关闭"), action = "close" },
     }
 end
 
@@ -918,9 +931,10 @@ local function drawSettingsPanel()
     love.graphics.printf(introLabel("设定"), 0, py + 14, W, "center")
     love.graphics.setFont(fontUI)
     love.graphics.setColor(0.9, 0.92, 0.9)
-    love.graphics.printf(introLabel("音量"), W / 2 - 40, H / 2 - 82, 80, "center")
-    love.graphics.printf(tostring(math.floor(masterVolume * 100 + 0.5)) .. "%", W / 2 - 40, H / 2 - 52, 80, "center")
-    for _, b in ipairs(settingsPanelButtons()) do drawButton(b) end
+    love.graphics.printf(introLabel("音量"), W / 2 - 40, H / 2 - 112, 80, "center")
+    love.graphics.printf(tostring(math.floor(masterVolume * 100 + 0.5)) .. "%", W / 2 - 40, H / 2 - 82, 80, "center")
+    love.graphics.printf(introLabel("语言"), W / 2 - 60, H / 2 - 28, 120, "center")
+    for _, b in ipairs(settingsPanelButtons()) do drawButton(b, b.selected) end
 end
 
 local function roundRect(mode, x, y, w, h, r)
@@ -1384,6 +1398,13 @@ function love.load()
         local okSet = pcall(love.window.setMode, W, H, { fullscreen = true, vsync = 1, fullscreentype = "exclusive" })
         if not okSet or not love.window.getFullscreen() then saveFullscreenPref(false) end
     end
+    local lok, ldata = pcall(love.filesystem.read, "lang.txt")
+    if lok and (ldata == "zh" or ldata == "en") then
+        lang = ldata
+    else
+        lang = nil
+        langChoosing = true
+    end
     local ok, src = pcall(love.audio.newSource, "bgm/intro.ogg", "stream")
     if ok then
         bgm = src
@@ -1436,14 +1457,34 @@ function drawScene()
         end
         love.graphics.setFont(fontTitle)
         love.graphics.setColor(0.6, 0.8, 1)
-        love.graphics.printf(introCtrlDown() and "Three Kingdoms: Nine States" or "三国九州", 0, 120, W, "center")
+        love.graphics.printf(isEnglish() and "Three Kingdoms: Nine States" or "三国九州", 0, 120, W, "center")
         if DEBUG then
             love.graphics.setFont(fontName)
             love.graphics.setColor(0.7, 0.8, 0.7)
-            love.graphics.printf(introCtrlDown() and "Debug mode: jump to any chapter" or "调试模式：可直接进入任一大关", 0, 395, W, "center")
+            love.graphics.printf(isEnglish() and "Debug mode: jump to any chapter" or "调试模式：可直接进入任一大关", 0, 395, W, "center")
         end
         for _, b in ipairs(buttons) do drawButton(b) end
-        if introConfirmExit then
+        if langChoosing then
+            local panelW = math.min(560, W - 40)
+            love.graphics.setColor(0, 0, 0, 0.72)
+            love.graphics.rectangle("fill", 0, 0, W, H)
+            love.graphics.setColor(0.09, 0.13, 0.10, 0.96)
+            love.graphics.rectangle("fill", W / 2 - panelW / 2, H / 2 - 140, panelW, 280, 8, 8)
+            love.graphics.setColor(0.95, 0.82, 0.35)
+            love.graphics.setLineWidth(2)
+            love.graphics.rectangle("line", W / 2 - panelW / 2, H / 2 - 140, panelW, 280, 8, 8)
+            love.graphics.setFont(fontTitle)
+            love.graphics.setColor(1, 0.92, 0.45)
+            love.graphics.printf("选择语言 / Language", 0, H / 2 - 100, W, "center")
+            love.graphics.setFont(fontUI)
+            love.graphics.setColor(0.9, 0.9, 0.9)
+            love.graphics.printf("请选择游戏语言，可在设定中随时更改。", 0, H / 2 - 45, W, "center")
+            love.graphics.printf("Choose your language. You can change it later in Settings.", 0, H / 2 - 15, W, "center")
+            for _, b in ipairs({
+                {x=W/2-120,y=H/2+75,w=180,h=50,label="中文"},
+                {x=W/2+120,y=H/2+75,w=180,h=50,label="English"},
+            }) do drawButton(b, (b.label=="中文" and lang=="zh") or (b.label=="English" and lang=="en")) end
+        elseif introConfirmExit then
             local panelW = math.min(520, W - 40)
             love.graphics.setColor(0, 0, 0, 0.65)
             love.graphics.rectangle("fill", 0, 0, W, H)
@@ -1544,12 +1585,14 @@ function drawScene()
         love.graphics.setColor(1, 1, 1)
         love.graphics.draw(levelBg, 0, 0, 0, W / levelBg:getWidth(), H / levelBg:getHeight())
     end
-    -- scores
-    love.graphics.setFont(fontUI)
-    love.graphics.setColor(0.95, 0.45, 0.45)
-    love.graphics.print("AI  " .. score("ai"), 40, 160)
-    love.graphics.setColor(0.45, 0.60, 0.95)
-    love.graphics.print("你  " .. score("player"), 880, 610)
+    -- scores (shown in debug mode only)
+    if DEBUG then
+        love.graphics.setFont(fontUI)
+        love.graphics.setColor(0.95, 0.45, 0.45)
+        love.graphics.print("AI  " .. score("ai"), 40, 160)
+        love.graphics.setColor(0.45, 0.60, 0.95)
+        love.graphics.print("你  " .. score("player"), 880, 610)
+    end
 
     -- turn hint
     love.graphics.setFont(fontName)
@@ -1711,7 +1754,7 @@ end
 
 function love.draw()
     drawScene()
-    if not introConfirmExit then drawSettingsButton() end
+    if not introConfirmExit and not (scene == "intro" and langChoosing) then drawSettingsButton() end
     if settingsOpen then drawSettingsPanel() end
 end
 
@@ -1724,14 +1767,32 @@ end
 
 function love.mousepressed(mx, my, button)
     if button ~= 1 then return end
+    -- first-run language chooser
+    if scene == "intro" and langChoosing then
+        local panelW = math.min(560, W - 40)
+        local bx, by, bw, bh = W / 2 - panelW / 2, H / 2 - 140, panelW, 280
+        if mx >= bx and mx <= bx + bw and my >= by and my <= by + bh then
+            if my >= H / 2 + 50 and my <= H / 2 + 100 then
+                if mx >= W / 2 - 210 and mx <= W / 2 - 30 then
+                    setLang("zh"); langChoosing = false
+                elseif mx >= W / 2 + 30 and mx <= W / 2 + 210 then
+                    setLang("en"); langChoosing = false
+                end
+            end
+            return
+        end
+        return
+    end
     -- settings panel takes priority over the current scene
     if settingsOpen then
         for _, b in ipairs(settingsPanelButtons()) do
             if mx >= b.x - b.w / 2 and mx <= b.x + b.w / 2 and my >= b.y - b.h / 2 and my <= b.y + b.h / 2 then
-                local keepOpen = (b.action == "volumeDown" or b.action == "volumeUp")
+                local keepOpen = (b.action == "volumeDown" or b.action == "volumeUp" or b.action == "langZh" or b.action == "langEn")
                 if not keepOpen then settingsOpen = false end
                 if b.action == "volumeDown" then setMasterVolume(masterVolume - 0.1) end
                 if b.action == "volumeUp" then setMasterVolume(masterVolume + 0.1) end
+                if b.action == "langZh" then setLang("zh") end
+                if b.action == "langEn" then setLang("en") end
                 if b.action == "fullscreen" then toggleFullscreen() end
                 return
             end
@@ -1861,6 +1922,7 @@ function love.mousepressed(mx, my, button)
 end
 
 function love.keypressed(key)
+    if scene == "intro" and langChoosing then return end
     if settingsOpen then
         if key == "escape" then settingsOpen = false
         elseif key == "left" or key == "down" then setMasterVolume(masterVolume - 0.1)

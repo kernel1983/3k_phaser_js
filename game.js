@@ -46,8 +46,17 @@ const DIRS = [
 const OPP = { top:'bottom', left:'right', right:'left', bottom:'top' };
 
 let G = null;
+const DEBUG = (()=>{
+  try { return !!(window.DEBUG_MODE || new URLSearchParams(window.location.search).has('debug')); }
+  catch(e){ return false; }
+})();
+const LANG_KEY = 'tt3k_lang';
+let lang = (()=>{ try { const v = localStorage.getItem(LANG_KEY); return (v==='zh'||v==='en') ? v : null; } catch(e){ return null; } })();
+let langChoosing = !lang;
 let introEnglish = false;
-function uiText(zh, en){ return introEnglish ? en : zh; }
+function saveLang(v){ lang = (v==='en'?'en':'zh'); langChoosing = false; try { localStorage.setItem(LANG_KEY, lang); } catch(e){} }
+function isEnglish(){ const en = (lang === 'en'); return introEnglish ? !en : en; }
+function uiText(zh, en){ return isEnglish() ? en : zh; }
 let board = [];
 let handP = [], handA = [];
 let turn = 'player';
@@ -452,36 +461,45 @@ function drawGear(graphics, cx, cy, r, holeColor){
   graphics.fillCircle(cx, cy, r * 0.32);
 }
 
-function addSettingsButton(scene, x, y, onVolumeChange){
+function addSettingsButton(scene, x, y, onVolumeChange, onLanguageChange){
   applyMasterVolume(scene);
   const btn = styleButton(scene.add.rectangle(x,y,40,40,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}).setDepth(300));
   const gear = scene.add.graphics().setDepth(301);
   drawGear(gear, x, y, 12);
   const panel = scene.add.container(0,0).setDepth(310).setVisible(false);
   const bg = scene.add.rectangle(0,0,W,H,0x000000,0.65).setOrigin(0,0).setInteractive();
-  const box = scene.add.rectangle(W/2,H/2,Math.min(420,W-40),280,0x182019,0.96).setStrokeStyle(2,0xf2d16b);
-  const title = scene.add.text(W/2,H/2-105,uiText('设定','Settings'),{fontSize:'24px',color:'#ffe066',fontFamily:FONT}).setOrigin(0.5,0.5);
-  const volLabel = scene.add.text(W/2,H/2-82,uiText('音量','Volume'),{fontSize:'18px',color:'#ddd',fontFamily:FONT}).setOrigin(0.5,0.5);
-  const volMinus = styleButton(scene.add.rectangle(W/2-80,H/2-35,50,40,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
-  const volMinusTxt = scene.add.text(W/2-80,H/2-35,'-',{fontSize:'22px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
-  const volTxt = scene.add.text(W/2,H/2-52,Math.round(masterVolume*100)+'%',{fontSize:'20px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
-  const volPlus = styleButton(scene.add.rectangle(W/2+80,H/2-35,50,40,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
-  const volPlusTxt = scene.add.text(W/2+80,H/2-35,'+',{fontSize:'22px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
-  const fsBtn = styleButton(scene.add.rectangle(W/2,H/2+25,220,46,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
-  const fsTxt = scene.add.text(W/2,H/2+25,uiText('进入全屏','Enter Fullscreen'),{fontSize:'18px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
-  const closeBtn = styleButton(scene.add.rectangle(W/2,H/2+90,220,46,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
-  const closeTxt = scene.add.text(W/2,H/2+90,uiText('关闭','Close'),{fontSize:'18px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
-  panel.add([bg,box,title,volLabel,volMinus,volMinusTxt,volTxt,volPlus,volPlusTxt,fsBtn,fsTxt,closeBtn,closeTxt]);
+  const box = scene.add.rectangle(W/2,H/2,Math.min(420,W-40),340,0x182019,0.96).setStrokeStyle(2,0xf2d16b);
+  const title = scene.add.text(W/2,H/2-130,uiText('设定','Settings'),{fontSize:'24px',color:'#ffe066',fontFamily:FONT}).setOrigin(0.5,0.5);
+  const volLabel = scene.add.text(W/2,H/2-105,uiText('音量','Volume'),{fontSize:'18px',color:'#ddd',fontFamily:FONT}).setOrigin(0.5,0.5);
+  const volMinus = styleButton(scene.add.rectangle(W/2-80,H/2-58,50,40,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
+  const volMinusTxt = scene.add.text(W/2-80,H/2-58,'-',{fontSize:'22px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+  const volTxt = scene.add.text(W/2,H/2-75,Math.round(masterVolume*100)+'%',{fontSize:'20px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+  const volPlus = styleButton(scene.add.rectangle(W/2+80,H/2-58,50,40,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
+  const volPlusTxt = scene.add.text(W/2+80,H/2-58,'+',{fontSize:'22px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+  const langTitle = scene.add.text(W/2,H/2-20,uiText('语言','Language'),{fontSize:'18px',color:'#ddd',fontFamily:FONT}).setOrigin(0.5,0.5);
+  const zhBtn = styleButton(scene.add.rectangle(W/2-60,H/2+20,100,40,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
+  const zhTxt = scene.add.text(W/2-60,H/2+20,'中文',{fontSize:'18px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+  const enBtn = styleButton(scene.add.rectangle(W/2+60,H/2+20,100,40,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
+  const enTxt = scene.add.text(W/2+60,H/2+20,'English',{fontSize:'18px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+  const fsBtn = styleButton(scene.add.rectangle(W/2,H/2+80,220,46,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
+  const fsTxt = scene.add.text(W/2,H/2+80,uiText('进入全屏','Enter Fullscreen'),{fontSize:'18px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+  const closeBtn = styleButton(scene.add.rectangle(W/2,H/2+140,220,46,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
+  const closeTxt = scene.add.text(W/2,H/2+140,uiText('关闭','Close'),{fontSize:'18px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+  panel.add([bg,box,title,volLabel,volMinus,volMinusTxt,volTxt,volPlus,volPlusTxt,langTitle,zhBtn,zhTxt,enBtn,enTxt,fsBtn,fsTxt,closeBtn,closeTxt]);
   const state = { open:false, panel };
   state.close = ()=>{ state.open = false; panel.setVisible(false); };
+  const stop = (p,lx,ly,ev)=>{ if(ev) ev.stopPropagation(); };
   const syncFullscreen = ()=>fsTxt.setText((document.fullscreenElement || document.webkitFullscreenElement) ? uiText('退出全屏','Exit Fullscreen') : uiText('进入全屏','Enter Fullscreen'));
-  state.refreshLabels = ()=>{
+  const syncLang = ()=>{
+    styleButton(zhBtn, lang !== 'en');
+    styleButton(enBtn, lang === 'en');
     title.setText(uiText('设定','Settings'));
     volLabel.setText(uiText('音量','Volume'));
+    langTitle.setText(uiText('语言','Language'));
+    fsTxt.setText((document.fullscreenElement || document.webkitFullscreenElement) ? uiText('退出全屏','Exit Fullscreen') : uiText('进入全屏','Enter Fullscreen'));
     closeTxt.setText(uiText('关闭','Close'));
-    syncFullscreen();
   };
-  const stop = (p,lx,ly,ev)=>{ if(ev) ev.stopPropagation(); };
+  state.refreshLabels = syncLang;
   const refreshVolume = ()=>{
     volTxt.setText(Math.round(masterVolume * 100) + '%');
     if (onVolumeChange) onVolumeChange(masterVolume);
@@ -494,21 +512,17 @@ function addSettingsButton(scene, x, y, onVolumeChange){
     stop(p,lx,ly,ev);
     state.open = true;
     panel.setVisible(true);
-    syncFullscreen();
+    syncLang();
     refreshVolume();
   });
   bg.on('pointerdown', stop);
   volMinus.on('pointerdown',(p,lx,ly,ev)=>{ stop(p,lx,ly,ev); changeVolume(-0.1); });
   volPlus.on('pointerdown',(p,lx,ly,ev)=>{ stop(p,lx,ly,ev); changeVolume(0.1); });
-  fsBtn.on('pointerdown',(p,lx,ly,ev)=>{
-    stop(p,lx,ly,ev);
-    toggleFullscreen();
-    state.close();
-  });
-  closeBtn.on('pointerdown',(p,lx,ly,ev)=>{
-    stop(p,lx,ly,ev);
-    state.close();
-  });
+  const chooseLang = (v)=>{ introEnglish = false; saveLang(v); syncLang(); if (onLanguageChange) onLanguageChange(); };
+  zhBtn.on('pointerdown',(p,lx,ly,ev)=>{ stop(p,lx,ly,ev); chooseLang('zh'); });
+  enBtn.on('pointerdown',(p,lx,ly,ev)=>{ stop(p,lx,ly,ev); chooseLang('en'); });
+  fsBtn.on('pointerdown',(p,lx,ly,ev)=>{ stop(p,lx,ly,ev); toggleFullscreen(); state.close(); });
+  closeBtn.on('pointerdown',(p,lx,ly,ev)=>{ stop(p,lx,ly,ev); state.close(); });
   return state;
 }
 
@@ -543,7 +557,33 @@ class IntroScene extends Phaser.Scene {
     const refreshMuteTxt = ()=>muteTxt.setText(masterVolume <= 0 ? uiText('取消静音','Unmute') : uiText('静音','Mute'));
     refreshMuteTxt();
     muteBtn.on('pointerdown', ()=>{ toggleMute(this); refreshMuteTxt(); });
-    this.settings = addSettingsButton(this, W-60, 40, refreshMuteTxt);
+    this.settings = addSettingsButton(this, W-60, 40, refreshMuteTxt, ()=>this.refreshIntroLanguage());
+
+    // First-run language chooser: shown until a language is saved.
+    this.langOverlay = this.add.container(0,0).setDepth(330).setVisible(langChoosing);
+    const lgBg = this.add.rectangle(0,0,W,H,0x000000,0.72).setOrigin(0,0).setInteractive();
+    const lgPanel = this.add.rectangle(W/2,H/2,Math.min(560,W-40),280,0x182019,0.96).setStrokeStyle(2,0xf2d16b);
+    const lgTitle = this.add.text(W/2,H/2-100,'选择语言 / Language',{fontSize:'26px',color:'#ffe066',fontFamily:FONT}).setOrigin(0.5,0.5);
+    const lgZhMsg = this.add.text(W/2,H/2-45,'请选择游戏语言，可在设定中随时更改。',{fontSize:'17px',color:'#ddd',fontFamily:FONT}).setOrigin(0.5,0.5);
+    const lgEnMsg = this.add.text(W/2,H/2-15,'Choose your language. You can change it later in Settings.',{fontSize:'16px',color:'#ddd',fontFamily:FONT}).setOrigin(0.5,0.5);
+    const lgZhBtn = styleButton(this.add.rectangle(W/2-120,H/2+75,180,50,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
+    const lgZhTxt = this.add.text(W/2-120,H/2+75,'中文',{fontSize:'20px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+    const lgEnBtn = styleButton(this.add.rectangle(W/2+120,H/2+75,180,50,BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
+    const lgEnTxt = this.add.text(W/2+120,H/2+75,'English',{fontSize:'20px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+    this.langOverlay.add([lgBg,lgPanel,lgTitle,lgZhMsg,lgEnMsg,lgZhBtn,lgZhTxt,lgEnBtn,lgEnTxt]);
+    const stopLang = (p,lx,ly,ev)=>{ if(ev) ev.stopPropagation(); };
+    lgBg.on('pointerdown', stopLang);
+    const pickLang = (v, ev)=>{
+      stopLang(null, 0, 0, ev);
+      introEnglish = false;
+      saveLang(v);
+      this.langOverlay.setVisible(false);
+      if (this.refreshIntroLanguage) this.refreshIntroLanguage();
+    };
+    lgZhBtn.on('pointerdown',(p,lx,ly,ev)=>pickLang('zh', ev));
+    lgEnBtn.on('pointerdown',(p,lx,ly,ev)=>pickLang('en', ev));
+    bindButtonHover(lgZhBtn);
+    bindButtonHover(lgEnBtn);
 
     this.introExitConfirm = false;
     this.introExitOverlay = this.add.container(0,0).setDepth(320).setVisible(false);
@@ -593,6 +633,7 @@ class IntroScene extends Phaser.Scene {
     this.input.keyboard.on('keydown', (e)=>{ if(e.key === 'Control') this.refreshIntroLanguage(); });
     this.input.keyboard.on('keyup', (e)=>{ if(e.key === 'Control') this.refreshIntroLanguage(); });
     this.input.keyboard.on('keydown-ESC', ()=>{
+      if (langChoosing) return;
       if (this.settings && this.settings.open) { this.settings.close(); return; }
       if (this.introExitConfirm) this.hideIntroExitConfirm();
       else this.showIntroExitConfirm();
@@ -638,8 +679,8 @@ class GameScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#0b140d');
     const bg = this.add.graphics(); bg.fillStyle(0x09140c,1); bg.fillRect(0,0,W,H);
     this.titleText = this.add.text(20,8,'',{fontSize:'16px',color:'#9cf',fontFamily:FONT}).setShadow(0,0,'#666666',4,true,true).setStroke('#666666',2);
-    this.scoreAi = this.add.text(MOBILE ? 20 : 40, MOBILE ? 150 : 160,'',{fontSize:'18px',color:'#f44',fontFamily:FONT});
-    this.scoreP = this.add.text(MOBILE ? W-120 : 880, MOBILE ? H-160 : 610,'',{fontSize:'18px',color:'#459',fontFamily:FONT});
+    this.scoreAi = this.add.text(MOBILE ? 20 : 40, MOBILE ? 150 : 160,'',{fontSize:'18px',color:'#f44',fontFamily:FONT}).setVisible(!!DEBUG);
+    this.scoreP = this.add.text(MOBILE ? W-120 : 880, MOBILE ? H-160 : 610,'',{fontSize:'18px',color:'#459',fontFamily:FONT}).setVisible(!!DEBUG);
     this.hint = this.add.text(20,34,'',{fontSize:'16px',color:'#fff',fontFamily:FONT});
     this.footer = this.add.text(20,H-22,'基本规则：数字大者翻面 | R = 重新开始 | ESC = 退出确认',{fontSize:'14px',color:'#b0bcb0',fontFamily:FONT});
     if(MOBILE) this.footer.setVisible(false);
@@ -942,25 +983,24 @@ function makeCard(scene, card, owner, x, y, w, h){
     const key = 'char_' + file;
     if (scene.textures.exists(key)) {
       const src = scene.textures.get(key).getSourceImage();
-      const sc = Math.max(panelW / src.width, panelH / src.height);
-      const cropW = panelW / sc;
-      const cropH = panelH / sc;
-      const cropX = (src.width - cropW) / 2;
-      const cropY = (src.height - cropH) / 2;
       const portrait = scene.add.image(panelX + panelW/2, panelY + panelH/2, key);
-      portrait.setCrop(cropX, cropY, cropW, cropH);
-      portrait.setDisplaySize(panelW, panelH);
+      const cover = Math.max(panelW / src.width, panelH / src.height);
+      portrait.setScale(cover);
       portrait.setAlpha(0.95);
+      const maskG = scene.make.graphics({x:0, y:0, add:false});
+      maskG.fillStyle(0xffffff);
+      maskG.fillRect(x + panelX, y + panelY, panelW, panelH);
+      portrait.setMask(maskG.createGeometryMask());
       cont.add(portrait);
     }
   }
 
   const name = scene.add.text(8,5, card.name, {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0,0);
-  const nw = 22;
-  const topT = scene.add.text(Math.floor((w-nw)/2), Math.floor(h*0.26), numText(card.top), {fontSize:'20px',color:'#fff399',fontFamily:FONT}).setOrigin(0,0);
-  const leftT = scene.add.text(10, Math.floor(h*0.46), numText(card.left), {fontSize:'20px',color:'#fff399',fontFamily:FONT}).setOrigin(0,0);
-  const rightT = scene.add.text(w-26, Math.floor(h*0.46), numText(card.right), {fontSize:'20px',color:'#fff399',fontFamily:FONT}).setOrigin(0,0);
-  const bottomT = scene.add.text(Math.floor((w-nw)/2), h-30, numText(card.bottom), {fontSize:'20px',color:'#fff399',fontFamily:FONT}).setOrigin(0,0);
+  const numStyle = {fontSize:'20px',color:'#fff399',fontFamily:FONT,stroke:'#000000',strokeThickness:3};
+  const topT = scene.add.text(panelX + panelW/2, panelY + 2, numText(card.top), numStyle).setOrigin(0.5,0);
+  const leftT = scene.add.text(panelX + 4, panelY + panelH/2, numText(card.left), numStyle).setOrigin(0,0.5);
+  const rightT = scene.add.text(panelX + panelW - 4, panelY + panelH/2, numText(card.right), numStyle).setOrigin(1,0.5);
+  const bottomT = scene.add.text(panelX + panelW/2, panelY + panelH - 2, numText(card.bottom), numStyle).setOrigin(0.5,1);
   const lvl = scene.add.text(6, h-22, 'Lv'+card.level, {fontSize:'12px',color:'#b0bcb0',fontFamily:FONT}).setOrigin(0,0);
   cont.add([name,topT,leftT,rightT,bottomT,lvl]);
   return cont;

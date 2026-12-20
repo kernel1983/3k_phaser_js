@@ -37,6 +37,10 @@ const CHAR_FILE = {
    '陈应':'chenying','韩福':'hanfu'
 };
 
+
+const CHAR_ATLAS_CELL = 128;
+const CHAR_ATLAS_CELLS = {'bianxi':{x:0,y:0},'bingshi':{x:128,y:0},'caimao':{x:256,y:0},'caocao':{x:384,y:0},'caohong':{x:512,y:0},'caoren':{x:640,y:0},'chengpu':{x:768,y:0},'chenji':{x:896,y:0},'chenlan':{x:1024,y:0},'chensun':{x:1152,y:0},'chenying':{x:1280,y:0},'daozei':{x:1408,y:0},'dianwei':{x:0,y:128},'dongchao':{x:128,y:128},'dongcheng':{x:256,y:128},'dongheng':{x:384,y:128},'fazheng':{x:512,y:128},'fengxi':{x:640,y:128},'ganning':{x:768,y:128},'gongshou':{x:896,y:128},'gongzhi':{x:1024,y:128},'guanping':{x:1152,y:128},'guanxing':{x:1280,y:128},'guanyu':{x:1408,y:128},'handang':{x:0,y:256},'hanfu':{x:128,y:256},'hanxian':{x:256,y:256},'hanxuan':{x:384,y:256},'huanggai':{x:512,y:256},'huangzhong':{x:640,y:256},'huwei':{x:768,y:256},'jiangqin':{x:896,y:256},'jiangwei':{x:1024,y:256},'jianyong':{x:1152,y:256},'jiling':{x:1280,y:256},'jinxuan':{x:1408,y:256},'kongxiu':{x:0,y:384},'kuaiyue':{x:128,y:384},'leibo':{x:256,y:384},'lejin':{x:384,y:384},'liaohua':{x:512,y:384},'lidian':{x:640,y:384},'lingtong':{x:768,y:384},'liubei':{x:896,y:384},'liudu':{x:1024,y:384},'liuxun':{x:1152,y:384},'liuzhang':{x:1280,y:384},'lusu':{x:1408,y:384},'luxun':{x:0,y:512},'luzhao':{x:128,y:512},'lvchang':{x:256,y:512},'lvmeng':{x:384,y:512},'machao':{x:512,y:512},'madai':{x:640,y:512},'maliang':{x:768,y:512},'manchong':{x:896,y:512},'masu':{x:1024,y:512},'mengtan':{x:1152,y:512},'mifang':{x:1280,y:512},'mizhu':{x:1408,y:512},'pangde':{x:0,y:640},'pangtong':{x:128,y:640},'panzhang':{x:256,y:640},'qinqi':{x:384,y:640},'simashi':{x:512,y:640},'simawei':{x:640,y:640},'simayi':{x:768,y:640},'simazhao':{x:896,y:640},'sunjian':{x:1024,y:640},'sunqian':{x:1152,y:640},'sunquan':{x:1280,y:640},'wangfu':{x:1408,y:640},'wangping':{x:0,y:768},'wangzhi':{x:128,y:768},'weiyan':{x:256,y:768},'wenchou':{x:384,y:768},'wuban':{x:512,y:768},'xiahoudun':{x:640,y:768},'xiahoujie':{x:768,y:768},'xiahouyuan':{x:896,y:768},'xingdaorong':{x:1024,y:768},'xuchu':{x:1152,y:768},'xuhuang':{x:1280,y:768},'xusheng':{x:1408,y:768},'xushu':{x:0,y:896},'yanliang':{x:128,y:896},'yanyan':{x:256,y:896},'yuanshao':{x:384,y:896},'yuanshu':{x:512,y:896},'yujing':{x:640,y:896},'zhangbao':{x:768,y:896},'zhangfei':{x:896,y:896},'zhanghe':{x:1024,y:896},'zhangliao':{x:1152,y:896},'zhangnan':{x:1280,y:896},'zhangren':{x:1408,y:896},'zhangwu':{x:0,y:1024},'zhangxun':{x:128,y:1024},'zhangyun':{x:256,y:1024},'zhaofan':{x:384,y:1024},'zhaoyun':{x:512,y:1024},'zhoucang':{x:640,y:1024},'zhoutai':{x:768,y:1024},'zhouyu':{x:896,y:1024},'zhugeliang':{x:1024,y:1024},'zhugezhan':{x:1152,y:1024},'zhuling':{x:1280,y:1024},'zhuran':{x:1408,y:1024},'bubing':{x:0,y:1152},'daofushou':{x:128,y:1152},'qibing':{x:256,y:1152},'shanzei':{x:384,y:1152},'shuijun':{x:512,y:1152}};
+
 const DIRS = [
   { dx:0, dy:-1, side:'top' },
   { dx:-1, dy:0, side:'left' },
@@ -530,10 +534,7 @@ class IntroScene extends Phaser.Scene {
   constructor(){ super('IntroScene'); }
   preload(){
     this.load.audio('introBgm','bgm/intro.ogg');
-    for (const [name, file] of Object.entries(CHAR_FILE)) {
-      const key = 'char_' + file;
-      if (!this.textures.exists(key)) this.load.image(key, 'char/' + file + '.png');
-    }
+    if (!this.textures.exists('char_atlas')) this.load.image('char_atlas', 'char_atlas.png');
     this.load.on('loaderror', (fileObj)=>{ /* ignore missing audio/image */ });
   }
   create(){
@@ -979,20 +980,22 @@ function makeCard(scene, card, owner, x, y, w, h){
   cont.add([body,inner,panel]);
 
   const file = CHAR_FILE[card.name];
-  if (file) {
-    const key = 'char_' + file;
-    if (scene.textures.exists(key)) {
-      const src = scene.textures.get(key).getSourceImage();
-      const portrait = scene.add.image(panelX + panelW/2, panelY + panelH/2, key);
-      const cover = Math.max(panelW / src.width, panelH / src.height);
-      portrait.setScale(cover);
-      portrait.setAlpha(0.95);
-      const maskG = scene.make.graphics({x:0, y:0, add:false});
-      maskG.fillStyle(0xffffff);
-      maskG.fillRect(x + panelX, y + panelY, panelW, panelH);
-      portrait.setMask(maskG.createGeometryMask());
-      cont.add(portrait);
+  const atlasCell = file && CHAR_ATLAS_CELLS[file];
+  if (atlasCell && scene.textures.exists('char_atlas')) {
+    const frameName = 'char_' + file;
+    const atlasTex = scene.textures.get('char_atlas');
+    if (!atlasTex.has(frameName)) {
+      atlasTex.add(frameName, 0, atlasCell.x, atlasCell.y, CHAR_ATLAS_CELL, CHAR_ATLAS_CELL);
     }
+    const portrait = scene.add.image(panelX + panelW/2, panelY + panelH/2, 'char_atlas', frameName);
+    const cover = Math.max(panelW / CHAR_ATLAS_CELL, panelH / CHAR_ATLAS_CELL);
+    portrait.setScale(cover);
+    portrait.setAlpha(0.95);
+    const maskG = scene.make.graphics({x:0, y:0, add:false});
+    maskG.fillStyle(0xffffff);
+    maskG.fillRect(x + panelX, y + panelY, panelW, panelH);
+    portrait.setMask(maskG.createGeometryMask());
+    cont.add(portrait);
   }
 
   const name = scene.add.text(8,5, card.name, {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0,0);

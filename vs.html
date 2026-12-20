@@ -346,6 +346,21 @@ canvas{display:block;touch-action:none;}
     }
     return err && err.message ? err.message : String(err);
   }
+  function firstWalletAddress(info){
+    if (!info || typeof info !== 'object') return '';
+    if (typeof info.publicAddress === 'string' && info.publicAddress) return info.publicAddress;
+    const wallets = info.wallets && typeof info.wallets === 'object' ? info.wallets : {};
+    const preferred = ['ethereum', 'polygon', 'base', 'arbitrum', 'optimism', 'solana', 'bitcoin'];
+    for (const key of preferred) {
+      const addr = wallets[key] && wallets[key].publicAddress;
+      if (typeof addr === 'string' && addr) return addr;
+    }
+    for (const key of Object.keys(wallets)) {
+      const addr = wallets[key] && wallets[key].publicAddress;
+      if (typeof addr === 'string' && addr) return addr;
+    }
+    return '';
+  }
   function extractEmail(result){
     const candidates = [
       result && result.oauth && result.oauth.userInfo && result.oauth.userInfo.email,
@@ -358,11 +373,12 @@ canvas{display:block;touch-action:none;}
   }
   function extractWallet(result){
     const candidates = [
+      result && result.magic && result.magic.userMetadata && firstWalletAddress(result.magic.userMetadata),
       result && result.magic && result.magic.userMetadata && result.magic.userMetadata.publicAddress,
       result && result.oauth && result.oauth.userInfo && result.oauth.userInfo.publicAddress,
       result && result.publicAddress
     ];
-    return candidates.find(Boolean) || '';
+    return candidates.find(v => typeof v === 'string' && v) || '';
   }
 
   function ensureMagic(options){
@@ -407,7 +423,8 @@ canvas{display:block;touch-action:none;}
     try {
       const info = await m.user.getInfo();
       if (info && info.email) out.email = info.email;
-      if (info && info.publicAddress) out.wallet = info.publicAddress;
+      const wallet = firstWalletAddress(info);
+      if (wallet) out.wallet = wallet;
     } catch(e) {}
     return out;
   }

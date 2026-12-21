@@ -6,11 +6,10 @@
     {
       "type": "story",
       "lines": [
-        "孙刘联军抗曹：草船借箭、三江口水战、庞统连环计、甘宁百骑劫营、赤壁火攻、乌林追击、华容道。\n\n赤壁战后周瑜病逝，鲁肃将荆州借给刘备；诸葛亮半日断百案。",
-        "",
         "周瑜限诸葛亮三日造箭，诸葛亮以草船借得曹军十万支箭。"
       ],
-      "bgm": "bgm/slow_7.ogg"
+      "bgm": "bgm/slow_7.ogg",
+      "image": "level6_1.png"
     },
     {
       "type": "battle",
@@ -34,7 +33,8 @@
       "type": "story",
       "lines": [
         "周瑜率水军初战曹军水师，三江口江面战船交锋。"
-      ]
+      ],
+      "image": "level6_2.png"
     },
     {
       "type": "battle",
@@ -58,7 +58,8 @@
       "type": "story",
       "lines": [
         "甘宁率百骑夜袭曹营，扰乱曹军水寨。"
-      ]
+      ],
+      "image": "level6_2.png"
     },
     {
       "type": "battle",
@@ -82,7 +83,8 @@
       "type": "story",
       "lines": [
         "黄盖诈降，火船冲入曹军水寨，赤壁烈焰冲天。"
-      ]
+      ],
+      "image": "level6_2.png"
     },
     {
       "type": "battle",
@@ -106,7 +108,8 @@
       "type": "story",
       "lines": [
         "火攻之后，孙刘联军沿乌林陆路追杀曹军溃兵。"
-      ]
+      ],
+      "image": "level6_2.png"
     },
     {
       "type": "battle",
@@ -130,7 +133,8 @@
       "type": "story",
       "lines": [
         "曹操败走华容道，关羽念旧情义释曹操。"
-      ]
+      ],
+      "image": "level6_2.png"
     },
     {
       "type": "battle",

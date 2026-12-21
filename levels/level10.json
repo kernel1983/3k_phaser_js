@@ -10,7 +10,8 @@
         "",
         "于禁、庞德率七军救援樊城，关羽借汉水暴涨水淹七军。"
       ],
-      "bgm": "bgm/slow_7.ogg"
+      "bgm": "bgm/slow_7.ogg",
+      "image": "level10_1.png"
     },
     {
       "type": "battle",
@@ -34,7 +35,8 @@
       "type": "story",
       "lines": [
         "水淹七军后，关羽乘胜围攻樊城，曹仁死守。"
-      ]
+      ],
+      "image": "level10_1.png"
     },
     {
       "type": "battle",

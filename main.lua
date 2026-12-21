@@ -774,7 +774,7 @@ local function introLabel(label)
     local n, name = label:match("^(%d+)%.%s*(.+)$")
     if n and name then
         local en = ({
-            ["灭袁术（教学关）"] = "Defeat Yuan Shu (Tutorial)",
+            ["灭袁术"] = "Defeat Yuan Shu",
             ["徐州失散"] = "Scattered in Xuzhou",
             ["千里走单骑"] = "Riding Alone for Thousands of Miles",
             ["三顾茅庐"] = "Three Visits to the Thatched Cottage",

@@ -9,11 +9,12 @@
         "",
         "关羽护送二位嫂嫂退守下邳一带，后被困于土山，孤军与曹军周旋。"
       ],
-      "bgm": "bgm/slow_5.ogg"
+      "bgm": "bgm/slow_5.ogg",
+      "image": "level2_1.png"
     },
     {
       "type": "battle",
-      "sub": "第1小关：徐州劫寨",
+      "sub": "徐州劫寨",
       "bgm": "bgm/battle_6.ogg",
       "player": [
         "刘备",
@@ -70,15 +71,16 @@
     {
       "type": "story",
       "lines": [
-        "刘备、张飞杀出重围后不知关羽下落。关羽被困土山一夜，身边只剩四名兵士，天明见曹军将土山团团围住。",
+        "刘备、张飞杀出重围后不知关羽下落。关羽被困土山一夜，天明见曹军将土山团团围住。",
         "",
         "关羽提青龙偃月刀奋力冲下山来，连斩数将，却因寡不敌众，只得退回土山。"
       ],
-      "bgm": "bgm/slow_4.ogg"
+      "bgm": "bgm/slow_4.ogg",
+      "image": "level2_1.png"
     },
     {
       "type": "battle",
-      "sub": "第2小关：土山突围",
+      "sub": "土山突围",
       "bgm": "bgm/battle_8.ogg",
       "player": [
         "关羽",
@@ -135,15 +137,16 @@
     {
       "type": "story",
       "lines": [
-        "张辽上土山劝说关羽。关羽为保二嫂平安，立下“土山约三事”：降汉不降曹；以刘备俸禄养嫂；但知刘备去向，便当辞去。",
+        "张辽上土山劝说关羽。关羽为保二嫂平安，立下“土山约三事”",
         "",
         "曹操应允，关羽遂暂入曹营。此后袁绍大将颜良、文丑进兵白马，关羽请战解围。"
       ],
-      "bgm": "bgm/slow_6.ogg"
+      "bgm": "bgm/slow_6.ogg",
+      "image": "level2_2.png"
     },
     {
       "type": "battle",
-      "sub": "第3小关：斩颜良",
+      "sub": "斩颜良",
       "bgm": "bgm/boss_4.ogg",
       "player": [
         "关羽",
@@ -202,11 +205,12 @@
       "lines": [
         "文丑为颜良报仇，引军再来。关羽策马冲阵，又斩文丑于军前。"
       ],
-      "bgm": "bgm/slow_7.ogg"
+      "bgm": "bgm/slow_7.ogg",
+      "image": "level2_3.png"
     },
     {
       "type": "battle",
-      "sub": "第4小关：诛文丑",
+      "sub": "诛文丑",
       "bgm": "bgm/boss_3.ogg",
       "player": [
         "关羽",

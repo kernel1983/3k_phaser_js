@@ -5,15 +5,16 @@
     {
       "type": "story",
       "lines": [
-        "一路过五关斩六将，渡河后孙乾报信，收周仓、关平，遇赵云，最终古城会。",
+        "关羽得知刘备下落，封金挂印，护送二位嫂嫂离开许都。",
         "",
-        "关羽得知刘备下落，封金挂印，护送二位嫂嫂离开许都。\n\n关羽一行来到东岭关，守将孔秀拦路索要通关文书。"
+        "关羽一行来到东岭关，守将孔秀拦路索要通关文书。"
       ],
-      "bgm": "bgm/slow_1.ogg"
+      "bgm": "bgm/slow_1.ogg",
+      "image": "level3_1.png"
     },
     {
       "type": "battle",
-      "sub": "第1小关：东岭关",
+      "sub": "东岭关",
       "bgm": "bgm/battle_2.ogg",
       "player": [
         "关羽",
@@ -65,11 +66,12 @@
       "bgm": "bgm/slow_4.ogg",
       "lines": [
         "洛阳太守韩福与牙将孟坦设伏，关羽力斩二将。"
-      ]
+      ],
+      "image": "level3_1.png"
     },
     {
       "type": "battle",
-      "sub": "第2小关：洛阳关",
+      "sub": "洛阳关",
       "bgm": "bgm/battle_5.ogg",
       "player": [
         "关羽",
@@ -114,11 +116,12 @@
       "bgm": "bgm/slow_3.ogg",
       "lines": [
         "汜水关守将卞喜假意设宴，暗藏刀斧手，被关羽识破。"
-      ]
+      ],
+      "image": "level3_1.png"
     },
     {
       "type": "battle",
-      "sub": "第3小关：汜水关",
+      "sub": "汜水关",
       "bgm": "bgm/battle_6.ogg",
       "player": [
         "关羽",
@@ -170,11 +173,12 @@
       "bgm": "bgm/slow_7.ogg",
       "lines": [
         "荥阳太守王植欲放火烧馆驿，关羽连夜突围斩王植。"
-      ]
+      ],
+      "image": "level3_1.png"
     },
     {
       "type": "battle",
-      "sub": "第4小关：荥阳关",
+      "sub": "荥阳关",
       "bgm": "bgm/battle_7.ogg",
       "player": [
         "关羽",
@@ -226,11 +230,12 @@
       "bgm": "bgm/slow_5.ogg",
       "lines": [
         "关羽抵达黄河渡口，守将秦琪拒不放行，被关羽斩杀。"
-      ]
+      ],
+      "image": "level3_1.png"
     },
     {
       "type": "battle",
-      "sub": "第5小关：黄河渡口",
+      "sub": "黄河渡口",
       "bgm": "bgm/battle_8.ogg",
       "player": [
         "关羽",

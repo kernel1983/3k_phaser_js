@@ -14,7 +14,7 @@
     },
     {
       "type": "battle",
-      "sub": "第1小关：打败纪灵",
+      "sub": "打败纪灵",
       "bgm": "bgm/battle_1.ogg",
       "player": [
         "刘备",
@@ -36,11 +36,12 @@
       "lines": [
         "刘备军攻至寿春，袁术亲自率军固守，企图负隅顽抗。"
       ],
-      "bgm": "bgm/slow_1.ogg"
+      "bgm": "bgm/slow_1.ogg",
+      "image": "level1_2.png"
     },
     {
       "type": "battle",
-      "sub": "第2小关：消灭袁术",
+      "sub": "消灭袁术",
       "bgm": "bgm/boss_4.ogg",
       "player": [
         "刘备",

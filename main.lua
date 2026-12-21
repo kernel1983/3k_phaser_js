@@ -293,16 +293,16 @@ local charImgs = {}
 local charAtlas = nil
 local CHAR_ATLAS_CELL = 128
 local charAtlasCells = {
-    ["bianxi"] = {x=0,y=0}, ["bingshi"] = {x=128,y=0}, ["caimao"] = {x=256,y=0}, ["caocao"] = {x=384,y=0}, ["caohong"] = {x=512,y=0}, ["caoren"] = {x=640,y=0}, ["chengpu"] = {x=768,y=0}, ["chenji"] = {x=896,y=0}, ["chenlan"] = {x=1024,y=0}, ["chensun"] = {x=1152,y=0}, ["chenying"] = {x=1280,y=0}, ["daozei"] = {x=1408,y=0},
-    ["dianwei"] = {x=0,y=128}, ["dongchao"] = {x=128,y=128}, ["dongcheng"] = {x=256,y=128}, ["dongheng"] = {x=384,y=128}, ["fazheng"] = {x=512,y=128}, ["fengxi"] = {x=640,y=128}, ["ganning"] = {x=768,y=128}, ["gongshou"] = {x=896,y=128}, ["gongzhi"] = {x=1024,y=128}, ["guanping"] = {x=1152,y=128}, ["guanxing"] = {x=1280,y=128}, ["guanyu"] = {x=1408,y=128},
-    ["handang"] = {x=0,y=256}, ["hanfu"] = {x=128,y=256}, ["hanxian"] = {x=256,y=256}, ["hanxuan"] = {x=384,y=256}, ["huanggai"] = {x=512,y=256}, ["huangzhong"] = {x=640,y=256}, ["huwei"] = {x=768,y=256}, ["jiangqin"] = {x=896,y=256}, ["jiangwei"] = {x=1024,y=256}, ["jianyong"] = {x=1152,y=256}, ["jiling"] = {x=1280,y=256}, ["jinxuan"] = {x=1408,y=256},
-    ["kongxiu"] = {x=0,y=384}, ["kuaiyue"] = {x=128,y=384}, ["leibo"] = {x=256,y=384}, ["lejin"] = {x=384,y=384}, ["liaohua"] = {x=512,y=384}, ["lidian"] = {x=640,y=384}, ["lingtong"] = {x=768,y=384}, ["liubei"] = {x=896,y=384}, ["liudu"] = {x=1024,y=384}, ["liuxun"] = {x=1152,y=384}, ["liuzhang"] = {x=1280,y=384}, ["lusu"] = {x=1408,y=384},
-    ["luxun"] = {x=0,y=512}, ["luzhao"] = {x=128,y=512}, ["lvchang"] = {x=256,y=512}, ["lvmeng"] = {x=384,y=512}, ["machao"] = {x=512,y=512}, ["madai"] = {x=640,y=512}, ["maliang"] = {x=768,y=512}, ["manchong"] = {x=896,y=512}, ["masu"] = {x=1024,y=512}, ["mengtan"] = {x=1152,y=512}, ["mifang"] = {x=1280,y=512}, ["mizhu"] = {x=1408,y=512},
-    ["pangde"] = {x=0,y=640}, ["pangtong"] = {x=128,y=640}, ["panzhang"] = {x=256,y=640}, ["qinqi"] = {x=384,y=640}, ["simashi"] = {x=512,y=640}, ["simawei"] = {x=640,y=640}, ["simayi"] = {x=768,y=640}, ["simazhao"] = {x=896,y=640}, ["sunjian"] = {x=1024,y=640}, ["sunqian"] = {x=1152,y=640}, ["sunquan"] = {x=1280,y=640}, ["wangfu"] = {x=1408,y=640},
-    ["wangping"] = {x=0,y=768}, ["wangzhi"] = {x=128,y=768}, ["weiyan"] = {x=256,y=768}, ["wenchou"] = {x=384,y=768}, ["wuban"] = {x=512,y=768}, ["xiahoudun"] = {x=640,y=768}, ["xiahoujie"] = {x=768,y=768}, ["xiahouyuan"] = {x=896,y=768}, ["xingdaorong"] = {x=1024,y=768}, ["xuchu"] = {x=1152,y=768}, ["xuhuang"] = {x=1280,y=768}, ["xusheng"] = {x=1408,y=768},
-    ["xushu"] = {x=0,y=896}, ["yanliang"] = {x=128,y=896}, ["yanyan"] = {x=256,y=896}, ["yuanshao"] = {x=384,y=896}, ["yuanshu"] = {x=512,y=896}, ["yujing"] = {x=640,y=896}, ["zhangbao"] = {x=768,y=896}, ["zhangfei"] = {x=896,y=896}, ["zhanghe"] = {x=1024,y=896}, ["zhangliao"] = {x=1152,y=896}, ["zhangnan"] = {x=1280,y=896}, ["zhangren"] = {x=1408,y=896},
-    ["zhangwu"] = {x=0,y=1024}, ["zhangxun"] = {x=128,y=1024}, ["zhangyun"] = {x=256,y=1024}, ["zhaofan"] = {x=384,y=1024}, ["zhaoyun"] = {x=512,y=1024}, ["zhoucang"] = {x=640,y=1024}, ["zhoutai"] = {x=768,y=1024}, ["zhouyu"] = {x=896,y=1024}, ["zhugeliang"] = {x=1024,y=1024}, ["zhugezhan"] = {x=1152,y=1024}, ["zhuling"] = {x=1280,y=1024}, ["zhuran"] = {x=1408,y=1024},
-    ["bubing"] = {x=0,y=1152}, ["daofushou"] = {x=128,y=1152}, ["qibing"] = {x=256,y=1152}, ["shanzei"] = {x=384,y=1152}, ["shuijun"] = {x=512,y=1152},
+    ["bianxi"] = {x=0,y=0}, ["bingshi"] = {x=128,y=0}, ["bubing"] = {x=256,y=0}, ["caimao"] = {x=384,y=0}, ["caocao"] = {x=512,y=0}, ["caohong"] = {x=640,y=0}, ["caoren"] = {x=768,y=0}, ["chengpu"] = {x=896,y=0}, ["chenji"] = {x=1024,y=0}, ["chenlan"] = {x=1152,y=0}, ["chensun"] = {x=1280,y=0}, ["chenying"] = {x=1408,y=0},
+    ["daofushou"] = {x=0,y=128}, ["daozei"] = {x=128,y=128}, ["dianwei"] = {x=256,y=128}, ["dongchao"] = {x=384,y=128}, ["dongcheng"] = {x=512,y=128}, ["dongheng"] = {x=640,y=128}, ["fazheng"] = {x=768,y=128}, ["fengxi"] = {x=896,y=128}, ["ganning"] = {x=1024,y=128}, ["gongshou"] = {x=1152,y=128}, ["gongzhi"] = {x=1280,y=128}, ["guanping"] = {x=1408,y=128},
+    ["guanxing"] = {x=0,y=256}, ["guanyu"] = {x=128,y=256}, ["handang"] = {x=256,y=256}, ["hanfu"] = {x=384,y=256}, ["hanxian"] = {x=512,y=256}, ["hanxuan"] = {x=640,y=256}, ["huanggai"] = {x=768,y=256}, ["huangzhong"] = {x=896,y=256}, ["huwei"] = {x=1024,y=256}, ["jiangqin"] = {x=1152,y=256}, ["jiangwei"] = {x=1280,y=256}, ["jianyong"] = {x=1408,y=256},
+    ["jiling"] = {x=0,y=384}, ["jinxuan"] = {x=128,y=384}, ["kongxiu"] = {x=256,y=384}, ["kuaiyue"] = {x=384,y=384}, ["leibo"] = {x=512,y=384}, ["lejin"] = {x=640,y=384}, ["lengbao"] = {x=768,y=384}, ["liaohua"] = {x=896,y=384}, ["lidian"] = {x=1024,y=384}, ["lingtong"] = {x=1152,y=384}, ["liubei"] = {x=1280,y=384}, ["liudu"] = {x=1408,y=384},
+    ["liuxun"] = {x=0,y=512}, ["liuzhang"] = {x=128,y=512}, ["lusu"] = {x=256,y=512}, ["luxun"] = {x=384,y=512}, ["luzhao"] = {x=512,y=512}, ["lvchang"] = {x=640,y=512}, ["lvmeng"] = {x=768,y=512}, ["machao"] = {x=896,y=512}, ["madai"] = {x=1024,y=512}, ["maliang"] = {x=1152,y=512}, ["manchong"] = {x=1280,y=512}, ["masu"] = {x=1408,y=512},
+    ["mengtan"] = {x=0,y=640}, ["mifang"] = {x=128,y=640}, ["mizhu"] = {x=256,y=640}, ["nushou"] = {x=384,y=640}, ["pangde"] = {x=512,y=640}, ["pangtong"] = {x=640,y=640}, ["panzhang"] = {x=768,y=640}, ["qibing"] = {x=896,y=640}, ["qinqi"] = {x=1024,y=640}, ["shanzei"] = {x=1152,y=640}, ["shuijun"] = {x=1280,y=640}, ["simashi"] = {x=1408,y=640},
+    ["simawei"] = {x=0,y=768}, ["simayi"] = {x=128,y=768}, ["simazhao"] = {x=256,y=768}, ["sunjian"] = {x=384,y=768}, ["sunqian"] = {x=512,y=768}, ["sunquan"] = {x=640,y=768}, ["wangfu"] = {x=768,y=768}, ["wangping"] = {x=896,y=768}, ["wangzhi"] = {x=1024,y=768}, ["weiyan"] = {x=1152,y=768}, ["wenchou"] = {x=1280,y=768}, ["wuban"] = {x=1408,y=768},
+    ["xiahoudun"] = {x=0,y=896}, ["xiahoujie"] = {x=128,y=896}, ["xiahouyuan"] = {x=256,y=896}, ["xingdaorong"] = {x=384,y=896}, ["xuchu"] = {x=512,y=896}, ["xuhuang"] = {x=640,y=896}, ["xusheng"] = {x=768,y=896}, ["xushu"] = {x=896,y=896}, ["yanghuai"] = {x=1024,y=896}, ["yanliang"] = {x=1152,y=896}, ["yanyan"] = {x=1280,y=896}, ["yuanshao"] = {x=1408,y=896},
+    ["yuanshu"] = {x=0,y=1024}, ["yujing"] = {x=128,y=1024}, ["zhangbao"] = {x=256,y=1024}, ["zhangfei"] = {x=384,y=1024}, ["zhanghe"] = {x=512,y=1024}, ["zhangliao"] = {x=640,y=1024}, ["zhangnan"] = {x=768,y=1024}, ["zhangren"] = {x=896,y=1024}, ["zhangwu"] = {x=1024,y=1024}, ["zhangxun"] = {x=1152,y=1024}, ["zhangyun"] = {x=1280,y=1024}, ["zhaofan"] = {x=1408,y=1024},
+    ["zhaoyun"] = {x=0,y=1152}, ["zhoucang"] = {x=128,y=1152}, ["zhoutai"] = {x=256,y=1152}, ["zhouyu"] = {x=384,y=1152}, ["zhugeliang"] = {x=512,y=1152}, ["zhugezhan"] = {x=640,y=1152}, ["zhuling"] = {x=768,y=1152}, ["zhuran"] = {x=896,y=1152},
 }
 local charNameMap = {
     ["刘备"] = "liubei",
@@ -419,6 +419,9 @@ local charNameMap = {
     ["陈孙"] = "chensun",
     ["陈应"] = "chenying",
     ["韩福"] = "hanfu",
+    ["冷苞"] = "lengbao",
+    ["弩手"] = "nushou",
+    ["杨怀"] = "yanghuai",
 }
 
 local function getCharImg(name)

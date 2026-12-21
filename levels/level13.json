@@ -6,11 +6,12 @@
     {
       "type": "story",
       "lines": [
-        "司马懿篡位，司马氏进军关中，洛阳决战，天下归一。",
+        "司马懿篡位，司马氏进军关中，洛阳决战。",
         "",
-        "司马懿发动政变，夺取曹魏大权。"
+        "发动政变，夺取曹魏大权。"
       ],
-      "bgm": "bgm/slow_2.ogg"
+      "bgm": "bgm/slow_2.ogg",
+      "image": "level13_1.png"
     },
     {
       "type": "battle",
@@ -34,7 +35,8 @@
       "type": "story",
       "lines": [
         "司马氏进军关中，攻占长安。"
-      ]
+      ],
+      "image": "level13_1.png"
     },
     {
       "type": "battle",
@@ -58,7 +60,8 @@
       "type": "story",
       "lines": [
         "洛阳城下决战，决定天下归属。"
-      ]
+      ],
+      "image": "level13_1.png"
     },
     {
       "type": "battle",
@@ -82,7 +85,8 @@
       "type": "story",
       "lines": [
         "最终决战，扫平群雄，天下重归一统。"
-      ]
+      ],
+      "image": "level13_1.png"
     },
     {
       "type": "battle",

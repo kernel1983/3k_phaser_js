@@ -80,6 +80,7 @@ local function defaultG()
             ['赵云'] = 3, ['诸葛亮'] = 3,
         },
         selectedCao = nil,
+        tutorial1Done = false,
     }
 end
 
@@ -87,6 +88,7 @@ local function saveGame(G)
     local lines = { "VER:3", tostring(G.big), tostring(G.stage) }
     for k, v in pairs(G.pLevels) do lines[#lines + 1] = k .. ":" .. v end
     if G.selectedCao then lines[#lines + 1] = "CAO:" .. table.concat(G.selectedCao, ",") end
+    if G.tutorial1Done then lines[#lines + 1] = "TUT1:1" end
     love.filesystem.write("save.txt", table.concat(lines, "\n"))
 end
 
@@ -99,6 +101,8 @@ local function loadGame()
         local ver = line:match("^VER:(%d+)$")
         if ver then
             saveVer = tonumber(ver)
+        elseif line == "TUT1:1" then
+            g.tutorial1Done = true
         elseif line:match("^CAO:") then
             local rest = line:sub(5)
             g.selectedCao = {}
@@ -264,6 +268,7 @@ local storyLinesList = {}
 local storyLineIndex = 1
 local storyDialogMode = false
 local handHoverScale = { player = {}, ai = {} }
+local tutorial = nil -- {step, ...} for 1-1 teaching
 local bgm = nil
 local storyBgm = nil
 local levelBgm = nil
@@ -556,6 +561,57 @@ local function printState()
     end
 end
 
+local function isTutorialBattle()
+    if not G or G.tutorial1Done then return false end
+    local pack = currentPack(G)
+    return (G.big or 1) == 1 and battleOrdinal(pack, G.stage or 1) == 1
+end
+
+local function tutorialStart()
+    tutorial = {
+        step = 1,
+        msg = "教学：你先出牌。先点下方发光的手牌，再点棋盘上发光的格子出牌。",
+        msg2 = "第1步：把第一张牌放到中间格子，熟悉出牌方式。接着 AI 会出牌，我们再学翻转。",
+        hintCell = 5,
+        hintHand = 1,
+        targetCell = nil,
+        flipped = false,
+        done = false,
+    }
+end
+
+local function tutorialFinish()
+    if tutorial then tutorial.done = true end
+    if G then G.tutorial1Done = true; saveGame(G) end
+end
+
+local function tutorialSuggestedMove()
+    -- find a player hand card + empty cell adjacent to an AI card that will flip it
+    local best = nil
+    for hi = 1, #handP do
+        local card = handP[hi]
+        for ci = 1, 9 do
+            if not board[ci] then
+                local col, row = (ci - 1) % 3, math.floor((ci - 1) / 3)
+                for _, d in ipairs(DIRS) do
+                    local nc, nr = col + d.dx, row + d.dy
+                    if nc >= 0 and nc <= 2 and nr >= 0 and nr <= 2 then
+                        local ni = nr * 3 + nc + 1
+                        local occ = board[ni]
+                        if occ and occ.owner == "ai" then
+                            if sideValue(card, d.side, ci) > sideValue(occ.card, OPP[d.side], ni) then
+                                return {hand=hi, cell=ci, target=ni}
+                            end
+                        end
+                    end
+                end
+                if not best then best = {hand=hi, cell=ci, target=nil} end
+            end
+        end
+    end
+    return best
+end
+
 local function newMatch()
     buttons = {}
     board = {}
@@ -564,6 +620,7 @@ local function newMatch()
     nextG = nil
     bigClear = nil
     confirmExit = false
+    tutorial = nil
     currentCfg = levelConfig(G, G.stage)
     if not currentCfg then
         G.stage = stageIndexForBattle(currentPack(G), 1)
@@ -602,6 +659,10 @@ local function newMatch()
     selected = nil
     aiTimer = 0
     result = nil
+    -- Tutorial for 1-1: player goes first, then AI places a flippable card
+    if isTutorialBattle() then
+        tutorialStart()
+    end
     printState()
 end
 
@@ -678,6 +739,7 @@ local function placeCard(owner, handIdx, cellIdx)
     board[cellIdx] = { card = card, owner = owner, flash = 0, flipTime = 0, flipFrom = nil }
     local col = (cellIdx - 1) % 3
     local row = math.floor((cellIdx - 1) / 3)
+    local flippedAny = false
     for _, d in ipairs(DIRS) do
         local nc, nr = col + d.dx, row + d.dy
         if nc >= 0 and nc <= 2 and nr >= 0 and nr <= 2 then
@@ -691,16 +753,91 @@ local function placeCard(owner, handIdx, cellIdx)
                     occ.flipTime = 0.32
                     occ.owner = owner
                     occ.flash = 0.6
+                    flippedAny = true
                 end
             end
         end
     end
     selected = nil
+    -- tutorial progression
+    if tutorial and not tutorial.done then
+        if tutorial.step == 1 and owner == "player" then
+            -- Player placed first card. Now let AI place one adjacent card for flip demo.
+            tutorial.step = 2
+            tutorial.msg = "很好！你已经学会出牌了。现在轮到 AI 出一张牌。"
+            tutorial.msg2 = "下一步我会提示你：把牌放到 AI 牌旁边，用更大的数字把它翻过来。"
+            tutorial.hintHand = nil
+            tutorial.hintCell = nil
+            tutorial.targetCell = nil
+        elseif tutorial.step == 2 and owner == "ai" then
+            local sug = tutorialSuggestedMove()
+            tutorial.step = 3
+            tutorial.hintHand = sug and sug.hand or 1
+            tutorial.hintCell = sug and sug.cell or nil
+            tutorial.targetCell = sug and sug.target or nil
+            tutorial.msg = "现在轮到你：把牌放到 AI 牌旁边。"
+            tutorial.msg2 = "规则：接触的那一侧，你的数字比 AI 大，就会翻转它的牌面颜色。"
+        elseif tutorial.step == 3 and owner == "player" then
+            if flippedAny then
+                tutorial.step = 4
+                tutorial.flipped = true
+                tutorial.msg = "翻转成功！你贴着 AI 牌的那一侧数字更大，所以它变成了你的颜色。"
+                tutorial.msg2 = "教学完成：出牌后比较相邻数字，大的一方翻转对方。继续出牌吧！"
+                if G then G.tutorial1Done = true; saveGame(G) end
+                tutorial.done = true
+            else
+                tutorial.msg = "这一步没有翻转。把手牌放到 AI 牌旁边，并让接触的一侧数字更大。"
+                tutorial.msg2 = "提示：看黄色高亮的格子和手牌。"
+                local sug = tutorialSuggestedMove()
+                if sug then tutorial.hintHand = sug.hand; tutorial.hintCell = sug.cell; tutorial.targetCell = sug.target end
+            end
+        end
+    end
     checkEnd()
     return turn ~= "over"
 end
 
+local function tutorialAiMove()
+    if not tutorial or tutorial.done then return false end
+    if tutorial.step ~= 2 then return false end
+    -- find player's first card
+    local playerCell = nil
+    for i = 1, 9 do
+        if board[i] and board[i].owner == "player" then playerCell = i break end
+    end
+    if not playerCell then return false end
+    local pc, pr = (playerCell - 1) % 3, math.floor((playerCell - 1) / 3)
+    -- prefer placing adjacent to player's card so we can teach flipping next
+    local candidates = {}
+    for _, d in ipairs(DIRS) do
+        local nc, nr = pc + d.dx, pr + d.dy
+        if nc >= 0 and nc <= 2 and nr >= 0 and nr <= 2 then
+            local ni = nr * 3 + nc + 1
+            if not board[ni] then
+                candidates[#candidates + 1] = {cell = ni, dir = d}
+            end
+        end
+    end
+    local pick = candidates[1]
+    if not pick or #handA == 0 then return false end
+    local aiCard = handA[1]
+    -- make this AI card easy to flip from some side by player's remaining cards
+    aiCard.top, aiCard.bottom, aiCard.left, aiCard.right = 2, 2, 2, 2
+    placeCard("ai", 1, pick.cell)
+    -- compute a suggestion for player to flip this AI card
+    local sug = tutorialSuggestedMove()
+    if sug then
+        tutorial.hintHand = sug.hand
+        tutorial.hintCell = sug.cell
+        tutorial.targetCell = sug.target
+    end
+    return true
+end
+
 local function aiMove()
+    if tutorial and not tutorial.done and tutorial.step == 2 then
+        if tutorialAiMove() then return end
+    end
     local best, bestScore
     for hi = 1, #handA do
         local card = handA[hi]
@@ -1002,6 +1139,7 @@ local function drawHand(hand, owner, y, selIdx)
     if n == 0 then return end
     local step = HAND_W + 6
     local x0 = W / 2 - (n * step - 6) / 2
+    local sug = tutorial and not tutorial.done and tutorialSuggestedMove() or nil
     for i = 1, n do
         local x = x0 + (i - 1) * step
         hand[i]._owner = owner
@@ -1016,6 +1154,18 @@ local function drawHand(hand, owner, y, selIdx)
         local dw, dh = HAND_W * scale, HAND_H * scale
         local dx, dy = x - (dw - HAND_W) / 2, y - (dh - HAND_H)
         drawCardFace(hand[i], dx, dy, dw, dh, selIdx == i)
+        -- tutorial hint on suggested hand card
+        local hintHand = (sug and sug.hand) or (tutorial and tutorial.hintHand)
+        if owner == "player" and tutorial and not tutorial.done and turn == "player" and hintHand == i and (tutorial.step == 1 or tutorial.step == 3) then
+            local pulse = 0.45 + 0.35 * (0.5 + 0.5 * math.sin(animTime * 5))
+            love.graphics.setColor(1, 0.95, 0.35, pulse)
+            love.graphics.setLineWidth(4)
+            roundRect("line", dx - 5, dy - 5, dw + 10, dh + 10, 10)
+            love.graphics.setLineWidth(1)
+            love.graphics.setFont(fontSmall)
+            love.graphics.setColor(1, 0.95, 0.5)
+            love.graphics.printf("点这张", dx - 10, dy - 22, dw + 20, "center")
+        end
         if selIdx == i then
             love.graphics.setColor(1, 1, 0.3)
             roundRect("line", dx - 3, dy - 3, dw + 6, dh + 6, 9)
@@ -1601,7 +1751,11 @@ function drawScene()
     love.graphics.setFont(fontName)
     love.graphics.setColor(1, 1, 1)
     if turn == "player" then
-        love.graphics.print("轮到你了：先点手牌，再点棋盘", 20, 8)
+        if tutorial and not tutorial.done then
+            love.graphics.print("教学：按提示出牌", 20, 8)
+        else
+            love.graphics.print("轮到你了：先点手牌，再点棋盘", 20, 8)
+        end
     elseif turn == "ai" then
         love.graphics.print("AI 思考中...", 20, 8)
     end
@@ -1631,6 +1785,20 @@ function drawScene()
             if mx >= x and mx <= x + w and my >= y and my <= y + h then
                 love.graphics.setColor(1, 1, 0.4, 0.25)
                 roundRect("fill", x, y, w, h, 6)
+            end
+        end
+        -- tutorial: highlight suggested target cell
+        if tutorial and not tutorial.done and turn == "player" and not board[i] then
+            local sug = tutorialSuggestedMove()
+            local hintCell = (sug and sug.cell) or tutorial.hintCell
+            if hintCell == i and (tutorial.step == 1 or tutorial.step == 3) then
+                local pulse = 0.25 + 0.20 * (0.5 + 0.5 * math.sin(animTime * 5))
+                love.graphics.setColor(1, 0.95, 0.35, pulse)
+                roundRect("fill", x + 3, y + 3, w - 6, h - 6, 6)
+                love.graphics.setColor(1, 0.95, 0.35, 0.95)
+                love.graphics.setLineWidth(3)
+                roundRect("line", x + 2, y + 2, w - 4, h - 4, 6)
+                love.graphics.setLineWidth(1)
             end
         end
         local c = board[i]
@@ -1667,10 +1835,44 @@ function drawScene()
     drawHand(handA, "ai", HAND_TOP_Y)
     drawHand(handP, "player", HAND_BOTTOM_Y, selected)
 
+    -- tutorial overlay (1-1 only)
+    if tutorial and not result then
+        local panelW = math.min(860, W - 40)
+        local panelH = (tutorial.step == 4) and 118 or 132
+        local px, py = W / 2 - panelW / 2, H - panelH - 34
+        love.graphics.setColor(0, 0, 0, 0.72)
+        roundRect("fill", px, py, panelW, panelH, 10)
+        love.graphics.setColor(0.95, 0.82, 0.35)
+        love.graphics.setLineWidth(2)
+        roundRect("line", px, py, panelW, panelH, 10)
+        love.graphics.setLineWidth(1)
+        love.graphics.setFont(fontUI)
+        love.graphics.setColor(1, 0.95, 0.6)
+        love.graphics.print("新手教学", px + 16, py + 10)
+        love.graphics.setFont(fontName)
+        love.graphics.setColor(1, 1, 1)
+        local msg = tutorial.msg or "先点下方发光的手牌，再点棋盘上发光的格子出牌。"
+        love.graphics.printf(msg, px + 16, py + 40, panelW - 32, "left")
+        if tutorial.msg2 then
+            love.graphics.setColor(0.85, 0.92, 1.0)
+            love.graphics.printf(tutorial.msg2, px + 16, py + 64, panelW - 32, "left")
+        end
+        if tutorial.step == 1 then
+            love.graphics.setColor(0.9, 0.9, 0.6)
+            love.graphics.printf("第1步：先出牌。点击下方手牌，再点击中间发光格子。", px + 16, py + panelH - 28, panelW - 32, "left")
+        elseif tutorial.step == 2 then
+            love.graphics.setColor(0.9, 0.9, 0.6)
+            love.graphics.printf("第2步：等待 AI 出牌……", px + 16, py + panelH - 28, panelW - 32, "left")
+        elseif tutorial.step == 3 then
+            love.graphics.setColor(0.9, 0.9, 0.6)
+            love.graphics.printf("第3步：按黄色提示出牌。接触侧数字更大 = 翻转敌方牌颜色。", px + 16, py + panelH - 28, panelW - 32, "left")
+        end
+    end
+
     -- footer
     love.graphics.setFont(fontName)
     love.graphics.setColor(0.7, 0.75, 0.7)
-    love.graphics.print("基本规则：数字大者翻面 | R = 重新开始 | ESC = 退出确认", 20, H - 22)
+    love.graphics.print("基本规则：相邻数字大者翻牌 | R = 重新开始 | ESC = 退出确认", 20, H - 22)
     if not result and DEBUG then
         drawButton({ x = W - 60, y = 60, w = 90, h = 30, label = "立即胜利" })
     end

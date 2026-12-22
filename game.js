@@ -9,6 +9,31 @@ const BOARD_X = MOBILE ? (W - (3*CELL_W + 2*GAP)) / 2 : (W - (3*CELL_W + 2*GAP))
 const BOARD_Y = MOBILE ? 326 : 168;
 const HAND_W = 100, HAND_H = 133;
 const FONT = '"Microsoft YaHei","SimHei","PingFang SC",sans-serif';
+const MASTER_VOLUME_KEY = 'tt3k_master_volume';
+let masterVolume = (()=>{
+  try {
+    const saved = Number(localStorage.getItem(MASTER_VOLUME_KEY));
+    return Number.isFinite(saved) ? Math.max(0, Math.min(1, saved)) : 0.5;
+  } catch(e) { return 0.5; }
+})();
+let volumeBeforeMute = masterVolume > 0 ? masterVolume : 0.5;
+function applyMasterVolume(scene){
+  if (scene && scene.sound) scene.sound.volume = masterVolume;
+}
+function setMasterVolume(scene, value){
+  masterVolume = Math.max(0, Math.min(1, Number(value) || 0));
+  if (masterVolume > 0) volumeBeforeMute = masterVolume;
+  try { localStorage.setItem(MASTER_VOLUME_KEY, String(masterVolume)); } catch(e){}
+  applyMasterVolume(scene);
+}
+function toggleMute(scene){
+  if (masterVolume > 0) {
+    volumeBeforeMute = masterVolume;
+    setMasterVolume(scene, 0);
+  } else {
+    setMasterVolume(scene, volumeBeforeMute > 0 ? volumeBeforeMute : 0.5);
+  }
+}
 const CHAR_FILE = {
   '刘备':'liubei','关羽':'guanyu','张飞':'zhangfei','赵云':'zhaoyun','诸葛亮':'zhugeliang',
   '曹操':'caocao','曹仁':'caoren','袁术':'yuanshu','袁绍':'yuanshao','黄忠':'huangzhong',
@@ -51,6 +76,7 @@ const DIRS = [
 const OPP = { top:'bottom', left:'right', right:'left', bottom:'top' };
 
 let G = null;
+let tutorial = null; // {step,msg,msg2,hintCell,hintHand,targetCell,done}
 const DEBUG = (()=>{
   try { return !!(window.DEBUG_MODE || new URLSearchParams(window.location.search).has('debug')); }
   catch(e){ return false; }
@@ -67,24 +93,29 @@ let handP = [], handA = [];
 let turn = 'player';
 let selected = null;
 let aiTimer = 0;
-let result = null;
-let bigClear = null;
-let currentCfg = null;
-
-function defaultG(){ return { big:1, small:1, pLevels:{ '刘备':3, '关羽':3, '张飞':3 } }; }
+function sideValue(card, side, cellIdx){ return card[side]; }
 
 function stripLevelLabel(s){
   return String(s || '').replace(/^第\d+大关[：:]\s*/, '').replace(/^第\d+小关[：:]\s*/, '');
 }
-
-function updateWindowTitle(sceneName){
-  if (sceneName === 'GameScene' && G) {
-    document.title = '三国九州 - ' +  G.big + '-' + G.small + '关卡';
-  } else {
-    document.title = '三国九州';
-  }
+function defaultG(){ return { big:1, small:1, pLevels:{ '刘备':3, '关羽':3, '张飞':3 } }; }
+const SAVE_KEY = 'tt3k_save';
+function loadGame(){
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return migrateG(parsed);
+  } catch(e) { return null; }
 }
-
+function saveGame(){
+  if (!G) return;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch(e){}
+}
+function clearSave(){
+  try { localStorage.removeItem(SAVE_KEY); } catch(e){}
+}
 function migrateG(raw){
   if(!raw) return defaultG();
   if(typeof raw.big !== 'number') raw.big = 1;
@@ -93,103 +124,144 @@ function migrateG(raw){
   if(!raw.pLevels) raw.pLevels = { '刘备':1, '关羽':1, '张飞':1 };
   return raw;
 }
-
-function enemyLevel(){ return 1; }
-const GENERAL_LEVEL = {
-  '朱灵':3,'路招':3,'纪灵':3,'张勋':2,'陈纪':2,'雷薄':2,'陈兰':2,'韩暹':2,
-  '典韦':8,'许褚':7,'夏侯惇':7,'夏侯渊':6,'李典':5,'乐进':5,'于禁':6,'曹洪':5,'曹仁':6,
-  '吕布':9,'陈宫':4,'张辽':7,'高顺':6,'袁术':2
-};
 function cardLevel(name){
   if(name==='刘备'||name==='关羽'||name==='张飞') return G.pLevels[name];
-  return GENERAL_LEVEL[name] || 1;
+  return (typeof GENERAL_LEVEL !== 'undefined' && GENERAL_LEVEL[name]) || 1;
+}
+function cardAt(name, level){
+  const lvl = Math.max(1, Math.min(10, Number(level) || 1));
+  const rows = typeof CARD_DATA !== 'undefined' && CARD_DATA[name];
+  const source = rows && rows[lvl - 1];
+  if (source) return { ...source };
+  let hash = 7;
+  for (const ch of String(name)) hash = (hash * 131 + ch.charCodeAt(0)) % 1000003;
+  const base = 2 + (hash % 4) + Math.floor(lvl / 2);
+  const side = seed => Math.max(1, Math.min(10, base + (Math.floor(hash / seed) % 3) - 1));
+  return { name, level:lvl, top:side(1), left:side(7), right:side(13), bottom:side(29), element:'None' };
+}
+function enemyLevel(){ return 1; }
+function updateWindowTitle(sceneName){
+  if (sceneName === 'GameScene' && G) {
+    document.title = '三国九州 - ' +  G.big + '-' + G.small + '关卡';
+  } else {
+    document.title = '三国九州';
+  }
 }
 
-function loadLevelPack(big, cb){
-  if(window.LEVEL_PACKS && window.LEVEL_PACKS[big]){ cb(); return; }
-  const sc = document.createElement('script');
-  sc.src = 'level' + big + '.js';
-  sc.onload = cb;
-  sc.onerror = cb;
-  document.head.appendChild(sc);
+function currentPack(){
+  const id = G && Number(G.big) || 1;
+  return window.LEVEL_PACKS && window.LEVEL_PACKS[id] || null;
 }
-function currentPack(){ return (window.LEVEL_PACKS||{})[G.big]; }
+
 function levelConfig(small){
   const pack = currentPack();
-  if(!pack) return null;
-  const idx = small - 1;
-  if(idx < 0 || idx >= pack.smalls.length) return null;
-  const sl = pack.smalls[idx];
-  return { title: pack.title, sub: sl.sub, enemies: sl.enemies.slice(), player: sl.player ? sl.player.slice() : null, enemyStats: sl.enemyStats || null };
+  if (!pack || !Array.isArray(pack.smalls)) return null;
+  return pack.smalls[(Number(small) || 1) - 1] || null;
 }
 
-function cardAt(name, lvl){
-  lvl = Math.min(10, Math.max(1, lvl));
-  if (window.CARD_DATA && CARD_DATA[name] && CARD_DATA[name][lvl-1]) {
-    return JSON.parse(JSON.stringify(CARD_DATA[name][lvl-1]));
+function loadLevelPack(big, onLoad){
+  const id = Number(big) || 1;
+  if (window.LEVEL_PACKS && window.LEVEL_PACKS[id]) {
+    if (onLoad) onLoad(window.LEVEL_PACKS[id]);
+    return;
   }
-  // fallback for characters without explicit card data
-  const base = 1 + ((lvl-1) % 5);
-  return { name:name, level:lvl, top:base+2, left:base+1, right:base+1, bottom:base+2, element:'None' };
+  const script = document.createElement('script');
+  script.src = `level${id}.js`;
+  script.async = true;
+  script.onload = ()=>{
+    if (window.LEVEL_PACKS && window.LEVEL_PACKS[id]) {
+      if (onLoad) onLoad(window.LEVEL_PACKS[id]);
+    } else {
+      console.error(`Level pack ${id} did not register itself.`);
+    }
+  };
+  script.onerror = ()=>console.error(`Failed to load level${id}.js`);
+  document.head.appendChild(script);
 }
 
-function saveGame(){ try { localStorage.setItem('tt3k_save', JSON.stringify(G)); } catch(e){} }
-function loadGame(){ try { return migrateG(JSON.parse(localStorage.getItem('tt3k_save'))); } catch(e){ return null; } }
-function clearSave(){ try { localStorage.removeItem('tt3k_save'); } catch(e){} }
-
-const VOLUME_KEY = 'tt3k_volume';
-let masterVolume = (()=>{ try { const v = parseFloat(localStorage.getItem(VOLUME_KEY)); return isNaN(v) ? 0.5 : Math.max(0, Math.min(1, v)); } catch(e){ return 0.5; } })();
-let lastNonZeroVolume = masterVolume > 0 ? masterVolume : 0.5;
-
-function applyMasterVolume(scene){
-  if (!scene || !scene.sound) return;
-  scene.sound.mute = masterVolume <= 0;
-  scene.sound.volume = masterVolume;
-  if (scene.bgm) { scene.bgm.setMute(false); scene.bgm.setVolume(1); }
+function isTutorialBattle(){
+  return !!(G && G.big === 1 && G.small === 1 && !G.tutorial1Done);
 }
 
-function setMasterVolume(scene, v){
-  masterVolume = Math.max(0, Math.min(1, v));
-  if (masterVolume > 0) lastNonZeroVolume = masterVolume;
-  try { localStorage.setItem(VOLUME_KEY, String(masterVolume)); } catch(e){}
-  applyMasterVolume(scene);
-  return masterVolume;
+function tutorialSuggestedMove(){
+  if (!tutorial) return null;
+  if (tutorial.targetCell !== null && tutorial.targetCell !== undefined) {
+    const tc = tutorial.targetCell;
+    if (!board[tc]) {
+      const tcol = tc % 3, trow = Math.floor(tc / 3);
+      let best = null;
+      for (let hi=0; hi<handP.length; hi++){
+        const card = handP[hi];
+        for (const d of DIRS){
+          const nc=tcol+d.dx, nr=trow+d.dy;
+          if (nc<0||nc>2||nr<0||nr>2) continue;
+          const ni = nr*3+nc;
+          const occ = board[ni];
+          if (occ && occ.owner==='ai'){
+            if (sideValue(card, d.side, tc) > sideValue(occ.card, OPP[d.side], ni)) {
+              best = {hand: hi, cell: tc, target: ni}; break;
+            }
+          }
+        }
+        if (best) return best;
+      }
+      return {hand: Math.min((tutorial.hintHand||0), Math.max(0, handP.length-1)), cell: tc, target: tutorial.targetCell};
+    }
+  }
+  for (let hi=0; hi<handP.length; hi++){
+    const card = handP[hi];
+    for (let ci=0; ci<9; ci++){
+      if (board[ci]) continue;
+      const col=ci%3, row=Math.floor(ci/3);
+      for (const d of DIRS){
+        const nc=col+d.dx, nr=row+d.dy;
+        if (nc<0||nc>2||nr<0||nr>2) continue;
+        const ni=nr*3+nc;
+        const occ = board[ni];
+        if (occ && occ.owner==='ai' && sideValue(card,d.side,ci) > sideValue(occ.card,OPP[d.side],ni)) {
+          return {hand:hi, cell:ci, target:ni};
+        }
+      }
+    }
+  }
+  return null;
 }
 
-function toggleMute(scene){
-  if (masterVolume > 0) { lastNonZeroVolume = masterVolume; return setMasterVolume(scene, 0); }
-  return setMasterVolume(scene, lastNonZeroVolume || 0.5);
+function tutorialStart(){
+  tutorial = {
+    step: 1,
+    msg: '教学：你先出牌。先点下方发光的手牌，再点棋盘上发光的格子出牌。',
+    msg2: '第1步：把第一张牌放到中间格子，熟悉出牌方式。接着 AI 会出牌，我们再学翻转。',
+    hintCell: 4,
+    hintHand: 0,
+    targetCell: null,
+    flipped: false,
+    done: false,
+  };
 }
 
-const FULLSCREEN_KEY = 'tt3k_fullscreen';
-let fullscreenPref = (()=>{ try { return localStorage.getItem(FULLSCREEN_KEY) === '1'; } catch(e){ return false; } })();
-function hasFullscreen(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
-function saveFullscreenPref(on){
-  fullscreenPref = !!on;
-  try { localStorage.setItem(FULLSCREEN_KEY, fullscreenPref ? '1' : '0'); } catch(e){}
-}
-function detachFullscreenGesture(){
-  document.removeEventListener('pointerdown', applyFullscreenPref);
-  document.removeEventListener('keydown', applyFullscreenPref);
-}
-function applyFullscreenPref(){
-  if (!fullscreenPref || hasFullscreen()) { detachFullscreenGesture(); return; }
-  try {
-    const el = document.documentElement;
-    if (el.requestFullscreen) el.requestFullscreen();
-    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-  } catch(e){}
-  if (hasFullscreen()) detachFullscreenGesture();
-}
-function onFullscreenChange(){
-  saveFullscreenPref(hasFullscreen());
-  if (hasFullscreen()) detachFullscreenGesture();
-}
-document.addEventListener('fullscreenchange', onFullscreenChange);
-document.addEventListener('webkitfullscreenchange', onFullscreenChange);
-if (fullscreenPref && !hasFullscreen()) {
-  document.addEventListener('pointerdown', applyFullscreenPref);
-  document.addEventListener('keydown', applyFullscreenPref);
+function tutorialAiMove(){
+  if (!tutorial || tutorial.done || tutorial.step !== 2) return false;
+  let playerCell = null;
+  for (let i=0;i<9;i++){ if(board[i] && board[i].owner==='player'){ playerCell=i; break; } }
+  if (playerCell === null || handA.length === 0) return false;
+  const pc = playerCell % 3, pr = Math.floor(playerCell/3);
+  const candidates = [];
+  for (const d of DIRS){
+    const nc=pc+d.dx, nr=pr+d.dy;
+    if (nc>=0 && nc<=2 && nr>=0 && nr<=2){
+      const ni = nr*3+nc;
+      if (!board[ni]) candidates.push(ni);
+    }
+  }
+  const pick = candidates.length ? candidates[0] : null;
+  if (pick === null) return false;
+  const aiCard = handA[0];
+  aiCard.top = 2; aiCard.bottom = 2; aiCard.left = 2; aiCard.right = 2;
+  placeCard('ai', 0, pick);
+  const sug = tutorialSuggestedMove();
+  if (sug){ tutorial.hintHand = sug.hand; tutorial.hintCell = sug.cell; tutorial.targetCell = sug.target; }
+  return true;
 }
 
 
@@ -221,6 +293,10 @@ function newMatch(){
   selected = null;
   aiTimer = 0;
   result = null;
+  tutorial = null;
+  if (isTutorialBattle()) {
+    tutorialStart();
+  }
 }
 
 function score(owner){
@@ -245,7 +321,7 @@ function checkEnd(){
     turn='over';
   }
 }
-function sideValue(card, side, cellIdx){ return card[side]; }
+
 function placeCard(owner, handIdx, cellIdx){
   const hand = owner==='player' ? handP : handA;
   const card = hand[handIdx];
@@ -253,6 +329,7 @@ function placeCard(owner, handIdx, cellIdx){
   board[cellIdx] = { card, owner, flash:0 };
   const col = cellIdx % 3;
   const row = Math.floor(cellIdx / 3);
+  let flippedAny = false;
   for(const d of DIRS){
     const nc = col + d.dx, nr = row + d.dy;
     if(nc>=0 && nc<=2 && nr>=0 && nr<=2){
@@ -261,15 +338,54 @@ function placeCard(owner, handIdx, cellIdx){
       if(occ && occ.owner !== owner){
         const mine = sideValue(card, d.side, cellIdx);
         const theirs = sideValue(occ.card, OPP[d.side], ni);
-        if(mine > theirs){ occ.owner = owner; occ.flash = 0.6; }
+        if(mine > theirs){ occ.owner = owner; occ.flash = 0.6; flippedAny = true; }
       }
     }
   }
   selected = null;
+
+    // tutorial progression (1-1 only)
+  if (tutorial && !tutorial.done) {
+    if (tutorial.step === 1 && owner === 'player') {
+      tutorial.step = 2;
+      tutorial.msg = '教学：AI 即将出牌。观察 AI 出牌后，学习如何翻转对方的牌。';
+      tutorial.msg2 = '第2步：等待 AI 出牌，然后选择能翻转 AI 卡牌的手牌。';
+      tutorial.hintHand = null;
+      tutorial.hintCell = null;
+      tutorial.targetCell = null;
+    } else if (tutorial.step === 2 && owner === 'ai') {
+      const sug = tutorialSuggestedMove();
+      tutorial.step = 3;
+      tutorial.hintHand = sug ? sug.hand : 0;
+      tutorial.hintCell = sug ? sug.cell : null;
+      tutorial.targetCell = sug ? sug.target : null;
+      tutorial.msg = '教学：现在轮到你出牌，试着翻转 AI 的卡牌。';
+      tutorial.msg2 = '第3步：把提示手牌放到提示位置，比较相邻两侧的数字。';
+    } else if (tutorial.step === 3 && owner === 'player') {
+      if (flippedAny) {
+        tutorial.step = 4;
+        tutorial.flipped = true;
+        tutorial.msg = '教学完成：你已经学会出牌和翻转卡牌。';
+        tutorial.msg2 = '继续完成本关，击败敌方全部卡牌。';
+        if (G) { G.tutorial1Done = true; saveGame(); }
+        tutorial.done = true;
+      } else {
+        tutorial.msg = '教学：选择手牌并放到棋盘空格中。';
+        tutorial.msg2 = '相邻方向的数字较大时，可以翻转对方卡牌。';
+        const sug = tutorialSuggestedMove();
+        if (sug) { tutorial.hintHand = sug.hand; tutorial.hintCell = sug.cell; tutorial.targetCell = sug.target; }
+      }
+    }
+  }
+
   checkEnd();
   return turn !== 'over';
 }
+
 function aiMove(){
+  if (tutorial && !tutorial.done && tutorial.step === 2){
+    if (tutorialAiMove()) return;
+  }
   let best=null, bestScore=null;
   for(let hi=0; hi<handA.length; hi++){
     const card = handA[hi];
@@ -683,9 +799,18 @@ class GameScene extends Phaser.Scene {
     this.titleText = this.add.text(20,8,'',{fontSize:'16px',color:'#9cf',fontFamily:FONT}).setShadow(0,0,'#666666',4,true,true).setStroke('#666666',2);
     this.scoreAi = this.add.text(MOBILE ? 20 : 40, MOBILE ? 150 : 160,'',{fontSize:'18px',color:'#f44',fontFamily:FONT}).setVisible(!!DEBUG);
     this.scoreP = this.add.text(MOBILE ? W-120 : 880, MOBILE ? H-160 : 610,'',{fontSize:'18px',color:'#459',fontFamily:FONT}).setVisible(!!DEBUG);
-    this.hint = this.add.text(20,34,'',{fontSize:'16px',color:'#fff',fontFamily:FONT});
-    this.footer = this.add.text(20,H-22,'基本规则：数字大者翻面 | R = 重新开始 | ESC = 退出确认',{fontSize:'14px',color:'#b0bcb0',fontFamily:FONT});
-    if(MOBILE) this.footer.setVisible(false);
+        this.hint = this.add.text(20,34,'',{fontSize:'16px',color:'#fff',fontFamily:FONT});
+    // this.footer = this.add.text(20,H-22,'基本规则：相邻数字大者翻牌 | R = 重新开始 | ESC = 退出确认',{fontSize:'14px',color:'#b0bcb0',fontFamily:FONT});
+    // if(MOBILE) this.footer.setVisible(false);
+
+    // tutorial overlay (1-1)
+    this.tutorialPanel = this.add.container(0,0).setDepth(120).setVisible(false);
+    const tpBg = this.add.rectangle(W/2, H-66, Math.min(900,W-40)-12, 104, 0x000000, 0.72).setOrigin(0.5,0.5).setStrokeStyle(2, 0xf2d16b);
+    this.tutorialTitle = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, H-112, '新手教学', {fontSize:'18px',color:'#ffe066',fontFamily:FONT}).setOrigin(0,0);
+    this.tutorialMsg = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, H-86, '', {fontSize:'16px',color:'#ffffff',fontFamily:FONT,wordWrap:{width:Math.min(900,W-40)-32}}).setOrigin(0,0);
+    this.tutorialMsg2 = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, H-62, '', {fontSize:'14px',color:'#d8ebff',fontFamily:FONT,wordWrap:{width:Math.min(900,W-40)-32}}).setOrigin(0,0);
+    this.tutorialHint = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, H-40, '', {fontSize:'13px',color:'#f2e08a',fontFamily:FONT,wordWrap:{width:Math.min(900,W-40)-32}}).setOrigin(0,0);
+    this.tutorialPanel.add([tpBg,this.tutorialTitle,this.tutorialMsg,this.tutorialMsg2,this.tutorialHint]);
     const dbg = styleButton(this.add.rectangle(W-200, 40, 150, 36, BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
     bindButtonHover(dbg);
     const dbt = this.add.text(W-200, 40, '下一关(debug)', {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
@@ -833,7 +958,7 @@ class GameScene extends Phaser.Scene {
       aiTimer -= delta/1000;
       if(aiTimer<=0){
         aiMove();
-        if(result && result.startsWith('你赢了')){ advanceOnWin(); }
+        if(result && result.startsWith('你赢了')){ if(!bigClear) bigClear = advanceOnWin(); }
         if(turn==='ai'){ turn='player'; aiTimer=0; }
         this.refresh();
       }
@@ -841,11 +966,27 @@ class GameScene extends Phaser.Scene {
     if(currentCfg){
       this.titleText.setText(stripLevelLabel(currentCfg.title || ('第' + G.big + '大关')) + ' - ' + stripLevelLabel(currentCfg.sub || ''));
     }
-    if(turn==='player') this.hint.setText('轮到你了：先点手牌，再点棋盘');
+    if(turn==='player') this.hint.setText(tutorial && !tutorial.done ? '教学中：按黄色提示出牌' : '轮到你了：先点手牌，再点棋盘');
     else if(turn==='ai') this.hint.setText('AI 思考中...');
     else this.hint.setText('');
     this.scoreAi.setText('AI  ' + score('ai'));
-    this.scoreP.setText('你  ' + score('player'));
+    this.scoreP.setText('?  ' + score('player'));
+
+    // tutorial panel
+    if (this.tutorialPanel) {
+      const showTut = !!(tutorial && !result);
+      this.tutorialPanel.setVisible(showTut);
+      if (showTut) {
+        this.tutorialMsg.setText(tutorial.msg || '');
+        this.tutorialMsg2.setText(tutorial.msg2 || '');
+        let hint = '';
+        if (tutorial.step === 1) hint = '第1步：先出牌。点击下方手牌，再点击中间发光格子。';
+        else if (tutorial.step === 2) hint = '第2步：等待 AI 出牌……';
+        else if (tutorial.step === 3) hint = '第3步：按黄色提示出牌。接触侧数字更大 = 翻转敌方牌颜色。';
+        else if (tutorial.step === 4) hint = '教学完成：继续出牌。';
+        this.tutorialHint.setText(hint);
+      }
+    }
 
     if(result){
       this.resultOverlay.setVisible(true);
@@ -854,8 +995,7 @@ class GameScene extends Phaser.Scene {
         const clearedTitle = bigClear.clearedTitle || ('第' + (bigClear.clearedBig||G.big) + '大关');
         const nextTitle = bigClear.finished ? '全剧情已通关' : ('下一站：第' + (bigClear.nextBig||'') + '大关');
         this.resultText.setText('大关完成！\n' + clearedTitle);
-        this.resultSub.setText(nextTitle + '\n本场战果：' + result + (bigClear.finished ? '' : '\n主将等级已提升，准备迎接下一大关'));
-        if (this.btnNext._label) this.btnNext._label.setText(bigClear.finished ? '返回主菜单' : '进入下一大关');
+        this.resultSub.setText(nextTitle + '\n' + result + (bigClear.finished ? '' : '\n点击进入下一关'));
         this.showBtn(this.btnRetry, false);
         this.showBtn(this.btnNext, true);
         this.btnNext.y = H/2+70; if(this.btnNext._label) this.btnNext._label.y = H/2+70;
@@ -863,7 +1003,7 @@ class GameScene extends Phaser.Scene {
         this.showBtn(this.btnBack, false);
       } else {
         this.resultText.setText(result);
-        this.resultSub.setText(win ? '胜利！进入下一关或重玩' : (result.startsWith('你输了') ? '战败！重新挑战或退出' : '平局！重新挑战或退出'));
+        this.resultSub.setText(win ? '胜利！进入下一关或重玩' : (result.startsWith('你输') ? '战败！重新挑战或退出' : '平局！重新挑战或退出'));
         if (this.btnNext._label) this.btnNext._label.setText('进入下一关');
         this.showBtn(this.btnRetry, !win);
         this.showBtn(this.btnNext, win);
@@ -928,6 +1068,8 @@ class GameScene extends Phaser.Scene {
         this.boardCards[i]=cont;
       }
     }
+    const sug = (tutorial && !tutorial.done) ? tutorialSuggestedMove() : null;
+    const hintCell = sug ? sug.cell : (tutorial ? tutorial.hintCell : null);
     if(selected!==null){
       for(let i=0;i<9;i++){
         if(!board[i]){
@@ -936,6 +1078,10 @@ class GameScene extends Phaser.Scene {
           this.selCellHl.push(hl);
         }
       }
+    } else if (tutorial && !tutorial.done && turn === 'player' && (tutorial.step === 1 || tutorial.step === 3) && hintCell !== null && hintCell !== undefined && !board[hintCell]) {
+      const r = cellRect(hintCell);
+      const hl = this.add.rectangle(r.x+2, r.y+2, r.w-4, r.h-4, 0xfff04d, 0.18).setStrokeStyle(3, 0xfff04d, 0.95).setOrigin(0,0);
+      this.selCellHl.push(hl);
     }
     this.playerHandC.forEach(c=>c.destroy());
     this.playerHandC=[];
@@ -945,14 +1091,21 @@ class GameScene extends Phaser.Scene {
       const x0 = W/2 - (pn*step-6)/2;
       const hy = H - HAND_H - 35;
       for(let i=0;i<pn;i++){
-        const x = x0 + i*step;
-        const cont = makeCard(this, handP[i], 'player', x, hy, HAND_W, HAND_H);
-        if(selected===i){
-          const hl = this.add.rectangle(-4, -4, HAND_W+8, HAND_H+8, 0xffff33, 0.25).setStrokeStyle(3, 0xffff33).setOrigin(0,0);
-          cont.add(hl);
-        }
-        this.playerHandC.push(cont);
+      const x = x0 + i*step;
+      const cont = makeCard(this, handP[i], 'player', x, hy, HAND_W, HAND_H);
+      const sug2 = (tutorial && !tutorial.done) ? tutorialSuggestedMove() : null;
+      const hintHand = sug2 ? sug2.hand : (tutorial ? tutorial.hintHand : null);
+      if (tutorial && !tutorial.done && turn === 'player' && (tutorial.step === 1 || tutorial.step === 3) && hintHand === i && selected !== i) {
+        const hl = this.add.rectangle(-5, -5, HAND_W+10, HAND_H+10).setStrokeStyle(4, 0xfff04d, 0.95).setOrigin(0,0);
+        const tag = this.add.text(HAND_W/2, -18, '推荐', {fontSize:'13px',color:'#ffe066',fontFamily:FONT}).setOrigin(0.5,1);
+        cont.add([hl, tag]);
       }
+      if(selected===i){
+        const hl = this.add.rectangle(-4, -4, HAND_W+8, HAND_H+8, 0xffff33, 0.25).setStrokeStyle(3, 0xffff33).setOrigin(0,0);
+        cont.add(hl);
+      }
+      this.playerHandC.push(cont);
+    }
     }
     this.aiHandC.forEach(c=>c.destroy());
     this.aiHandC=[];

@@ -12,7 +12,7 @@
         "刘备南征零陵，邢道荣自恃勇力出战。"
       ],
       "bgm": "bgm/slow_7.ogg",
-      "image": "level7_1.png"
+      "image": "levels/level7_1.png"
     },
     {
       "type": "battle",
@@ -37,7 +37,7 @@
       "lines": [
         "赵云取桂阳，赵范以嫂相诱，赵云严词拒绝。"
       ],
-      "image": "level7_1.png"
+      "image": "levels/level7_1.png"
     },
     {
       "type": "battle",
@@ -62,7 +62,7 @@
       "lines": [
         "张飞攻武陵，金旋部将巩志倒戈献城。"
       ],
-      "image": "level7_1.png"
+      "image": "levels/level7_1.png"
     },
     {
       "type": "battle",
@@ -87,7 +87,7 @@
       "lines": [
         "关羽战黄忠，魏延斩韩玄献长沙。"
       ],
-      "image": "level7_1.png"
+      "image": "levels/level7_1.png"
     },
     {
       "type": "battle",

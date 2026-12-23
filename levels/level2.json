@@ -10,7 +10,7 @@
         "关羽护送二位嫂嫂退守下邳一带，后被困于土山，孤军与曹军周旋。"
       ],
       "bgm": "bgm/slow_5.ogg",
-      "image": "level2_1.png"
+      "image": "levels/level2_1.png"
     },
     {
       "type": "battle",
@@ -76,7 +76,7 @@
         "关羽提青龙偃月刀奋力冲下山来，连斩数将，却因寡不敌众，只得退回土山。"
       ],
       "bgm": "bgm/slow_4.ogg",
-      "image": "level2_1.png"
+      "image": "levels/level2_1.png"
     },
     {
       "type": "battle",
@@ -142,7 +142,7 @@
         "曹操应允，关羽遂暂入曹营。此后袁绍大将颜良、文丑进兵白马，关羽请战解围。"
       ],
       "bgm": "bgm/slow_6.ogg",
-      "image": "level2_2.png"
+      "image": "levels/level2_2.png"
     },
     {
       "type": "battle",
@@ -206,7 +206,7 @@
         "文丑为颜良报仇，引军再来。关羽策马冲阵，又斩文丑于军前。"
       ],
       "bgm": "bgm/slow_7.ogg",
-      "image": "level2_3.png"
+      "image": "levels/level2_3.png"
     },
     {
       "type": "battle",

@@ -11,7 +11,7 @@
         "于禁、庞德率七军救援樊城，关羽借汉水暴涨水淹七军。"
       ],
       "bgm": "bgm/slow_7.ogg",
-      "image": "level10_1.png"
+      "image": "levels/level10_1.png"
     },
     {
       "type": "battle",
@@ -38,7 +38,7 @@
         "",
         "关羽水淹七军，擒于禁、斩庞德，威震华夏。"
       ],
-      "image": "level10_1.png"
+      "image": "levels/level10_1.png"
     },
     {
       "type": "battle",

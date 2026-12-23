@@ -11,7 +11,7 @@
         "率军深入东吴，陆逊坚守猇亭，避战不出。"
       ],
       "bgm": "bgm/slow_7.ogg",
-      "image": "level11_1.png"
+      "image": "levels/level11_1.png"
     },
     {
       "type": "battle",
@@ -36,7 +36,7 @@
       "lines": [
         "陆逊趁蜀军疲惫，火攻连营七百里，蜀军大乱。"
       ],
-      "image": "level11_1.png"
+      "image": "levels/level11_1.png"
     },
     {
       "type": "battle",
@@ -61,7 +61,7 @@
       "lines": [
         "刘备收拢残兵退守白帝城，赵云率军接应。"
       ],
-      "image": "level11_1.png"
+      "image": "levels/level11_1.png"
     },
     {
       "type": "battle",

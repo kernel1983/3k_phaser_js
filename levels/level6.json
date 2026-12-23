@@ -9,7 +9,7 @@
         "周瑜限诸葛亮三日造箭，诸葛亮以草船借得曹军十万支箭。"
       ],
       "bgm": "bgm/slow_7.ogg",
-      "image": "level6_1.png"
+      "image": "levels/level6_1.png"
     },
     {
       "type": "battle",
@@ -34,7 +34,7 @@
       "lines": [
         "周瑜率水军初战曹军水师，三江口江面战船交锋。"
       ],
-      "image": "level6_2.png"
+      "image": "levels/level6_2.png"
     },
     {
       "type": "battle",
@@ -59,7 +59,7 @@
       "lines": [
         "甘宁率百骑夜袭曹营，扰乱曹军水寨。"
       ],
-      "image": "level6_2.png"
+      "image": "levels/level6_2.png"
     },
     {
       "type": "battle",
@@ -84,7 +84,7 @@
       "lines": [
         "黄盖诈降，火船冲入曹军水寨，赤壁烈焰冲天。"
       ],
-      "image": "level6_2.png"
+      "image": "levels/level6_2.png"
     },
     {
       "type": "battle",
@@ -109,7 +109,7 @@
       "lines": [
         "火攻之后，孙刘联军沿乌林陆路追杀曹军溃兵。"
       ],
-      "image": "level6_2.png"
+      "image": "levels/level6_2.png"
     },
     {
       "type": "battle",
@@ -134,7 +134,7 @@
       "lines": [
         "曹操败走华容道，关羽念旧情义释曹操。"
       ],
-      "image": "level6_2.png"
+      "image": "levels/level6_2.png"
     },
     {
       "type": "battle",

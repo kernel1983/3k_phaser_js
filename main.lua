@@ -301,7 +301,21 @@ local introBg = nil
 local storyBg = nil
 local storyBgCache = {}
 local levelBgs = {}
-local levelBgFiles = { [1] = "level1.png", [2] = "level2.png", [3] = "level3.png", [4] = "level4.png", [5] = "level5.png", [6] = "level6.png", [7] = "level7.png", [8] = "level8.png", [9] = "level9.png", [10] = "level10.png", [11] = "level11.png", [12] = "level12.png", [13] = "level13.png" }
+local levelBgFiles = { 
+    [1] = "levels/level1.png", 
+    [2] = "levels/level2.png",
+    [3] = "levels/level3.png",
+    [4] = "levels/level4.png",
+    [5] = "levels/level5.png",
+    [6] = "levels/level6.png",
+    [7] = "levels/level7.png",
+    [8] = "levels/level8.png",
+    [9] = "levels/level9.png",
+    [10] = "levels/level10.png",
+    [11] = "levels/level11.png",
+    [12] = "levels/level12.png", 
+    [13] = "levels/level13.png"
+}
 local charImgs = {}
 local charAtlas = nil
 local CHAR_ATLAS_CELL = 128

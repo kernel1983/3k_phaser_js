@@ -10,7 +10,7 @@
         "关羽一行来到东岭关，守将孔秀拦路索要通关文书。"
       ],
       "bgm": "bgm/slow_1.ogg",
-      "image": "level3_1.png"
+      "image": "levels/level3_1.png"
     },
     {
       "type": "battle",
@@ -67,7 +67,7 @@
       "lines": [
         "洛阳太守韩福与牙将孟坦设伏，关羽力斩二将。"
       ],
-      "image": "level3_1.png"
+      "image": "levels/level3_1.png"
     },
     {
       "type": "battle",
@@ -117,7 +117,7 @@
       "lines": [
         "汜水关守将卞喜假意设宴，暗藏刀斧手，被关羽识破。"
       ],
-      "image": "level3_1.png"
+      "image": "levels/level3_1.png"
     },
     {
       "type": "battle",
@@ -174,7 +174,7 @@
       "lines": [
         "荥阳太守王植欲放火烧馆驿，关羽连夜突围斩王植。"
       ],
-      "image": "level3_1.png"
+      "image": "levels/level3_1.png"
     },
     {
       "type": "battle",
@@ -231,7 +231,7 @@
       "lines": [
         "关羽抵达黄河渡口，守将秦琪拒不放行，被关羽斩杀。"
       ],
-      "image": "level3_1.png"
+      "image": "levels/level3_1.png"
     },
     {
       "type": "battle",

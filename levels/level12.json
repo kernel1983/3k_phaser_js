@@ -14,7 +14,7 @@
         "出祁山，收服姜维，得一大将。"
       ],
       "bgm": "bgm/slow_2.ogg",
-      "image": "level12_1.png"
+      "image": "levels/level12_1.png"
     },
     {
       "type": "battle",
@@ -39,7 +39,7 @@
       "lines": [
         "马谡失守街亭，北伐受挫，诸葛亮挥泪斩马谡。"
       ],
-      "image": "level12_1.png"
+      "image": "levels/level12_1.png"
     },
     {
       "type": "battle",
@@ -64,7 +64,7 @@
       "lines": [
         "曹操病逝，曹魏政局动荡，天下格局生变。"
       ],
-      "image": "level12_1.png"
+      "image": "levels/level12_1.png"
     },
     {
       "type": "battle",
@@ -89,7 +89,7 @@
       "lines": [
         "诸葛亮屯兵五丈原，与司马懿对峙，星落秋风。"
       ],
-      "image": "level12_1.png"
+      "image": "levels/level12_1.png"
     },
     {
       "type": "battle",

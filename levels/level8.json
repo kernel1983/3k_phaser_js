@@ -11,7 +11,7 @@
         "法正、张松暗献西川地图，刘备决意入蜀。"
       ],
       "bgm": "bgm/slow_7.ogg",
-      "image": "level8_1.png"
+      "image": "levels/level8_1.png"
     },
     {
       "type": "battle",
@@ -36,7 +36,7 @@
       "lines": [
         "刘备驻军葭萌关，抵御张鲁军南下。"
       ],
-      "image": "level8_1.png"
+      "image": "levels/level8_1.png"
     },
     {
       "type": "battle",
@@ -61,7 +61,7 @@
       "lines": [
         "刘备军沿涪水推进，与刘璋军前哨交战。"
       ],
-      "image": "level8_1.png"
+      "image": "levels/level8_1.png"
     },
     {
       "type": "battle",
@@ -86,7 +86,7 @@
       "lines": [
         "庞统中伏，殒命落凤坡，刘备军悲痛退守。"
       ],
-      "image": "level8_1.png"
+      "image": "levels/level8_1.png"
     },
     {
       "type": "battle",
@@ -111,7 +111,7 @@
       "lines": [
         "刘备军强攻雒城，张任死守，战况惨烈。"
       ],
-      "image": "level8_1.png"
+      "image": "levels/level8_1.png"
     },
     {
       "type": "battle",

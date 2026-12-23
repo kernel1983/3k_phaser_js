@@ -10,7 +10,7 @@
         "刘备奉曹操之命南下讨伐袁术，于徐州南面山寨遭遇纪灵拦路。"
       ],
       "bgm": "bgm/slow_6.ogg",
-      "image": "level1_1.png"
+      "image": "levels/level1_1.png"
     },
     {
       "type": "battle",
@@ -37,7 +37,7 @@
         "刘备军攻至寿春，袁术亲自率军固守，企图负隅顽抗。"
       ],
       "bgm": "bgm/slow_1.ogg",
-      "image": "level1_2.png"
+      "image": "levels/level1_2.png"
     },
     {
       "type": "battle",

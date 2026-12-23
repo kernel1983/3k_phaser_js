@@ -14,7 +14,7 @@
         "诸葛亮初出茅庐，于博望坡以火攻大破夏侯惇。"
       ],
       "bgm": "bgm/slow_6.ogg",
-      "image": "level5_1.png"
+      "image": "levels/level5_1.png"
     },
     {
       "type": "battle",
@@ -76,7 +76,7 @@
       "lines": [
         "曹军再犯新野，诸葛亮火烧新野，掩护百姓撤离。"
       ],
-      "image": "level5_1.png"
+      "image": "levels/level5_1.png"
     },
     {
       "type": "battle",
@@ -101,7 +101,7 @@
       "lines": [
         "刘备军于长坂坡被曹军追上，赵云单骑救主，张飞据水断桥。"
       ],
-      "image": "level5_3.png"
+      "image": "levels/level5_3.png"
     },
     {
       "type": "battle",

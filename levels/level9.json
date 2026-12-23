@@ -12,7 +12,7 @@
         "张飞生擒严颜，感其忠义而释之，严颜归降。"
       ],
       "bgm": "bgm/slow_7.ogg",
-      "image": "level9_1.png"
+      "image": "levels/level9_1.png"
     },
     {
       "type": "battle",
@@ -37,7 +37,7 @@
       "lines": [
         "刘备军分兵平定益州南部诸郡。"
       ],
-      "image": "level9_1.png"
+      "image": "levels/level9_1.png"
     },
     {
       "type": "battle",
@@ -62,7 +62,7 @@
       "lines": [
         "诸葛亮设计诱张任出战，金雁桥设伏，终克雒城。"
       ],
-      "image": "level9_1.png"
+      "image": "levels/level9_1.png"
     },
     {
       "type": "battle",
@@ -87,7 +87,7 @@
       "lines": [
         "马超归降刘备，成都震动。"
       ],
-      "image": "level9_1.png"
+      "image": "levels/level9_1.png"
     },
     {
       "type": "battle",
@@ -112,7 +112,7 @@
       "lines": [
         "刘备军围成都，简雍入城劝降刘璋，益州平定。"
       ],
-      "image": "level9_1.png"
+      "image": "levels/level9_1.png"
     },
     {
       "type": "battle",

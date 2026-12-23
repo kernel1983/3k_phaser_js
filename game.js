@@ -835,7 +835,7 @@ class GameScene extends Phaser.Scene {
   preload(){
     const big = G && Number(G.big) || 1;
     const key = 'levelBg' + big;
-    if (!this.textures.exists(key)) this.load.image(key, `level${big}.png`);
+    if (!this.textures.exists(key)) this.load.image(key, `levels/level${big}.png`);
   }
   create(){
     introEnglish = false;

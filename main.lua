@@ -1,4 +1,3 @@
-local CardsData = require("cards_data")
 local Levels = require("levels")
 
 local DEBUG = rawget(_G, "DEBUG_MODE") == true
@@ -231,13 +230,22 @@ local function fallbackCard(name, lvl)
     }
 end
 
-local function cardAt(name, lvl)
+local function cardAt(name, lvl, pack)
     lvl = math.min(10, math.max(1, lvl))
-    local src = (CardsData[name] and CardsData[name][lvl]) or fallbackCard(name, lvl)
+    local stats = pack and pack.cardStats and pack.cardStats[name]
+    local src = (stats and stats[tostring(lvl)]) or fallbackCard(name, lvl)
     local c = {}
     for k, v in pairs(src) do c[k] = v end
     c._frame = math.random(8)
     return c
+end
+
+-- A battle roster entry may be either "武将名" or {name = "武将名", level = 5}.
+local function rosterCard(entry)
+    if type(entry) == "table" then
+        return entry.name, entry.level
+    end
+    return entry, nil
 end
 
 -- state
@@ -509,6 +517,33 @@ local function loadCJK(size)
     return love.graphics.newFont(size)
 end
 
+local function loadBoldCJK(size)
+    local bundled = {"msyhbd.ttc", "simhei.ttf", "NotoSansSC-Bold.otf", "NotoSerifSC-Bold.otf"}
+    for _, name in ipairs(bundled) do
+        if love.filesystem.getInfo(name) then
+            local ok, f = pcall(love.graphics.newFont, name, size)
+            if ok and f then return f end
+        end
+    end
+    local dirs = {
+        (os.getenv("WINDIR") or "C:/Windows") .. "/Fonts",
+        "/usr/share/fonts", "/usr/local/share/fonts",
+    }
+    local names = {"msyhbd.ttc", "simhei.ttf", "NotoSansCJK-Bold.ttc", "NotoSansSC-Bold.otf", "NotoSerifCJK-Bold.ttc"}
+    for _, dir in ipairs(dirs) do
+        if love.filesystem.mount(dir, "boldfonts") then
+            for _, name in ipairs(names) do
+                local path = "boldfonts/" .. name
+                if love.filesystem.getInfo(path) then
+                    local ok, f = pcall(love.graphics.newFont, path, size)
+                    if ok and f then return f end
+                end
+            end
+        end
+    end
+    return loadCJK(size)
+end
+
 local function cellRect(i)
     local col = (i - 1) % 3
     local row = math.floor((i - 1) / 3)
@@ -636,7 +671,8 @@ local function newMatch()
         end
         if valid then
             local already = false
-            for _, name in ipairs(names) do
+            for _, entry in ipairs(names) do
+                local name = rosterCard(entry)
                 if name == selectedFemale then already = true break end
             end
             if not already then
@@ -645,9 +681,14 @@ local function newMatch()
         end
     end
     handP, handA = {}, {}
-    for _, name in ipairs(names) do handP[#handP + 1] = cardAt(name, cardLevel(name, G)) end
-    for _, name in ipairs(currentCfg.enemies) do
-        local c = cardAt(name, enemyLevel(name, G))
+    local pack = currentPack(G)
+    for _, entry in ipairs(names) do
+        local name, level = rosterCard(entry)
+        handP[#handP + 1] = cardAt(name, level or cardLevel(name, G), pack)
+    end
+    for _, entry in ipairs(currentCfg.enemies) do
+        local name, level = rosterCard(entry)
+        local c = cardAt(name, level or enemyLevel(name, G), pack)
         local ov = currentCfg.enemyStats and currentCfg.enemyStats[name]
         if ov then
             c.top, c.bottom, c.left, c.right = ov.top, ov.bottom, ov.left, ov.right
@@ -1539,7 +1580,7 @@ function love.load()
     fontNum = love.graphics.newFont(16)
     fontName = loadCJK(14)
     fontUI = loadCJK(18)
-    fontTitle = loadCJK(44)
+    fontTitle = loadBoldCJK(48)
     fontSmall = loadCJK(10)
     local vok, vdata = pcall(love.filesystem.read, "volume.txt")
     if vok and vdata then
@@ -1609,8 +1650,16 @@ function drawScene()
             love.graphics.draw(introBg, 0, 0, 0, W / introBg:getWidth(), H / introBg:getHeight())
         end
         love.graphics.setFont(fontTitle)
-        love.graphics.setColor(0.6, 0.8, 1)
-        love.graphics.printf(isEnglish() and "Three Kingdoms: Nine States" or "三国九州", 0, 120, W, "center")
+        local titleText = isEnglish() and "Three Kingdoms: Nine States" or "三国九州"
+        local titleX = (W - fontTitle:getWidth(titleText)) / 2
+        love.graphics.setColor(0.08, 0.04, 0.02, 0.95)
+        love.graphics.print(titleText, titleX + 2, 127)
+        love.graphics.setColor(0.27, 0.13, 0.04, 1)
+        for _, offset in ipairs({{-1,0},{1,0},{0,-1},{0,1},{-1,-1},{1,-1},{-1,1},{1,1}}) do
+            love.graphics.print(titleText, titleX + offset[1], 120 + offset[2])
+        end
+        love.graphics.setColor(0.97, 0.84, 0.52, 1)
+        love.graphics.print(titleText, titleX, 120)
         if DEBUG then
             love.graphics.setFont(fontName)
             love.graphics.setColor(0.7, 0.8, 0.7)
@@ -1839,7 +1888,7 @@ function drawScene()
     if tutorial and not result then
         local panelW = math.min(860, W - 40)
         local panelH = (tutorial.step == 4) and 118 or 132
-        local px, py = W / 2 - panelW / 2, H - panelH - 34
+        local px, py = W / 2 - panelW / 2, 18
         love.graphics.setColor(0, 0, 0, 0.72)
         roundRect("fill", px, py, panelW, panelH, 10)
         love.graphics.setColor(0.95, 0.82, 0.35)

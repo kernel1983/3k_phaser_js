@@ -130,14 +130,20 @@ function cardLevel(name){
 }
 function cardAt(name, level){
   const lvl = Math.max(1, Math.min(10, Number(level) || 1));
-  const rows = typeof CARD_DATA !== 'undefined' && CARD_DATA[name];
-  const source = rows && rows[lvl - 1];
+  const pack = currentPack();
+  const rows = pack && pack.cardStats && pack.cardStats[name];
+  const source = rows && rows[String(lvl)];
   if (source) return { ...source };
   let hash = 7;
   for (const ch of String(name)) hash = (hash * 131 + ch.charCodeAt(0)) % 1000003;
   const base = 2 + (hash % 4) + Math.floor(lvl / 2);
   const side = seed => Math.max(1, Math.min(10, base + (Math.floor(hash / seed) % 3) - 1));
   return { name, level:lvl, top:side(1), left:side(7), right:side(13), bottom:side(29), element:'None' };
+}
+function rosterCard(entry){
+  return (entry && typeof entry === 'object' && !Array.isArray(entry))
+    ? { name:entry.name, level:entry.level }
+    : { name:entry, level:undefined };
 }
 function enemyLevel(){ return 1; }
 function updateWindowTitle(sceneName){
@@ -165,18 +171,42 @@ function loadLevelPack(big, onLoad){
     if (onLoad) onLoad(window.LEVEL_PACKS[id]);
     return;
   }
-  const script = document.createElement('script');
-  script.src = `level${id}.js`;
-  script.async = true;
-  script.onload = ()=>{
-    if (window.LEVEL_PACKS && window.LEVEL_PACKS[id]) {
-      if (onLoad) onLoad(window.LEVEL_PACKS[id]);
-    } else {
-      console.error(`Level pack ${id} did not register itself.`);
-    }
-  };
-  script.onerror = ()=>console.error(`Failed to load level${id}.js`);
-  document.head.appendChild(script);
+  Promise.all([
+    fetch(`levels/level${id}.json`).then(response=>{
+      if (!response.ok) throw new Error(`level${id}.json: HTTP ${response.status}`);
+      return response.json();
+    }),
+    fetch('levels/card_stats.json').then(response=>{
+      if (!response.ok) throw new Error(`card_stats.json: HTTP ${response.status}`);
+      return response.json();
+    })
+  ])
+    .then(([data, cardStats])=>{
+      if (!data || !Array.isArray(data.stages)) throw new Error(`Invalid level${id}.json`);
+      const firstStory = data.stages.findIndex(stage=>stage.type !== 'battle' && stage.enemies === undefined);
+      const storyStage = firstStory >= 0 ? data.stages[firstStory] : null;
+      const battles = data.stages.filter(stage=>stage.type === 'battle' || (!stage.type && Array.isArray(stage.enemies)));
+      const pack = {
+        big: data.big || id,
+        title: data.title || `第${id}大关`,
+        cardStats,
+        story: storyStage ? (storyStage.lines || []).join('\n') : '',
+        storyImage: storyStage && (storyStage.image || storyStage.background || storyStage.bg),
+        smalls: battles.map(stage=>({
+          sub: stage.sub || '',
+          player: stage.player,
+          enemies: stage.enemies || [],
+          enemyStats: stage.enemyStats,
+          female: stage.female,
+          bgm: stage.bgm,
+          bgms: stage.bgms
+        }))
+      };
+      window.LEVEL_PACKS = window.LEVEL_PACKS || {};
+      window.LEVEL_PACKS[id] = pack;
+      if (onLoad) onLoad(pack);
+    })
+    .catch(error=>console.error(`Failed to load levels/level${id}.json:`, error));
 }
 
 function isTutorialBattle(){
@@ -276,10 +306,14 @@ function newMatch(){
     currentCfg = levelConfig(1);
   }
   let playerNames = (currentCfg.player && currentCfg.player.length) ? currentCfg.player : ['刘备','关羽','张飞','朱灵','路招'];
-  handP = playerNames.map(name => cardAt(name, cardLevel(name)));
-  handA = currentCfg.enemies.map(n => {
-    const c = cardAt(n, cardLevel(n));
-    const ov = currentCfg.enemyStats && currentCfg.enemyStats[n];
+  handP = playerNames.map(entry => {
+    const {name, level} = rosterCard(entry);
+    return cardAt(name, level || cardLevel(name));
+  });
+  handA = currentCfg.enemies.map(entry => {
+    const {name, level} = rosterCard(entry);
+    const c = cardAt(name, level || cardLevel(name));
+    const ov = currentCfg.enemyStats && currentCfg.enemyStats[name];
     if (ov) {
       if (ov.level) c.level = ov.level;
       if (ov.top !== undefined) c.top = ov.top;
@@ -668,7 +702,16 @@ class IntroScene extends Phaser.Scene {
     //const g = this.add.graphics(); g.fillStyle(0x000000,0.35); g.fillRect(0,0,W,H);
     this.introTexts = [];
     this.registerIntroText = (obj, zh, en)=>{ this.introTexts.push({obj, zh, en}); return obj; };
-    const title = this.add.text(W/2, 120, uiText('三国九州','Three Kingdoms: Nine States'), {fontSize:'44px',color:'#9cf',fontFamily:FONT}).setOrigin(0.5,0);
+    const title = this.add.text(W/2, 112, uiText('三国九州','Three Kingdoms: Nine States'), {
+      fontSize: MOBILE ? '54px' : '58px',
+      color: '#f7dc91',
+      fontFamily: '"Microsoft YaHei","SimHei","Noto Serif CJK SC",serif',
+      fontStyle: 'bold',
+      stroke: '#46230d',
+      strokeThickness: 8,
+      shadow: { offsetX: 0, offsetY: 5, color: '#160d08', blur: 10, fill: true }
+    }).setOrigin(0.5,0);
+    title.setTint(0xffe7a3, 0xd5a94c, 0xffe7a3, 0xd5a94c);
     this.registerIntroText(title, '三国九州', 'Three Kingdoms: Nine States');
     const muteBtn = styleButton(this.add.rectangle(W-60, 90, 90, 30, BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
     const muteTxt = this.add.text(W-60, 90, '', {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
@@ -789,13 +832,24 @@ class IntroScene extends Phaser.Scene {
 // ---- Game Scene ----
 class GameScene extends Phaser.Scene {
   constructor(){ super('GameScene'); }
+  preload(){
+    const big = G && Number(G.big) || 1;
+    const key = 'levelBg' + big;
+    if (!this.textures.exists(key)) this.load.image(key, `level${big}.png`);
+  }
   create(){
     introEnglish = false;
     this.sound.stopByKey('introBgm');
     if(!G) { G = defaultG(); saveGame(); }
     updateWindowTitle('GameScene');
     this.cameras.main.setBackgroundColor('#0b140d');
-    const bg = this.add.graphics(); bg.fillStyle(0x09140c,1); bg.fillRect(0,0,W,H);
+    const bgKey = 'levelBg' + (G && Number(G.big) || 1);
+    if (this.textures.exists(bgKey)) {
+      this.add.image(W/2, H/2, bgKey).setDisplaySize(W, H).setDepth(-10);
+    } else {
+      const bg = this.add.graphics().setDepth(-10);
+      bg.fillStyle(0x09140c,1); bg.fillRect(0,0,W,H);
+    }
     this.titleText = this.add.text(20,8,'',{fontSize:'16px',color:'#9cf',fontFamily:FONT}).setShadow(0,0,'#666666',4,true,true).setStroke('#666666',2);
     this.scoreAi = this.add.text(MOBILE ? 20 : 40, MOBILE ? 150 : 160,'',{fontSize:'18px',color:'#f44',fontFamily:FONT}).setVisible(!!DEBUG);
     this.scoreP = this.add.text(MOBILE ? W-120 : 880, MOBILE ? H-160 : 610,'',{fontSize:'18px',color:'#459',fontFamily:FONT}).setVisible(!!DEBUG);
@@ -805,11 +859,11 @@ class GameScene extends Phaser.Scene {
 
     // tutorial overlay (1-1)
     this.tutorialPanel = this.add.container(0,0).setDepth(120).setVisible(false);
-    const tpBg = this.add.rectangle(W/2, H-66, Math.min(900,W-40)-12, 104, 0x000000, 0.72).setOrigin(0.5,0.5).setStrokeStyle(2, 0xf2d16b);
-    this.tutorialTitle = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, H-112, '新手教学', {fontSize:'18px',color:'#ffe066',fontFamily:FONT}).setOrigin(0,0);
-    this.tutorialMsg = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, H-86, '', {fontSize:'16px',color:'#ffffff',fontFamily:FONT,wordWrap:{width:Math.min(900,W-40)-32}}).setOrigin(0,0);
-    this.tutorialMsg2 = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, H-62, '', {fontSize:'14px',color:'#d8ebff',fontFamily:FONT,wordWrap:{width:Math.min(900,W-40)-32}}).setOrigin(0,0);
-    this.tutorialHint = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, H-40, '', {fontSize:'13px',color:'#f2e08a',fontFamily:FONT,wordWrap:{width:Math.min(900,W-40)-32}}).setOrigin(0,0);
+    const tpBg = this.add.rectangle(W/2, 66, Math.min(900,W-40)-12, 104, 0x000000, 0.72).setOrigin(0.5,0.5).setStrokeStyle(2, 0xf2d16b);
+    this.tutorialTitle = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, 20, '新手教学', {fontSize:'18px',color:'#ffe066',fontFamily:FONT}).setOrigin(0,0);
+    this.tutorialMsg = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, 46, '', {fontSize:'16px',color:'#ffffff',fontFamily:FONT,wordWrap:{width:Math.min(900,W-40)-32}}).setOrigin(0,0);
+    this.tutorialMsg2 = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, 70, '', {fontSize:'14px',color:'#d8ebff',fontFamily:FONT,wordWrap:{width:Math.min(900,W-40)-32}}).setOrigin(0,0);
+    this.tutorialHint = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, 92, '', {fontSize:'13px',color:'#f2e08a',fontFamily:FONT,wordWrap:{width:Math.min(900,W-40)-32}}).setOrigin(0,0);
     this.tutorialPanel.add([tpBg,this.tutorialTitle,this.tutorialMsg,this.tutorialMsg2,this.tutorialHint]);
     const dbg = styleButton(this.add.rectangle(W-200, 40, 150, 36, BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
     bindButtonHover(dbg);
@@ -1154,10 +1208,10 @@ function makeCard(scene, card, owner, x, y, w, h){
 
   const name = scene.add.text(8,5, card.name, {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0,0);
   const numStyle = {fontSize:'20px',color:'#fff399',fontFamily:FONT,stroke:'#000000',strokeThickness:3};
-  const topT = scene.add.text(panelX + panelW/2, panelY + 2, numText(card.top), numStyle).setOrigin(0.5,0);
-  const leftT = scene.add.text(panelX + 4, panelY + panelH/2, numText(card.left), numStyle).setOrigin(0,0.5);
-  const rightT = scene.add.text(panelX + panelW - 4, panelY + panelH/2, numText(card.right), numStyle).setOrigin(1,0.5);
-  const bottomT = scene.add.text(panelX + panelW/2, panelY + panelH - 2, numText(card.bottom), numStyle).setOrigin(0.5,1);
+  const topT = scene.add.text(w/2, 0, numText(card.top), numStyle).setOrigin(0.5,0);
+  const leftT = scene.add.text(0, h/2, numText(card.left), numStyle).setOrigin(0,0.5);
+  const rightT = scene.add.text(w, h/2, numText(card.right), numStyle).setOrigin(1,0.5);
+  const bottomT = scene.add.text(w/2, h, numText(card.bottom), numStyle).setOrigin(0.5,1);
   const lvl = scene.add.text(6, h-22, 'Lv'+card.level, {fontSize:'12px',color:'#b0bcb0',fontFamily:FONT}).setOrigin(0,0);
   cont.add([name,topT,leftT,rightT,bottomT,lvl]);
   return cont;

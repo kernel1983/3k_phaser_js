@@ -378,12 +378,12 @@ function placeCard(owner, handIdx, cellIdx){
   }
   selected = null;
 
-    // tutorial progression (1-1 only)
+        // tutorial progression (1-1 only)
   if (tutorial && !tutorial.done) {
     if (tutorial.step === 1 && owner === 'player') {
       tutorial.step = 2;
-      tutorial.msg = '教学：AI 即将出牌。观察 AI 出牌后，学习如何翻转对方的牌。';
-      tutorial.msg2 = '第2步：等待 AI 出牌，然后选择能翻转 AI 卡牌的手牌。';
+      tutorial.msg = '很好！你已经学会出牌了。现在轮到 AI 出一张牌。';
+      tutorial.msg2 = '下一步我会提示你：把牌放到 AI 牌旁边，用更大的数字把它翻过来。';
       tutorial.hintHand = null;
       tutorial.hintCell = null;
       tutorial.targetCell = null;
@@ -393,19 +393,19 @@ function placeCard(owner, handIdx, cellIdx){
       tutorial.hintHand = sug ? sug.hand : 0;
       tutorial.hintCell = sug ? sug.cell : null;
       tutorial.targetCell = sug ? sug.target : null;
-      tutorial.msg = '教学：现在轮到你出牌，试着翻转 AI 的卡牌。';
-      tutorial.msg2 = '第3步：把提示手牌放到提示位置，比较相邻两侧的数字。';
+      tutorial.msg = '现在轮到你：把牌放到 AI 牌旁边。';
+      tutorial.msg2 = '规则：接触的那一侧，你的数字比 AI 大，就会翻转它的牌面颜色。';
     } else if (tutorial.step === 3 && owner === 'player') {
       if (flippedAny) {
         tutorial.step = 4;
         tutorial.flipped = true;
-        tutorial.msg = '教学完成：你已经学会出牌和翻转卡牌。';
-        tutorial.msg2 = '继续完成本关，击败敌方全部卡牌。';
+        tutorial.msg = '翻转成功！你贴着 AI 牌的那一侧数字更大，所以它变成了你的颜色。';
+        tutorial.msg2 = '教学完成：出牌后比较相邻数字，大的一方翻转对方。继续出牌吧！';
         if (G) { G.tutorial1Done = true; saveGame(); }
         tutorial.done = true;
       } else {
-        tutorial.msg = '教学：选择手牌并放到棋盘空格中。';
-        tutorial.msg2 = '相邻方向的数字较大时，可以翻转对方卡牌。';
+        tutorial.msg = '这一步没有翻转。把手牌放到 AI 牌旁边，并让接触的一侧数字更大。';
+        tutorial.msg2 = '提示：看黄色高亮的格子和手牌。';
         const sug = tutorialSuggestedMove();
         if (sug) { tutorial.hintHand = sug.hand; tutorial.hintCell = sug.cell; tutorial.targetCell = sug.target; }
       }
@@ -1208,10 +1208,11 @@ function makeCard(scene, card, owner, x, y, w, h){
 
   const name = scene.add.text(8,5, card.name, {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0,0);
   const numStyle = {fontSize:'20px',color:'#fff399',fontFamily:FONT,stroke:'#000000',strokeThickness:3};
-  const topT = scene.add.text(w/2, 0, numText(card.top), numStyle).setOrigin(0.5,0);
-  const leftT = scene.add.text(0, h/2, numText(card.left), numStyle).setOrigin(0,0.5);
-  const rightT = scene.add.text(w, h/2, numText(card.right), numStyle).setOrigin(1,0.5);
-  const bottomT = scene.add.text(w/2, h, numText(card.bottom), numStyle).setOrigin(0.5,1);
+  // Numbers on card edges (Lua reference: top at y, left at x, right at x+w-width, bottom at y+h-fontH)
+  const topT = scene.add.text(Math.floor(w/2), 0, numText(card.top), numStyle).setOrigin(0.5,0);
+  const leftT = scene.add.text(0, Math.floor(h/2), numText(card.left), numStyle).setOrigin(0,0.5);
+  const rightT = scene.add.text(w, Math.floor(h/2), numText(card.right), numStyle).setOrigin(1,0.5);
+  const bottomT = scene.add.text(Math.floor(w/2), h, numText(card.bottom), numStyle).setOrigin(0.5,1);
   const lvl = scene.add.text(6, h-22, 'Lv'+card.level, {fontSize:'12px',color:'#b0bcb0',fontFamily:FONT}).setOrigin(0,0);
   cont.add([name,topT,leftT,rightT,bottomT,lvl]);
   return cont;

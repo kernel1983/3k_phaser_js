@@ -85,9 +85,84 @@ const LANG_KEY = 'tt3k_lang';
 let lang = (()=>{ try { const v = localStorage.getItem(LANG_KEY); return (v==='zh'||v==='en') ? v : null; } catch(e){ return null; } })();
 let langChoosing = !lang;
 let introEnglish = false;
-function saveLang(v){ lang = (v==='en'?'en':'zh'); langChoosing = false; try { localStorage.setItem(LANG_KEY, lang); } catch(e){} }
+function saveLang(v){ lang = (v==='en'?'en':'zh'); langChoosing = false; try { localStorage.setItem(LANG_KEY, lang); } catch(e){} refreshWalletHuds(); }
 function isEnglish(){ const en = (lang === 'en'); return introEnglish ? !en : en; }
 function uiText(zh, en){ return isEnglish() ? en : zh; }
+
+// Wallet / gas HUD (shown when the page supplies window.tt3kAuth)
+const WALLET_HUD_REFRESH = [];
+function refreshWalletHuds(){ for (const fn of WALLET_HUD_REFRESH) { try { fn(); } catch(e){} } }
+function getAuthInfo(){
+  try { return (typeof window !== 'undefined' && window.tt3kAuth) ? window.tt3kAuth : null; }
+  catch(e){ return null; }
+}
+function formatWeiToEth(hexWei){
+  try {
+    const wei = BigInt(hexWei);
+    const whole = wei / 1000000000000000000n;
+    const frac = (wei % 1000000000000000000n).toString().padStart(18, '0').slice(0, 4);
+    return whole.toString() + '.' + frac;
+  } catch(e){ return null; }
+}
+async function fetchEthBalance(address, rpcUrl, rpcProvider){
+  if (!address) return null;
+  if (rpcProvider && typeof rpcProvider.send === 'function') {
+    try {
+      const res = await rpcProvider.send({ method:'eth_getBalance', params:[address, 'latest'] });
+      const val = formatWeiToEth(res && res.result !== undefined ? res.result : res);
+      if (val !== null) return val;
+    } catch(e){}
+  }
+  if (!rpcUrl) return null;
+  try {
+    const resp = await fetch(rpcUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc:'2.0', id:1, method:'eth_getBalance', params:[address, 'latest'] })
+    });
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    return formatWeiToEth(json && json.result);
+  } catch(e){ return null; }
+}
+function addWalletHud(scene, opts){
+  const auth = getAuthInfo();
+  if (!auth) return null;
+  const o = opts || {};
+  const address = auth.address || auth.wallet || '';
+  const net = auth.network || {};
+  const rpcUrl = net.rpcUrl || '';
+  const rpcProvider = auth.rpcProvider || null;
+  const netLabel = net.id === 'local' ? 'Local 8545' : (net.id === 'testnet' ? 'Base Sepolia' : (net.label || ''));
+  const hud = scene.add.container(o.x !== undefined ? o.x : 12, o.y !== undefined ? o.y : 6).setDepth(o.depth !== undefined ? o.depth : 150);
+  const bg = scene.add.rectangle(0, 0, o.width || 400, 44, 0x000000, 0.65).setOrigin(0,0).setStrokeStyle(1, 0x667766);
+  const addrTxt = scene.add.text(8, 4, '', {fontSize:'12px', color:'#a8e6a8', fontFamily:FONT}).setOrigin(0,0);
+  const gasTxt = scene.add.text(8, 23, '', {fontSize:'12px', color:'#ffe066', fontFamily:FONT}).setOrigin(0,0);
+  hud.add([bg, addrTxt, gasTxt]);
+  let ethBalance = null;
+  const syncTexts = ()=>{
+    addrTxt.setText(uiText('钱包：', 'Wallet: ') + (address || uiText('(未获取到钱包地址)', '(no wallet address)')));
+    const suffix = netLabel ? (' (' + netLabel + ')') : '';
+    gasTxt.setText(uiText('Gas：', 'Gas: ') + (ethBalance !== null ? (ethBalance + ' ETH') : '-- ETH') + suffix);
+  };
+  const refreshBalance = async ()=>{
+    if (!address || (!rpcUrl && !rpcProvider)) { syncTexts(); return; }
+    const val = await fetchEthBalance(address, rpcUrl, rpcProvider);
+    if (!scene.scene || !scene.scene.isActive()) return;
+    ethBalance = val;
+    syncTexts();
+  };
+  WALLET_HUD_REFRESH.push(syncTexts);
+  syncTexts();
+  refreshBalance();
+  const timer = scene.time.addEvent({ delay: 15000, loop: true, callback: refreshBalance });
+  scene.events.once('shutdown', ()=>{
+    if (timer) timer.remove();
+    const i = WALLET_HUD_REFRESH.indexOf(syncTexts);
+    if (i >= 0) WALLET_HUD_REFRESH.splice(i, 1);
+  });
+  return hud;
+}
 let board = [];
 let handP = [], handA = [];
 let turn = 'player';
@@ -691,6 +766,7 @@ class IntroScene extends Phaser.Scene {
   create(){
     introEnglish = false;
     updateWindowTitle('IntroScene');
+    addWalletHud(this, { depth: 150 });
     if (this.cache.audio.exists('introBgm')) {
       this.bgm = this.sound.add('introBgm', { loop: true, volume: 1 });
       try { this.bgm.play(); } catch(e){}
@@ -787,6 +863,7 @@ class IntroScene extends Phaser.Scene {
       introEnglish = !!this.ctrlKey.isDown;
       for (const t of this.introTexts) t.obj.setText(uiText(t.zh, t.en));
       refreshMuteTxt();
+      refreshWalletHuds();
       if (this.settings && this.settings.refreshLabels) this.settings.refreshLabels();
     };
     this.input.keyboard.on('keydown-CTRL', this.refreshIntroLanguage);
@@ -850,20 +927,22 @@ class GameScene extends Phaser.Scene {
       const bg = this.add.graphics().setDepth(-10);
       bg.fillStyle(0x09140c,1); bg.fillRect(0,0,W,H);
     }
-    this.titleText = this.add.text(20,8,'',{fontSize:'16px',color:'#9cf',fontFamily:FONT}).setShadow(0,0,'#666666',4,true,true).setStroke('#666666',2);
+    const walletHud = addWalletHud(this, { depth: 150 });
+    const hudOffsetY = walletHud ? 44 : 0;
+    this.titleText = this.add.text(20,8+hudOffsetY,'',{fontSize:'16px',color:'#9cf',fontFamily:FONT}).setShadow(0,0,'#666666',4,true,true).setStroke('#666666',2);
     this.scoreAi = this.add.text(MOBILE ? 20 : 40, MOBILE ? 150 : 160,'',{fontSize:'18px',color:'#f44',fontFamily:FONT}).setVisible(!!DEBUG);
     this.scoreP = this.add.text(MOBILE ? W-120 : 880, MOBILE ? H-160 : 610,'',{fontSize:'18px',color:'#459',fontFamily:FONT}).setVisible(!!DEBUG);
-        this.hint = this.add.text(20,34,'',{fontSize:'16px',color:'#fff',fontFamily:FONT});
+        this.hint = this.add.text(20,34+hudOffsetY,'',{fontSize:'16px',color:'#fff',fontFamily:FONT});
     // this.footer = this.add.text(20,H-22,'基本规则：相邻数字大者翻牌 | R = 重新开始 | ESC = 退出确认',{fontSize:'14px',color:'#b0bcb0',fontFamily:FONT});
     // if(MOBILE) this.footer.setVisible(false);
 
     // tutorial overlay (1-1)
     this.tutorialPanel = this.add.container(0,0).setDepth(120).setVisible(false);
-    const tpBg = this.add.rectangle(W/2, 66, Math.min(900,W-40)-12, 104, 0x000000, 0.72).setOrigin(0.5,0.5).setStrokeStyle(2, 0xf2d16b);
-    this.tutorialTitle = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, 20, '新手教学', {fontSize:'18px',color:'#ffe066',fontFamily:FONT}).setOrigin(0,0);
-    this.tutorialMsg = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, 46, '', {fontSize:'16px',color:'#ffffff',fontFamily:FONT,wordWrap:{width:Math.min(900,W-40)-32}}).setOrigin(0,0);
-    this.tutorialMsg2 = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, 70, '', {fontSize:'14px',color:'#d8ebff',fontFamily:FONT,wordWrap:{width:Math.min(900,W-40)-32}}).setOrigin(0,0);
-    this.tutorialHint = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, 92, '', {fontSize:'13px',color:'#f2e08a',fontFamily:FONT,wordWrap:{width:Math.min(900,W-40)-32}}).setOrigin(0,0);
+    const tpBg = this.add.rectangle(W/2, 66+hudOffsetY, Math.min(900,W-40)-12, 104, 0x000000, 0.72).setOrigin(0.5,0.5).setStrokeStyle(2, 0xf2d16b);
+    this.tutorialTitle = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, 20+hudOffsetY, '新手教学', {fontSize:'18px',color:'#ffe066',fontFamily:FONT}).setOrigin(0,0);
+    this.tutorialMsg = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, 46+hudOffsetY, '', {fontSize:'16px',color:'#ffffff',fontFamily:FONT,wordWrap:{width:Math.min(900,W-40)-32}}).setOrigin(0,0);
+    this.tutorialMsg2 = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, 70+hudOffsetY, '', {fontSize:'14px',color:'#d8ebff',fontFamily:FONT,wordWrap:{width:Math.min(900,W-40)-32}}).setOrigin(0,0);
+    this.tutorialHint = this.add.text(W/2 - Math.min(900,W-40)/2 + 16, 92+hudOffsetY, '', {fontSize:'13px',color:'#f2e08a',fontFamily:FONT,wordWrap:{width:Math.min(900,W-40)-32}}).setOrigin(0,0);
     this.tutorialPanel.add([tpBg,this.tutorialTitle,this.tutorialMsg,this.tutorialMsg2,this.tutorialHint]);
     const dbg = styleButton(this.add.rectangle(W-200, 40, 150, 36, BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
     bindButtonHover(dbg);

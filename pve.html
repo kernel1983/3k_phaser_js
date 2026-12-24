@@ -18,6 +18,8 @@ canvas{display:block;touch-action:none;}
 .auth-field{margin-bottom:14px;}
 .auth-label{display:block;margin-bottom:6px;font-size:13px;color:#c8d0c8;}
 .auth-input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #5f6a5f;border-radius:5px;outline:none;background:#050806;color:#fff;font-size:14px;}
+select.auth-input{cursor:pointer;}
+select.auth-input option{background:#050806;color:#fff;}
 .auth-input:focus{border-color:#e8c766;}
 .auth-btn{width:100%;margin-top:8px;padding:11px 12px;border:1px solid #7a807a;border-radius:5px;background:#080808;color:#fff;font-size:15px;cursor:pointer;transition:border-color .15s,color .15s;}
 .auth-btn:hover:not(:disabled){border-color:#e8c766;color:#ffe9a8;}
@@ -46,9 +48,23 @@ canvas{display:block;touch-action:none;}
         <input id="magicKey" class="auth-input" type="text" autocomplete="off" spellcheck="false" placeholder="pk_live_...">
       </div>
       <div class="auth-field">
+        <label class="auth-label" for="networkSelect">网络</label>
+        <select id="networkSelect" class="auth-input">
+          <option value="local">Local (localhost:8545)</option>
+          <option value="testnet">Testnet (Base Sepolia)</option>
+          <option value="mainnet">Mainnet (not available)</option>
+        </select>
+      </div>
+      <div class="auth-field" id="localAccountField">
+        <label class="auth-label" for="localAccountSelect">本地测试账号（Local）</label>
+        <select id="localAccountSelect" class="auth-input"></select>
+        <div class="auth-hint" style="margin-top:8px;text-align:left;">Local 模式直接使用本地测试地址，无需 Google / Magic Link 登录。</div>
+      </div>
+      <div class="auth-field">
         <label class="auth-label" for="magicEmail">邮箱（Magic Link）</label>
         <input id="magicEmail" class="auth-input" type="email" autocomplete="email" placeholder="you@example.com">
       </div>
+      <button id="localLoginBtn" class="auth-btn" type="button">使用本地测试账号进入</button>
 
       <button id="magicLinkBtn" class="auth-btn" type="button">发送 Magic Link 并登录</button>
       <div class="auth-or">— 或 —</div>
@@ -60,6 +76,7 @@ canvas{display:block;touch-action:none;}
       <div class="auth-info">
         <div class="auth-info-row"><span class="auth-info-label">邮箱：</span><span id="userEmail" class="auth-info-value"></span></div>
         <div class="auth-info-row"><span class="auth-info-label">钱包地址：</span><span id="userWallet" class="auth-info-value"></span></div>
+        <div class="auth-info-row"><span class="auth-info-label">网络：</span><span id="userNetwork" class="auth-info-value"></span></div>
       </div>
       <button id="enterGameBtn" class="auth-btn" type="button">进入游戏</button>
       <button id="logoutBtn" class="auth-btn secondary" type="button">退出登录</button>
@@ -305,15 +322,93 @@ canvas{display:block;touch-action:none;}
   const logoutBtn = document.getElementById('logoutBtn');
   const userEmailEl = document.getElementById('userEmail');
   const userWalletEl = document.getElementById('userWallet');
+  const userNetworkEl = document.getElementById('userNetwork');
+  const networkSelect = document.getElementById('networkSelect');
+  const localAccountField = document.getElementById('localAccountField');
+  const localAccountSelect = document.getElementById('localAccountSelect');
+  const localLoginBtn = document.getElementById('localLoginBtn');
+
+  const LOCAL_TEST_ACCOUNTS = [
+    { index: 0, address: "0x04CFDE52527E6d3D2e7318ff653503eE316E59b3", privateKey: "0x5c771650d1e8121c540713b98c855ed7eb76345af596f2d8262215af6b04d88d" },
+    { index: 1, address: "0xA3f7fA88834A74593E4C46cb86646E069879a718", privateKey: "0xf01b798036f6ccc3c68bb9f0dbbd948aec497fa0a5fd00ac0490367290a3d5e2" },
+    { index: 2, address: "0x3a72a28237a9c228d82DA50D5dE521707787F5f8", privateKey: "0x9a841b0331acbf41fba6e6f9bcc361482048969d3dae5aff8cd6cc0021933fd3" },
+    { index: 3, address: "0x2D7771E9e76fF8787bF75Cc2C4D7622766A02cc5", privateKey: "0x08969bc1e14512267989daeecf87affaf250e23a5c0b295cc89a99b2dd0003e6" },
+    { index: 4, address: "0x3e357458325784bcD561b4F4fCF3c8F649eD39d4", privateKey: "0x4645dbf330fc6be2c5622dc0b94071886105b4fb24b121d7c90f46bcebc580da" },
+    { index: 5, address: "0x34BBC5d45F617658a7a76E6b57ff427a4E2e1Bec", privateKey: "0x1a71ea3b210b74955c4909feaee33cc48cc0e75a2c8992a6f6691ed94cd1608f" },
+    { index: 6, address: "0x968F7F636862beC3248a793e46D1BEDFcbACA51e", privateKey: "0x410b7353f30bf22f6374cb4274dd4ef136f670744b060a29514187dd4f53f60d" },
+    { index: 7, address: "0xa0Ee5a7880C8910c21d7e7c8dA4C3F23b1196cAE", privateKey: "0x61e935b23ff94efe31c40625925eb2efbc5ea3edecc65dce77821fd5917abf93" },
+    { index: 8, address: "0x2bFc09FC28e9719a0Bc38323714c9379cca59623", privateKey: "0xc1410d0bd4c6e2042c34af306457721c68c01993afc2bf272a986c5a67a17a29" },
+    { index: 9, address: "0x9708a6b5F1ef8556bC7A096eAF00F9264693DC8F", privateKey: "0xf55f10ae42d1d104bb6ac02bfa9c7b8e6a51a95bc3e58af4d1e1d26e873d55a6" }
+  ];
+
+  const NETWORKS = {
+    local: { id: 'local', label: 'Local (localhost:8545)', rpcUrl: 'http://127.0.0.1:8545', chainId: 31337 },
+    testnet: { id: 'testnet', label: 'Testnet (Base Sepolia)', rpcUrl: 'https://sepolia.base.org', chainId: 84532 },
+    mainnet: { id: 'mainnet', label: 'Mainnet (not available)', unavailable: true }
+  };
 
   const search = new URLSearchParams(location.search);
   const urlKey = search.get('magicKey') || '';
   const savedKey = (()=>{ try { return localStorage.getItem('tt3k_magic_key') || ''; } catch(e){ return ''; } })();
   keyInput.value = urlKey || savedKey;
 
+  const urlNetwork = (search.get('network') || '').toLowerCase();
+  const savedNetwork = (()=>{ try { return localStorage.getItem('tt3k_network') || ''; } catch(e){ return ''; } })();
+  const initialNetwork = (urlNetwork && NETWORKS[urlNetwork]) ? urlNetwork : ((savedNetwork && NETWORKS[savedNetwork]) ? savedNetwork : 'local');
+  networkSelect.value = initialNetwork;
+
   let magic = null;
-  let activeKey = '';
+  let activeSig = '';
   let gameStarted = false;
+
+  function selectedNetworkId() {
+    const id = networkSelect.value || 'local';
+    return NETWORKS[id] ? id : 'local';
+  }
+  function selectedNetwork() {
+    return NETWORKS[selectedNetworkId()] || NETWORKS.local;
+  }
+  function renderLocalAccounts() {
+    if (!localAccountSelect.dataset.ready) {
+      localAccountSelect.innerHTML = LOCAL_TEST_ACCOUNTS.map(a =>
+        `<option value="${a.index}">#${a.index} ${a.address}</option>`
+      ).join('');
+      localAccountSelect.dataset.ready = '1';
+      const saved = (()=>{ try { return localStorage.getItem('tt3k_local_account') || '0'; } catch(e){ return '0'; } })();
+      if (LOCAL_TEST_ACCOUNTS[Number(saved)]) localAccountSelect.value = String(saved);
+    }
+  }
+  function syncNetworkUI() {
+    const net = selectedNetwork();
+    const isLocal = net.id === 'local';
+    if (localAccountField) localAccountField.hidden = !isLocal;
+    if (localLoginBtn) localLoginBtn.hidden = !isLocal;
+    const keyField = keyInput && keyInput.closest('.auth-field');
+    const emailField = emailInput && emailInput.closest('.auth-field');
+    if (keyField) keyField.hidden = isLocal;
+    if (emailField) emailField.hidden = isLocal;
+    if (magicLinkBtn) magicLinkBtn.hidden = isLocal;
+    if (googleBtn) googleBtn.hidden = isLocal;
+    const orEl = document.querySelector('.auth-or');
+    if (orEl) orEl.hidden = isLocal;
+    const hintEl = loginView.querySelector('.auth-hint:not([style])');
+    if (hintEl) hintEl.hidden = isLocal;
+    if (isLocal) renderLocalAccounts();
+  }
+  localAccountSelect.addEventListener('change', () => {
+    try { localStorage.setItem('tt3k_local_account', localAccountSelect.value); } catch(e){}
+  });
+  networkSelect.addEventListener('change', () => {
+    try { localStorage.setItem('tt3k_network', selectedNetworkId()); } catch(e){}
+    magic = null;
+    activeSig = '';
+    syncNetworkUI();
+    const net = selectedNetwork();
+    if (net.unavailable) setStatus('Mainnet 当前不可用（not available）。请选择 Local 或 Testnet。', true);
+    else if (net.id === 'local') setStatus('Local 模式：选择测试地址后可直接进入（无需 Google / Magic Link）。', false);
+    else setStatus('', false);
+  });
+  syncNetworkUI();
 
   function setStatus(msg, bad){
     statusEl.textContent = msg || '';
@@ -322,6 +417,7 @@ canvas{display:block;touch-action:none;}
   function setBusy(busy){
     linkBtn.disabled = busy;
     googleBtn.disabled = busy;
+    localLoginBtn.disabled = busy;
     enterGameBtn.disabled = busy;
     logoutBtn.disabled = busy;
   }
@@ -335,6 +431,7 @@ canvas{display:block;touch-action:none;}
     subEl.textContent = '已登录';
     userEmailEl.textContent = email || '(未获取到邮箱)';
     userWalletEl.textContent = wallet || '(未获取到钱包地址)';
+    if (userNetworkEl) userNetworkEl.textContent = (selectedNetwork() && selectedNetwork().label) || selectedNetworkId();
     loginView.hidden = true;
     loggedInView.hidden = false;
     setStatus(message || '', false);
@@ -382,16 +479,27 @@ canvas{display:block;touch-action:none;}
 
   function ensureMagic(options){
     const opts = options || {};
-    const key = keyInput.value.trim();
-    if (!key || !/^pk_/.test(key)) {
+    const key = (keyInput.value || '').trim().replace(/^["']|["']$/g, '');
+    if (!key || !/^pk_/i.test(key)) {
       if (!opts.silent) setStatus('请先填写有效的 Magic Publishable Key（pk_ 开头）。', true);
       return null;
     }
+    const netId = selectedNetworkId();
+    const net = selectedNetwork();
+    if (net.unavailable) {
+      if (!opts.silent) setStatus('Mainnet 当前不可用（not available）。请选择 Local 或 Testnet。', true);
+      return null;
+    }
     try {
-      if (!magic || activeKey !== key) {
-        magic = new Magic(key, { extensions: [new OAuthExtension()] });
-        activeKey = key;
+      const sig = key + '|' + netId;
+      if (!magic || activeSig !== sig) {
+        magic = new Magic(key, {
+          extensions: [new OAuthExtension()],
+          network: { rpcUrl: net.rpcUrl, chainId: net.chainId }
+        });
+        activeSig = sig;
         try { localStorage.setItem('tt3k_magic_key', key); } catch(e){}
+        try { localStorage.setItem('tt3k_network', netId); } catch(e){}
       }
       return magic;
     } catch (err) {
@@ -430,8 +538,24 @@ canvas{display:block;touch-action:none;}
 
   async function showLoggedIn(m, fallback, message){
     const info = await getUserInfo(m, fallback);
+    window.tt3kAuth = { mode: 'magic', network: selectedNetwork(), rpcProvider: m && m.rpcProvider, email: info.email || '', wallet: info.wallet || '', address: info.wallet || '' };
     showLoggedInView(info.email, info.wallet, message || '');
   }
+
+  localLoginBtn.addEventListener('click', async ()=>{
+    const net = selectedNetwork();
+    if (net.id !== 'local') {
+      setStatus('仅 Local 网络可使用本地测试账号。', true);
+      return;
+    }
+    renderLocalAccounts();
+    const idx = Number(localAccountSelect.value || 0);
+    const acct = LOCAL_TEST_ACCOUNTS[idx] || LOCAL_TEST_ACCOUNTS[0];
+    try { localStorage.setItem('tt3k_local_account', String(idx)); } catch(e){}
+    try { localStorage.setItem('tt3k_network', 'local'); } catch(e){}
+    window.tt3kAuth = { mode: 'local', network: net, address: acct.address, privateKey: acct.privateKey, email: '' };
+    showLoggedInView('本地测试账号 #' + idx, String(acct.address || ''), 'Local 测试账号已就绪（无需登录）。');
+  });
 
   linkBtn.addEventListener('click', async ()=>{
     const m = ensureMagic();
@@ -475,6 +599,11 @@ canvas{display:block;touch-action:none;}
   });
 
   logoutBtn.addEventListener('click', async ()=>{
+    if (window.tt3kAuth && window.tt3kAuth.mode === 'local') {
+      window.tt3kAuth = null;
+      showLoginView('已退出本地测试账号。', false);
+      return;
+    }
     const m = ensureMagic({ silent: true });
     if (!m) {
       showLoginView('', false);

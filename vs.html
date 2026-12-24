@@ -430,6 +430,7 @@ canvas{display:block;touch-action:none;}
 
   async function showLoggedIn(m, fallback, message){
     const info = await getUserInfo(m, fallback);
+    window.tt3kAuth = { mode: 'magic', network: null, rpcProvider: m && m.rpcProvider, email: info.email || '', wallet: info.wallet || '', address: info.wallet || '' };
     showLoggedInView(info.email, info.wallet, message || '');
   }
 

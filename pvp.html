@@ -32,6 +32,9 @@ select.auth-input option{background:#050806;color:#fff;}
 .auth-info-row{margin:8px 0;font-size:13px;line-height:1.6;color:#d6ddd6;word-break:break-all;}
 .auth-info-label{color:#9aa69a;}
 .auth-info-value{color:#f2f6f2;white-space:pre-line;}
+.pvp-modal{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.78);color:#fff;}
+.pvp-modal[hidden]{display:none;}
+.pvp-modal-card{width:min(420px,calc(100vw - 32px));box-sizing:border-box;padding:24px;border:1px solid #7a807a;border-radius:8px;background:rgba(8,12,10,.98);box-shadow:0 12px 40px rgba(0,0,0,.7);}
 </style>
 </head>
 <body>
@@ -89,6 +92,39 @@ select.auth-input option{background:#050806;color:#fff;}
     </div>
 
     <div id="authStatus" class="auth-status"></div>
+  </div>
+</div>
+
+<div id="pvpModal" class="pvp-modal" hidden>
+  <div class="pvp-modal-card">
+    <h2 id="pvpModalTitle" class="auth-title"></h2>
+    <div id="pvpChallengeFields" hidden>
+      <div class="auth-field">
+        <label class="auth-label" for="pvpOpponentInput">指定对手地址（留空 = 开放加入）</label>
+        <input id="pvpOpponentInput" class="auth-input" type="text" autocomplete="off" spellcheck="false" placeholder="0x...（可留空）">
+      </div>
+      <div class="auth-hint" style="margin:0 0 10px;text-align:left;">自动选择 5 张未锁定卡牌（队伍优先，其次其他）。</div>
+      <button id="pvpChallengeSubmitBtn" class="auth-btn" type="button">发起挑战</button>
+    </div>
+    <div id="pvpJoinFields" hidden>
+      <div class="auth-field">
+        <label class="auth-label" for="pvpJoinInput">对局编号（数字）</label>
+        <input id="pvpJoinInput" class="auth-input" type="text" inputmode="numeric" autocomplete="off" placeholder="例如 3">
+      </div>
+      <button id="pvpJoinSubmitBtn" class="auth-btn" type="button">加入对战</button>
+    </div>
+    <div id="pvpModalStatus" class="auth-status"></div>
+    <button id="pvpModalCloseBtn" class="auth-btn secondary" type="button">关闭</button>
+  </div>
+</div>
+
+<div id="pvpInviteModal" class="pvp-modal" hidden>
+  <div class="pvp-modal-card">
+    <h2 id="pvpInviteTitle" class="auth-title">收到挑战邀请</h2>
+    <div id="pvpInviteInfo" class="auth-info-value" style="margin-bottom:14px;"></div>
+    <div id="pvpInviteStatus" class="auth-status"></div>
+    <button id="pvpInviteJoinBtn" class="auth-btn" type="button">加入对战</button>
+    <button id="pvpInviteCloseBtn" class="auth-btn secondary" type="button">关闭</button>
   </div>
 </div>
 
@@ -338,6 +374,21 @@ select.auth-input option{background:#050806;color:#fff;}
   const stateOthersEl = document.getElementById('stateOthers');
   const stateActivePvpEl = document.getElementById('stateActivePvp');
   const stateCardsEl = document.getElementById('stateCards');
+  const pvpModal = document.getElementById('pvpModal');
+  const pvpModalTitle = document.getElementById('pvpModalTitle');
+  const pvpChallengeFields = document.getElementById('pvpChallengeFields');
+  const pvpJoinFields = document.getElementById('pvpJoinFields');
+  const pvpOpponentInput = document.getElementById('pvpOpponentInput');
+  const pvpJoinInput = document.getElementById('pvpJoinInput');
+  const pvpChallengeSubmitBtn = document.getElementById('pvpChallengeSubmitBtn');
+  const pvpJoinSubmitBtn = document.getElementById('pvpJoinSubmitBtn');
+  const pvpModalCloseBtn = document.getElementById('pvpModalCloseBtn');
+  const pvpModalStatus = document.getElementById('pvpModalStatus');
+  const pvpInviteModal = document.getElementById('pvpInviteModal');
+  const pvpInviteInfo = document.getElementById('pvpInviteInfo');
+  const pvpInviteJoinBtn = document.getElementById('pvpInviteJoinBtn');
+  const pvpInviteCloseBtn = document.getElementById('pvpInviteCloseBtn');
+  const pvpInviteStatus = document.getElementById('pvpInviteStatus');
 
   const LOCAL_TEST_ACCOUNTS = [
     { index: 0, address: "0x04CFDE52527E6d3D2e7318ff653503eE316E59b3", privateKey: "0x5c771650d1e8121c540713b98c855ed7eb76345af596f2d8262215af6b04d88d" },
@@ -514,7 +565,7 @@ select.auth-input option{background:#050806;color:#fff;}
   }
   async function fetchLatestState(prefix, base){
     const url = base + '/api/get_latest_state?prefix=' + encodeURIComponent(prefix);
-    const resp = await fetch(url);
+    const resp = await fetch(url, { cache: 'no-store' });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     const json = await resp.json();
     return json && json.result !== undefined ? json.result : null;
@@ -525,17 +576,20 @@ select.auth-input option{background:#050806;color:#fff;}
     if (!card) return '#' + id + ' (未找到)';
     const s = card.stats || {};
     const locked = (card.locked_by === null || card.locked_by === undefined) ? '' : (' 锁定:' + card.locked_by);
-    return '#' + (card.id !== undefined ? card.id : id) + ' ' + card.name + ' Lv' + card.level +
+    const tag = entry && entry.group === 'team' ? '[队] ' : (entry && entry.group === 'others' ? '[他] ' : (entry && entry.group === 'extra' ? '[局] ' : ''));
+    return tag + '#' + (card.id !== undefined ? card.id : id) + ' ' + card.name + ' Lv' + card.level +
       ' 上' + (s.u !== undefined ? s.u : '-') + '/右' + (s.r !== undefined ? s.r : '-') +
       '/下' + (s.d !== undefined ? s.d : '-') + '/左' + (s.l !== undefined ? s.l : '-') +
       ' 经验' + (card.exp !== undefined ? card.exp : 0) + locked;
   }
   function formatActivePvp(state){
     const game = state && state.pvpGame;
-    if (!state || !state.activePvpId) return '(未在 PVP 中)';
+    if (!state || (!state.activePvpId && !(game && game.status === 'finished'))) return '(未在 PVP 中)';
     if (!game) return '#' + state.activePvpId + ' (未找到)';
     const turn = game.turn ? (' 轮到 ' + (String(game.turn).toLowerCase() === state.owner ? '你' : String(game.turn))) : '';
-    return '#' + (game.id || state.activePvpId) + ' ' + (game.status || '?') + turn;
+    const placed = game.placed && typeof game.placed === 'object' ? Object.keys(game.placed).length : 0;
+    return '#' + (game.id || state.activePvpId) + ' ' + (game.status || '?') + turn + ' 已出牌 ' + placed +
+      (game.opponent ? (' 对手 ' + String(game.opponent)) : ' 等待加入');
   }
   function renderOnchainState(state){
     if (!onchainInfo) return;
@@ -548,6 +602,37 @@ select.auth-input option{background:#050806;color:#fff;}
     if (stateActivePvpEl) stateActivePvpEl.textContent = formatActivePvp(state);
     if (stateCardsEl) stateCardsEl.textContent = cards.map(formatOnchainCard).join('\n') || '(无)';
     onchainInfo.hidden = false;
+  }
+  async function fetchSettledArgs(gid, base){
+    try {
+      const url = base + '/api/events?event=Card3kPvpSettled';
+      const resp = await fetch(url, { cache: 'no-store' });
+      if (!resp.ok) return null;
+      const json = await resp.json();
+      const list = Array.isArray(json.events) ? json.events : [];
+      for (let i = list.length - 1; i >= 0; i--) {
+        const args = list[i] && list[i].args;
+        if (Array.isArray(args) && String(args[0]) === String(gid)) return args;
+      }
+    } catch (e) {}
+    return null;
+  }
+  function lastGameMetaKey(owner){ return 'tt3k_pvp_last_meta:' + owner; }
+  async function buildSettledGame(gid, owner, base){
+    const args = await fetchSettledArgs(gid, base);
+    if (!args) return null;
+    let meta = {};
+    try { meta = JSON.parse(localStorage.getItem(lastGameMetaKey(owner)) || '{}'); } catch (e) {}
+    return {
+      id: String(gid),
+      status: 'finished',
+      result: args[1],
+      winner: args[2],
+      score_creator: args[3],
+      score_opponent: args[4],
+      creator: meta.creator || null,
+      opponent: meta.opponent || null
+    };
   }
   async function loadOnchainState(address, options){
     const opts = options || {};
@@ -571,10 +656,27 @@ select.auth-input option{background:#050806;color:#fff;}
       if (!team.length) team = ['1', '2', '3', '4', '5'];
     }
     const activePvpRaw = await fetchLatestState('card3k-pvp_active:' + owner, base);
-    const activePvpId = activePvpRaw === null || activePvpRaw === undefined ? null : String(activePvpRaw);
+    const activePvpId = activePvpRaw === null || activePvpRaw === undefined || activePvpRaw === '' ? null : String(activePvpRaw);
     let pvpGame = null;
+    const lastKey = 'tt3k_pvp_last_game:' + owner;
     if (activePvpId) {
+      try { localStorage.setItem(lastKey, activePvpId); } catch (e) {}
       try { pvpGame = await fetchLatestState('card3k-pvp:' + activePvpId, base); } catch (e) { pvpGame = null; }
+      if (pvpGame) {
+        try {
+          localStorage.setItem(lastGameMetaKey(owner), JSON.stringify({ id: activePvpId, creator: pvpGame.creator, opponent: pvpGame.opponent }));
+        } catch (e) {}
+      }
+    } else {
+      let lastId = '';
+      try { lastId = localStorage.getItem(lastKey) || ''; } catch (e) {}
+      if (lastId) {
+        try {
+          const last = await fetchLatestState('card3k-pvp:' + lastId, base);
+          if (last && last.status === 'finished' && (String(last.creator || '').toLowerCase() === owner || String(last.opponent || '').toLowerCase() === owner)) pvpGame = last;
+          else pvpGame = await buildSettledGame(lastId, owner, base);
+        } catch (e) {}
+      }
     }
     const ids = [];
     const addId = (v) => {
@@ -585,8 +687,9 @@ select.auth-input option{background:#050806;color:#fff;}
     team.forEach(addId);
     others.forEach(addId);
     if (pvpGame && pvpGame.hands && typeof pvpGame.hands === 'object') {
+      const players = [owner, String(pvpGame.creator || '').toLowerCase(), String(pvpGame.opponent || '').toLowerCase()];
       for (const key of Object.keys(pvpGame.hands)) {
-        if (String(key).toLowerCase() === owner || String(key).toLowerCase() === String(pvpGame.opponent || '').toLowerCase()) {
+        if (players.includes(String(key).toLowerCase())) {
           (pvpGame.hands[key] || []).forEach(addId);
         }
       }
@@ -595,6 +698,8 @@ select.auth-input option{background:#050806;color:#fff;}
       pvpGame.board.forEach(addId);
     }
     if (!ids.length) ['1', '2', '3', '4', '5'].forEach(addId);
+    const teamSet = new Set(team);
+    const othersSet = new Set(others);
     const cards = [];
     for (const id of ids) {
       let card = null;
@@ -603,7 +708,8 @@ select.auth-input option{background:#050806;color:#fff;}
       } catch (e) {
         card = null;
       }
-      cards.push({ id, card });
+      const group = teamSet.has(id) ? 'team' : (othersSet.has(id) ? 'others' : 'extra');
+      cards.push({ id, group, card });
     }
     const state = { owner, rpcUrl: base, player, team, others, ids, cards, activePvpId, pvpGame };
     window.tt3kPvpState = state;
@@ -698,11 +804,134 @@ select.auth-input option{background:#050806;color:#fff;}
     await waitForReceipt(txHash);
     return { txHash, calldata };
   }
+  function pickAutoCards(state, count){
+    const n = count || 5;
+    const owner = String((state && state.owner) || (window.tt3kAuth && window.tt3kAuth.address) || '').toLowerCase();
+    const entries = Array.isArray(state && state.cards) ? state.cards : [];
+    const byId = new Map();
+    for (const entry of entries) {
+      if (entry && entry.card) byId.set(String(entry.id), entry.card);
+    }
+    const ids = [];
+    const tryGroup = (group) => {
+      const list = Array.isArray(state[group]) ? state[group].map(String) : entries.filter(e => e && e.group === group).map(e => String(e.id));
+      for (const id of list) {
+        const card = byId.get(id);
+        if (!card || (card.locked_by !== null && card.locked_by !== undefined)) continue;
+        if (card.owner && String(card.owner).toLowerCase() !== owner) continue;
+        if (!ids.includes(id)) ids.push(id);
+        if (ids.length >= n) return;
+      }
+    };
+    tryGroup('team');
+    if (ids.length < n) tryGroup('others');
+    if (ids.length < n) tryGroup('extra');
+    if (ids.length < n) throw new Error('未找到 ' + n + ' 张可用未锁定卡牌。');
+    return ids;
+  }
+  async function enterActivePvp(message){
+    const st = await refreshOnchainStateForAuth({ silent: true });
+    if (st && st.activePvpId) {
+      if (message) window.tt3kPvpNotice = message.replace('#ID#', String(st.activePvpId));
+      if (window.tt3kPvpReload) window.tt3kPvpReload();
+      else startGame();
+    }
+    return st;
+  }
+  async function pvpNew(opponent){
+    const st = window.tt3kPvpState;
+    if (!st) throw new Error('请先加载链上状态。');
+    if (st.activePvpId) throw new Error('你已在 PVP #' + st.activePvpId + ' 中。');
+    const cards = pickAutoCards(st, 5);
+    const args = [cards];
+    if (opponent) {
+      const addr = String(opponent).trim();
+      if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) throw new Error('对手地址格式不正确。');
+      if (addr.toLowerCase() === String(st.owner).toLowerCase()) throw new Error('不能指定自己为对手。');
+      args.push(addr.toLowerCase());
+    }
+    const res = await sendZenCall('card3k_pvp_new', args);
+    await enterActivePvp(opponent ? '已向指定对手发起 PVP #ID#，等待加入。' : '已发起开放 PVP #ID#，把编号发给对手加入。');
+    return res;
+  }
+  async function pvpJoin(gameId){
+    const st = window.tt3kPvpState;
+    if (!st) throw new Error('请先加载链上状态。');
+    if (st.activePvpId) throw new Error('你已在 PVP #' + st.activePvpId + ' 中。');
+    const gid = String(gameId || '').trim();
+    if (!/^\d+$/.test(gid)) throw new Error('对局编号必须是数字。');
+    const game = await fetchLatestState('card3k-pvp:' + gid, stateApiBase());
+    if (!game) throw new Error('对局 #' + gid + ' 不存在。');
+    if (game.status !== 'waiting') throw new Error('对局 #' + gid + ' 状态为 ' + game.status + '，无法加入。');
+    const owner = String(st.owner).toLowerCase();
+    if (String(game.creator || '').toLowerCase() === owner) throw new Error('不能加入自己发起的对局。');
+    if (game.opponent && String(game.opponent).toLowerCase() !== owner) throw new Error('对局 #' + gid + ' 已指定其他对手。');
+    const cards = pickAutoCards(st, 5);
+    const res = await sendZenCall('card3k_pvp_join', [gid, cards]);
+    await enterActivePvp('已加入 PVP #ID#。');
+    return res;
+  }
   async function reloadPvpState(){
     await refreshOnchainStateForAuth({ silent: true });
     if (window.tt3kPvpReload) window.tt3kPvpReload();
   }
+  let pvpPollInFlight = false;
+  let pvpPollIntervalId = null;
+  let dismissedInviteId = null;
+  let activeInviteId = null;
+  function stableStringify(value){
+    if (value === null || typeof value !== 'object') return JSON.stringify(value);
+    if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']';
+    return '{' + Object.keys(value).sort().map(k => JSON.stringify(k) + ':' + stableStringify(value[k])).join(',') + '}';
+  }
+  async function pollPvpState(){
+    if (pvpPollInFlight) return false;
+    const st = window.tt3kPvpState;
+    if (!st || !st.owner || selectedNetworkId() !== 'local') return false;
+    pvpPollInFlight = true;
+    const base = stateApiBase();
+    try {
+      const activeRaw = await fetchLatestState('card3k-pvp_active:' + st.owner, base);
+      const activeId = (activeRaw === null || activeRaw === undefined || activeRaw === '') ? null : String(activeRaw);
+      if (activeId !== (st.activePvpId || null)) {
+        await reloadPvpState();
+        return true;
+      }
+      if (!activeId) {
+        let lastId = '';
+        try { lastId = localStorage.getItem('tt3k_pvp_last_game:' + st.owner) || ''; } catch (e) {}
+        if (lastId) {
+          const last = await fetchLatestState('card3k-pvp:' + lastId, base);
+          const settled = (!last || last.status !== 'finished') ? await buildSettledGame(lastId, st.owner, base) : last;
+          if (settled && settled.status === 'finished' && stableStringify(settled) !== stableStringify(st.pvpGame || null)) {
+            await reloadPvpState();
+            return true;
+          }
+        }
+        hideInviteModal();
+        await checkPvpInvite(st, base);
+        return false;
+      }
+      hideInviteModal();
+      const game = await fetchLatestState('card3k-pvp:' + activeId, base);
+      if (stableStringify(game || null) !== stableStringify(st.pvpGame || null)) {
+        await reloadPvpState();
+        return true;
+      }
+    } catch (err) {
+      return false;
+    } finally {
+      pvpPollInFlight = false;
+    }
+    return false;
+  }
+  function startPvpPolling(){
+    if (pvpPollIntervalId) return;
+    pvpPollIntervalId = setInterval(()=>{ pollPvpState(); }, 1200);
+  }
   window.tt3kPvpActions = {
+    pvpNew,
+    pvpJoin,
     pvpMove: async (gameId, cardId, cellIdx) => {
       const res = await sendZenCall('card3k_pvp_move', [String(gameId), String(cardId), Number(cellIdx)]);
       await reloadPvpState();
@@ -713,7 +942,8 @@ select.auth-input option{background:#050806;color:#fff;}
       await reloadPvpState();
       return res;
     },
-    refresh: reloadPvpState
+    refresh: reloadPvpState,
+    poll: pollPvpState
   };
 
   function ensureMagic(options){
@@ -750,6 +980,7 @@ select.auth-input option{background:#050806;color:#fff;}
   function startGame(){
     if (gameStarted) return;
     gameStarted = true;
+    startPvpPolling();
     overlay.hidden = true;
     if (!document.querySelector('script[src="pvp.js"]')) {
       const s = document.createElement('script');
@@ -782,6 +1013,7 @@ select.auth-input option{background:#050806;color:#fff;}
     showLoggedInView(info.email, info.wallet, message || '');
     if (selectedNetworkId() === 'local') {
       await refreshOnchainStateForAuth();
+      startPvpPolling();
     }
   }
 
@@ -837,6 +1069,107 @@ select.auth-input option{background:#050806;color:#fff;}
     } finally {
       setBusy(false);
     }
+  });
+
+  function setModalStatus(msg, bad){
+    pvpModalStatus.textContent = msg || '';
+    pvpModalStatus.style.color = bad ? '#ffb4a8' : '#a8d8a8';
+  }
+  function setModalBusy(busy){
+    pvpChallengeSubmitBtn.disabled = busy;
+    pvpJoinSubmitBtn.disabled = busy;
+    pvpModalCloseBtn.disabled = busy;
+  }
+  function openPvpModal(mode){
+    pvpChallengeFields.hidden = mode !== 'challenge';
+    pvpJoinFields.hidden = mode !== 'join';
+    pvpModalTitle.textContent = mode === 'challenge' ? '发起挑战' : '加入对战';
+    setModalStatus('', false);
+    pvpModal.hidden = false;
+    setTimeout(()=>{ (mode === 'challenge' ? pvpOpponentInput : pvpJoinInput).focus(); }, 0);
+  }
+  function closePvpModal(){
+    pvpModal.hidden = true;
+    setModalStatus('', false);
+  }
+  async function runModalAction(fn){
+    setModalBusy(true);
+    setModalStatus('正在提交链上交易…', false);
+    try {
+      await fn();
+      closePvpModal();
+    } catch (err) {
+      setModalStatus('操作失败：' + formatError(err), true);
+    } finally {
+      setModalBusy(false);
+    }
+  }
+  window.tt3kPvpUI = {
+    openChallenge: ()=>openPvpModal('challenge'),
+    openJoin: ()=>openPvpModal('join'),
+    close: closePvpModal
+  };
+  pvpChallengeSubmitBtn.addEventListener('click', ()=>runModalAction(()=>pvpNew(pvpOpponentInput.value)));
+  pvpJoinSubmitBtn.addEventListener('click', ()=>runModalAction(()=>pvpJoin(pvpJoinInput.value)));
+  pvpModalCloseBtn.addEventListener('click', closePvpModal);
+  pvpModal.addEventListener('click', (e)=>{ if (e.target === pvpModal) closePvpModal(); });
+  document.addEventListener('keydown', (e)=>{ if (e.key === 'Escape' && !pvpModal.hidden) closePvpModal(); });
+
+  function shortAddrText(addr){
+    const a = String(addr || '');
+    return a.length >= 12 ? (a.slice(0, 6) + '…' + a.slice(-4)) : (a || '?');
+  }
+  function hideInviteModal(){
+    activeInviteId = null;
+    pvpInviteModal.hidden = true;
+    if (pvpInviteStatus) pvpInviteStatus.textContent = '';
+  }
+  function showInviteModal(gid, game){
+    if (activeInviteId === gid && !pvpInviteModal.hidden) return;
+    activeInviteId = gid;
+    pvpInviteInfo.textContent = '对局 #' + gid + '，来自 ' + shortAddrText(game.creator) + '，等待你加入。';
+    pvpInviteStatus.textContent = '';
+    pvpInviteModal.hidden = false;
+  }
+  async function checkPvpInvite(st, base){
+    try {
+      const raw = await fetchLatestState('card3k-pvp_invite:' + st.owner, base);
+      const gid = (raw === null || raw === undefined || raw === '') ? null : String(raw);
+      if (!gid) {
+        dismissedInviteId = null;
+        hideInviteModal();
+        return;
+      }
+      if (gid === dismissedInviteId) return;
+      const game = await fetchLatestState('card3k-pvp:' + gid, base);
+      if (!game || game.status !== 'waiting' || String(game.opponent || '').toLowerCase() !== String(st.owner).toLowerCase()) {
+        dismissedInviteId = gid;
+        return;
+      }
+      showInviteModal(gid, game);
+    } catch (err) {}
+  }
+  pvpInviteJoinBtn.addEventListener('click', async ()=>{
+    const gid = activeInviteId;
+    if (!gid) return;
+    pvpInviteJoinBtn.disabled = true;
+    pvpInviteCloseBtn.disabled = true;
+    pvpInviteStatus.textContent = '正在加入对战…';
+    pvpInviteStatus.style.color = '#a8d8a8';
+    try {
+      await pvpJoin(gid);
+      hideInviteModal();
+    } catch (err) {
+      pvpInviteStatus.textContent = '加入失败：' + formatError(err);
+      pvpInviteStatus.style.color = '#ffb4a8';
+    } finally {
+      pvpInviteJoinBtn.disabled = false;
+      pvpInviteCloseBtn.disabled = false;
+    }
+  });
+  pvpInviteCloseBtn.addEventListener('click', ()=>{
+    dismissedInviteId = activeInviteId;
+    hideInviteModal();
   });
 
   enterGameBtn.addEventListener('click', ()=>{

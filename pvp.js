@@ -354,20 +354,18 @@ function pvpGameHandIds(game, addr, placed){
 }
 function pvpCellOwners(game, owner, opponent){
   const ctrl = game && game.board_control && typeof game.board_control === 'object' ? game.board_control : {};
-  const cellOwner = {};
-  const legacyCardOwner = {};
+  const cellAddr = {};
+  const legacyAddr = {};
   for (const key of Object.keys(ctrl)) {
     const val = ctrl[key];
     const keyLower = String(key).toLowerCase();
     if (Array.isArray(val)) {
-      const own = keyLower === owner ? 'player' : (opponent && keyLower === opponent ? 'ai' : (keyLower === 'ai' ? 'ai' : 'player'));
-      for (const ci of val) cellOwner[Number(ci)] = own;
+      for (const ci of val) cellAddr[Number(ci)] = keyLower;
     } else if (val !== null && val !== undefined) {
-      const addr = String(val).toLowerCase();
-      legacyCardOwner[key] = addr === owner ? 'player' : (opponent && addr === opponent ? 'ai' : (addr === 'ai' ? 'ai' : 'player'));
+      legacyAddr[key] = String(val).toLowerCase();
     }
   }
-  return { cellOwner, legacyCardOwner };
+  return { cellAddr, legacyAddr };
 }
 function pvpExtractCards(state, role, map){
   if (!state) return [];
@@ -393,6 +391,13 @@ function pvpExtractCards(state, role, map){
   if (!ids.length) ids.push(...Object.keys(map));
   return ids.map(id => map[id]).filter(Boolean);
 }
+function pvpGroupCards(state, group, map){
+  if (!state) return [];
+  const ids = Array.isArray(state[group]) ? state[group].map(String) : [];
+  if (ids.length) return ids.map(id => map[id]).filter(Boolean);
+  const entries = Array.isArray(state.cards) ? state.cards : [];
+  return entries.filter(e => e && e.group === group).map(e => map[String(e.id)]).filter(Boolean);
+}
 function handMetrics(n, maxWidth, maxCardW){
   const w = Math.max(40, Math.min(maxCardW, Math.floor((maxWidth - (n - 1) * 6) / Math.max(1, n))));
   return { w, h: Math.round(w * HAND_H / HAND_W), step: w + 6 };
@@ -401,6 +406,7 @@ function handMetrics(n, maxWidth, maxCardW){
 // ---- Match state ----
 let board = [];
 let handP = [], handA = [];
+let teamCards = [], otherCards = [];
 let turn = 'player';
 let selected = null;
 let aiTimer = 0;
@@ -418,7 +424,22 @@ function cellAt(mx,my){ for(let i=0;i<9;i++){ const r=cellRect(i); if(mx>=r.x&&m
 function boardCount(owner){ let n=0; for(let i=0;i<9;i++){ if(board[i] && board[i].owner===owner) n++; } return n; }
 function score(owner){ return boardCount(owner) + (owner==='player' ? handP.length : handA.length); }
 
+let lastPvpStateKey = '';
+let pvpMyAddr = '';
+let pvpOppAddr = '';
+function pvpStateKey(st){
+  if (!st) return '';
+  const g = st.pvpGame;
+  return JSON.stringify([
+    st.activePvpId,
+    g && g.status, g && g.turn, g && g.result, g && g.move_no, g && g.last_move,
+    g && g.board, g && g.board_control, g && g.placed, g && g.hands,
+    Array.isArray(st.cards) ? st.cards.map(e => [e.id, e.card && e.card.locked_by]) : []
+  ]);
+}
 function newPvpMatch(){
+  const prevHandKey = handP.map(c => String(c.id)).join(',');
+  const prevSelected = selected;
   board = new Array(9).fill(null);
   result = null;
   selected = null;
@@ -426,19 +447,30 @@ function newPvpMatch(){
   aiTimer = 0;
   readonly = false;
   activeGame = null;
+  teamCards = [];
+  otherCards = [];
   const st = window.tt3kPvpState || (window.tt3kAuth && window.tt3kAuth.onchain) || null;
   const map = pvpCardMap(st);
   const owner = pvpOwnerAddress(st);
   const game = st && st.pvpGame;
-  if (game && owner && game.status) {
+  pvpMyAddr = owner;
+  const creatorAddr = game && game.creator ? String(game.creator).toLowerCase() : '';
+  const opponentAddr = game && game.opponent ? String(game.opponent).toLowerCase() : '';
+  pvpOppAddr = game && game.status !== 'waiting' ? (owner && creatorAddr === owner ? opponentAddr : creatorAddr) : '';
+  if (game && owner && game.status && (st && st.activePvpId || game.status === 'finished')) {
     activeGame = game;
+    if (window.tt3kPvpNotice) {
+      txMessage = String(window.tt3kPvpNotice);
+      window.tt3kPvpNotice = '';
+    }
     readonly = true;
     sandbox = false;
-    const opponent = game.opponent ? String(game.opponent).toLowerCase() : '';
+    const opponent = pvpOppAddr;
+    const creator = creatorAddr;
     const placed = pvpPlacedIds(game);
     handP = pvpGameHandIds(game, owner, placed).map(id => map[id]).filter(Boolean);
     handA = opponent ? pvpGameHandIds(game, opponent, placed).map(id => map[id]).filter(Boolean) : [];
-    const { cellOwner, legacyCardOwner } = pvpCellOwners(game, owner, opponent);
+    const { cellAddr, legacyAddr } = pvpCellOwners(game, owner, opponent);
     const ids = Array.isArray(game.board) ? game.board : [];
     board = [];
     for (let i = 0; i < 9; i++) {
@@ -446,15 +478,15 @@ function newPvpMatch(){
       if (cid === null || cid === undefined) { board.push(null); continue; }
       const card = map[String(cid)];
       if (!card) { board.push(null); continue; }
-      const own = cellOwner[i] || legacyCardOwner[String(cid)] || 'player';
-      board.push({ card, owner: own, flash: 0 });
+      const addr = cellAddr[i] || legacyAddr[String(cid)] || creator || owner;
+      const own = addr === owner ? 'player' : 'ai';
+      board.push({ card, owner: own, colorOwner: addr, flash: 0 });
     }
     if (game.status === 'finished') {
-      const creator = String(game.creator || '').toLowerCase();
       const isCreator = creator === owner;
       const my = Number(isCreator ? game.score_creator : game.score_opponent) || 0;
       const opp = Number(isCreator ? game.score_opponent : game.score_creator) || 0;
-      const won = (isCreator && game.result === 'creator_wins') || (!isCreator && game.result === 'opponent_wins');
+      const won = game.winner ? (String(game.winner).toLowerCase() === owner) : ((isCreator && game.result === 'creator_wins') || (!isCreator && game.result === 'opponent_wins'));
       result = uiText(game.result === 'draw' ? '平局' : (won ? '你赢了' : '你输了'), game.result === 'draw' ? 'Draw' : (won ? 'You win' : 'You lose')) + '  ' + my + ' : ' + opp + '  (PVP #' + (game.id || st.activePvpId) + ')';
       turn = 'over';
     } else if (game.status === 'waiting') {
@@ -462,11 +494,18 @@ function newPvpMatch(){
     } else {
       turn = String(game.turn || '').toLowerCase() === owner ? 'player' : 'ai';
     }
+    if (prevSelected !== null && handP.map(c => String(c.id)).join(',') === prevHandKey && prevSelected < handP.length) selected = prevSelected;
+    lastPvpStateKey = pvpStateKey(st);
     return;
   }
-  handP = pvpExtractCards(st, 'player', map);
-  handA = pvpExtractCards(st, 'opponent', map);
-  sandbox = handA.length === 0;
+  teamCards = pvpGroupCards(st, 'team', map);
+  otherCards = pvpGroupCards(st, 'others', map);
+  handP = [];
+  handA = [];
+  sandbox = true;
+  turn = 'over';
+  selected = null;
+  lastPvpStateKey = pvpStateKey(st);
 }
 
 async function submitOnchainMove(cardId, cellIdx){
@@ -592,9 +631,9 @@ class PvpScene extends Phaser.Scene {
   }
   create(){
     this.sound.stopByKey('introBgm');
-    this.cameras.main.setBackgroundColor('#0b140d');
+    this.cameras.main.setBackgroundColor('rgba(0,0,0,0)');
     const bg = this.add.graphics().setDepth(-10);
-    bg.fillStyle(0x09140c, 1); bg.fillRect(0, 0, W, H);
+    bg.fillStyle(0x09140c, 0.8); bg.fillRect(0, 0, W, H);
 
     this.walletHud = addWalletHud(this, { depth: 150 });
     const hudOffsetY = this.walletHud ? 44 : 0;
@@ -611,6 +650,18 @@ class PvpScene extends Phaser.Scene {
     this.closeGameTxt = this.add.text(95, closeY, uiText('强制结束 PVP', 'Force Close PVP'), {fontSize:'13px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
     bindButtonHover(this.closeGameBtn);
     this.closeGameBtn.on('pointerdown', (p,lx,ly,ev)=>{ if(ev) ev.stopPropagation(); forceCloseGame(); });
+    this.syncBtn = styleButton(this.add.rectangle(255, closeY, 100, 36, BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
+    this.syncTxt = this.add.text(255, closeY, uiText('刷新', 'Refresh'), {fontSize:'13px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+    bindButtonHover(this.syncBtn);
+    this.syncBtn.on('pointerdown', (p,lx,ly,ev)=>{ if(ev) ev.stopPropagation(); if(window.tt3kPvpActions) window.tt3kPvpActions.refresh(); });
+    this.challengeBtn = styleButton(this.add.rectangle(95, closeY, 140, 36, BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
+    this.challengeTxt = this.add.text(95, closeY, uiText('挑战', 'Challenge'), {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+    bindButtonHover(this.challengeBtn);
+    this.challengeBtn.on('pointerdown', (p,lx,ly,ev)=>{ if(ev) ev.stopPropagation(); if(window.tt3kPvpUI) window.tt3kPvpUI.openChallenge(); });
+    this.joinBtn = styleButton(this.add.rectangle(245, closeY, 140, 36, BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
+    this.joinTxt = this.add.text(245, closeY, uiText('加入', 'Join'), {fontSize:'14px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+    bindButtonHover(this.joinBtn);
+    this.joinBtn.on('pointerdown', (p,lx,ly,ev)=>{ if(ev) ev.stopPropagation(); if(window.tt3kPvpUI) window.tt3kPvpUI.openJoin(); });
 
     this.cellBg = [];
     for(let i=0;i<9;i++){
@@ -622,23 +673,34 @@ class PvpScene extends Phaser.Scene {
     this.selCellHl = [];
     this.playerHandC = [];
     this.aiHandC = [];
+    this.groupLabels = [];
     this.overlayRefs = new Array(9).fill(null);
 
     this.resultOverlay = this.add.container(0,0).setDepth(100).setVisible(false);
     const roBg = this.add.rectangle(0,0,W,H,0x000000,0.6).setOrigin(0,0);
     this.resultText = this.add.text(W/2,H/2-60,'',{fontSize:'24px',color:'#ffe066',fontFamily:FONT}).setOrigin(0.5,0);
     this.resultSub = this.add.text(W/2,H/2-20,'',{fontSize:'16px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0);
-    const retryBtn = styleButton(this.add.rectangle(W/2, H/2+50, 220, 50, BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
-    const retryTxt = this.add.text(W/2, H/2+50, uiText('重新开始','Restart'), {fontSize:'18px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
-    bindButtonHover(retryBtn);
-    retryBtn.on('pointerdown', ()=>{ if (window.tt3kPvpActions && window.tt3kPvpActions.refresh) window.tt3kPvpActions.refresh(); else { newPvpMatch(); this.refresh(); } });
-    const backBtn = styleButton(this.add.rectangle(W/2, H/2+115, 220, 50, BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
-    const backTxt = this.add.text(W/2, H/2+115, uiText('返回登录','Back to Login'), {fontSize:'18px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
-    bindButtonHover(backBtn);
-    backBtn.on('pointerdown', ()=>{ location.reload(); });
-    this.resultOverlay.add([roBg, this.resultText, this.resultSub, retryBtn, retryTxt, backBtn, backTxt]);
+    const closeBtn = styleButton(this.add.rectangle(W/2, H/2+50, 220, 50, BTN_FILL).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
+    const closeTxt = this.add.text(W/2, H/2+50, uiText('关闭','Close'), {fontSize:'18px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
+    bindButtonHover(closeBtn);
+    closeBtn.on('pointerdown', ()=>{
+      const st = window.tt3kPvpState;
+      if (st) st.pvpGame = null;
+      const auth = window.tt3kAuth;
+      if (auth) auth.pvpGame = null;
+      try { if (auth && auth.address) localStorage.removeItem('tt3k_pvp_last_game:' + String(auth.address).toLowerCase()); } catch(e){}
+      lastPvpStateKey = pvpStateKey(st);
+      newPvpMatch();
+      this.refresh();
+    });
+    this.resultOverlay.add([roBg, this.resultText, this.resultSub, closeBtn, closeTxt]);
 
-    window.tt3kPvpReload = ()=>{ newPvpMatch(); this.refresh(); };
+    window.tt3kPvpReload = ()=>{
+      const st = window.tt3kPvpState || (window.tt3kAuth && window.tt3kAuth.onchain) || null;
+      if (pvpStateKey(st) === lastPvpStateKey) { this.refresh(); return; }
+      newPvpMatch();
+      this.refresh();
+    };
     this.input.on('pointerdown', (p)=>this.onPointerDown(p.x,p.y));
     this.input.keyboard.on('keydown-R', ()=>{
       if(this.settings && this.settings.open) return;
@@ -654,6 +716,11 @@ class PvpScene extends Phaser.Scene {
   }
 
   update(time, delta){
+    if(this.selCellHl && this.selCellHl.length && turn==='player'){
+      const pulse = 0.10 + 0.05 * (1 + Math.sin(time / 220));
+      const alpha = selected!==null ? pulse + 0.14 : pulse;
+      for(const hl of this.selCellHl) hl.setFillStyle(0xffff33, alpha);
+    }
     for(let i=0;i<9;i++){
       const c = board[i];
       if(c && c.flash>0){
@@ -676,23 +743,35 @@ class PvpScene extends Phaser.Scene {
     }
     const auth = getAuthInfo();
     const addr = auth && (auth.address || auth.wallet) ? String(auth.address || auth.wallet) : '';
-    const shortAddr = addr ? (addr.slice(0, 6) + '…' + addr.slice(-4)) : '';
+    const authShort = addr ? shortAddr(addr) : '';
     const showClose = !!(activeGame && (activeGame.status === 'active' || activeGame.status === 'waiting') && window.tt3kPvpActions && window.tt3kPvpActions.pvpClose);
     this.closeGameBtn.setVisible(showClose);
     this.closeGameTxt.setVisible(showClose);
-    this.titleText.setText(uiText('PVP 对战', 'PVP Battle') + (activeGame ? (' · PVP #' + (activeGame.id || '')) : (shortAddr ? (' · ' + shortAddr) : '')));
-    if(txMessage){
+    this.syncBtn.setVisible(showClose);
+    this.syncTxt.setVisible(showClose);
+    this.challengeBtn.setVisible(!activeGame);
+    this.challengeTxt.setVisible(!activeGame);
+    this.joinBtn.setVisible(!activeGame);
+    this.joinTxt.setVisible(!activeGame);
+    this.titleText.setText(uiText('PVP 对战', 'PVP Battle') + (activeGame ? (' · PVP #' + (activeGame.id || '')) : (authShort ? (' · ' + authShort) : '')));
+    if(!activeGame){
+      this.hint.setText(txMessage || uiText('未进入 PVP：点击「挑战」或「加入」发起/加入对战；下方分别展示队伍与其他卡牌。', 'Not in PVP: click Challenge or Join; Team and Others are listed below.'));
+      this.scoreAi.setText('');
+      this.scoreP.setText(uiText('队伍 ', 'Team ') + teamCards.length + uiText(' / 其他 ', ' / Others ') + otherCards.length);
+    } else if(txMessage){
       this.hint.setText(txMessage);
     } else if(activeGame && readonly){
-      if(turn==='player'){
-        this.hint.setText(uiText('链上 PVP #' + (activeGame.id || '') + '：选择手牌和空格提交链上出牌。', 'Onchain PVP #' + (activeGame.id || '') + ': pick a hand card and an empty cell to send a move.'));
+      if(activeGame.status === 'waiting'){
+        this.hint.setText(uiText('链上 PVP #' + (activeGame.id || '') + '：等待对手加入（把编号 ' + (activeGame.id || '') + ' 发给对手）。', 'Onchain PVP #' + (activeGame.id || '') + ': waiting for opponent to join (share id ' + (activeGame.id || '') + ').'));
+      } else if(turn==='player'){
+        this.hint.setText(uiText('链上 PVP #' + (activeGame.id || '') + '：轮到你出牌，黄色空格可落子；选牌后点击空格提交。', 'Onchain PVP #' + (activeGame.id || '') + ': your turn - yellow empty cells are valid; pick a card and click one.'));
       } else if(turn==='ai'){
         this.hint.setText(uiText('链上 PVP #' + (activeGame.id || '') + '：等待对手出牌…', 'Onchain PVP #' + (activeGame.id || '') + ': waiting for opponent...'));
       } else {
         this.hint.setText('');
       }
     } else if(!handP.length && !handA.length && boardCount('player') === 0){
-      this.hint.setText(uiText('未加载到链上卡牌，请返回登录重新加载。', 'No onchain cards loaded. Please log in again.'));
+      this.hint.setText(uiText('未加载到链上卡牌，请刷新页面重新加载。', 'No onchain cards loaded. Please refresh the page.'));
     } else if(turn==='player'){
       this.hint.setText(sandbox
         ? uiText('沙盒：选择链上卡牌，再点击棋盘格子出牌。', 'Sandbox: pick an onchain card, then a board cell.')
@@ -702,21 +781,27 @@ class PvpScene extends Phaser.Scene {
     } else {
       this.hint.setText('');
     }
-    this.scoreAi.setText(uiText('对手 ', 'Opponent ') + boardCount('ai') + uiText(' 场上 / ', ' on board / ') + handA.length + uiText(' 手牌', ' hand'));
-    this.scoreP.setText(uiText('己方 ', 'You ') + boardCount('player') + uiText(' 场上 / ', ' on board / ') + handP.length + uiText(' 手牌', ' hand'));
+    if(activeGame){
+      const myCol = paletteForAddr(pvpMyAddr);
+      const oppCol = paletteForAddr(pvpOppAddr);
+      this.scoreAi.setColor(hexColor(oppCol.border));
+      this.scoreP.setColor(hexColor(myCol.border));
+      this.scoreAi.setText(uiText('对手 ', 'Opponent ') + shortAddr(pvpOppAddr) + ' ' + boardCount('ai') + uiText(' 场上 / ', ' on board / ') + handA.length + uiText(' 手牌 / 已出 ', ' hand / played ') + Math.max(0, 5 - handA.length));
+      this.scoreP.setText(uiText('己方 ', 'You ') + shortAddr(pvpMyAddr) + ' ' + boardCount('player') + uiText(' 场上 / ', ' on board / ') + handP.length + uiText(' 手牌 / 已出 ', ' hand / played ') + Math.max(0, 5 - handP.length));
+    }
 
     if(result){
       this.resultOverlay.setVisible(true);
       this.resultText.setText(result);
-      this.resultSub.setText(uiText('点击「重新开始」刷新，或返回登录。', 'Restart to refresh or return to login.'));
+      this.resultSub.setText(uiText('点击「关闭」返回大厅。', 'Click Close to return to the lobby.'));
     } else {
       this.resultOverlay.setVisible(false);
     }
   }
 
   onPointerDown(mx,my){
-    if(this.settings && this.settings.open || txBusy) return;
-    if(readonly && (!activeGame || turn!=='player')) return;
+    if(!activeGame || this.settings && this.settings.open || txBusy) return;
+    if(readonly && turn!=='player') return;
     if(!readonly && turn!=='player') return;
     const n = handP.length;
     if(n>0){
@@ -747,26 +832,55 @@ class PvpScene extends Phaser.Scene {
 
   refresh(){
     this.selCellHl.forEach(c=>c.destroy()); this.selCellHl=[];
+    this.groupLabels.forEach(c=>c.destroy()); this.groupLabels=[];
+
     for(let i=0;i<9;i++){
       if(this.boardCards[i]){ this.boardCards[i].destroy(); this.boardCards[i]=null; }
       this.overlayRefs[i]=null;
     }
+    if(!activeGame){
+      this.cellBg.forEach(c=>c.setVisible(false));
+      this.playerHandC.forEach(c=>c.destroy()); this.playerHandC=[];
+      this.aiHandC.forEach(c=>c.destroy()); this.aiHandC=[];
+      const labelH = 28, gap = 48;
+      const tm = handMetrics(Math.max(1, teamCards.length), W - 40, HAND_W);
+      const om = handMetrics(Math.max(1, otherCards.length), W - 40, HAND_W);
+      const totalH = (teamCards.length ? labelH + tm.h : 0) + (otherCards.length ? labelH + om.h : 0) + gap;
+      let y = Math.max(130, Math.floor((H - totalH) / 2));
+      const drawGroup = (title, list, m, owner) => {
+        const label = this.add.text(20, y, title, {fontSize:'16px', color: owner === 'team' ? '#9db8ff' : '#e0c080', fontFamily:FONT});
+        this.groupLabels.push(label);
+        y += labelH;
+        const total = list.length * m.step - 6;
+        const x0 = W/2 - total/2;
+        for(let i=0;i<list.length;i++){
+          this.playerHandC.push(makeCard(this, list[i], owner, x0 + i*m.step, y, m.w, m.h));
+        }
+        y += m.h + gap;
+      };
+      if(teamCards.length) drawGroup(uiText('队伍 Team (' + teamCards.length + ')', 'Team (' + teamCards.length + ')'), teamCards, tm, 'team');
+      if(otherCards.length) drawGroup(uiText('其他 Others (' + otherCards.length + ')', 'Others (' + otherCards.length + ')'), otherCards, om, 'others');
+      return;
+    }
+    this.cellBg.forEach(c=>c.setVisible(true));
     for(let i=0;i<9;i++){
       const c = board[i];
       if(c){
         const r = cellRect(i);
-        const cont = makeCard(this, c.card, c.owner, r.x, r.y, CELL_W, CELL_H);
+        const cont = makeCard(this, c.card, c.colorOwner || c.owner, r.x, r.y, CELL_W, CELL_H);
         const ov = this.add.rectangle(r.x,r.y,CELL_W,CELL_H,0xffffff).setOrigin(0,0).setAlpha(c.flash/0.6*0.8);
         cont.add(ov);
         this.overlayRefs[i]=ov;
         this.boardCards[i]=cont;
       }
     }
-    if(selected!==null){
+    if(turn==='player'){
       for(let i=0;i<9;i++){
         if(!board[i]){
           const r = cellRect(i);
-          const hl = this.add.rectangle(r.x+2, r.y+2, r.w-4, r.h-4, 0xffff33, 0.12).setStrokeStyle(2, 0xffff33, 0.6).setOrigin(0,0);
+          const hl = this.add.rectangle(r.x+2, r.y+2, r.w-4, r.h-4, 0xffff33, selected!==null ? 0.26 : 0.12)
+            .setStrokeStyle(selected!==null ? 3 : 2, 0xffff33, selected!==null ? 0.95 : 0.65)
+            .setOrigin(0,0);
           this.selCellHl.push(hl);
         }
       }
@@ -780,7 +894,7 @@ class PvpScene extends Phaser.Scene {
       const hy = H - m.h - 35;
       for(let i=0;i<pn;i++){
         const x = x0 + i*m.step;
-        const cont = makeCard(this, handP[i], 'player', x, hy, m.w, m.h);
+        const cont = makeCard(this, handP[i], pvpMyAddr || 'player', x, hy, m.w, m.h);
         if(selected===i){
           const hl = this.add.rectangle(-4, -4, m.w+8, m.h+8, 0xffff33, 0.25).setStrokeStyle(3, 0xffff33).setOrigin(0,0);
           cont.add(hl);
@@ -807,21 +921,46 @@ class PvpScene extends Phaser.Scene {
       const ay = MOBILE ? (this.walletHud ? 62 : 30) : 28;
       for(let i=0;i<an;i++){
         const x = x0 + i*m.step;
-        const cont = makeCard(this, handA[i], 'ai', x, ay, m.w, m.h);
+        const cont = makeCard(this, handA[i], pvpOppAddr || 'ai', x, ay, m.w, m.h);
         this.aiHandC.push(cont);
       }
     }
   }
 }
 
+const ADDR_COLORS = [
+  { border: 0x4a8fe7, panel: 0x14243a },
+  { border: 0xd24a4a, panel: 0x3a1414 },
+  { border: 0xc99b43, panel: 0x332913 },
+  { border: 0x4ab872, panel: 0x143322 }
+];
+const OWNER_COLORS = {
+  ai: { border: 0xd24a4a, panel: 0x3a1414 },
+  player: { border: 0x4a8fe7, panel: 0x14243a },
+  team: { border: 0x4a8fe7, panel: 0x14243a },
+  others: { border: 0xc99b43, panel: 0x332913 }
+};
+function shortAddr(addr){
+  const a = String(addr || '');
+  return a.length >= 12 ? (a.slice(2, 6) + '…' + a.slice(-4)) : (a || '?');
+}
+function hexColor(n){ return '#' + Number(n).toString(16).padStart(6, '0'); }
+function paletteForAddr(addr){
+  const a = String(addr || '').toLowerCase();
+  if (a === '0xa3f7fa88834a74593e4c46cb86646e069879a718') return ADDR_COLORS[0];
+  if (a === '0x3a72a28237a9c228d82da50d5de521707787f5f8') return ADDR_COLORS[1];
+  let h = 0;
+  for (let i = 0; i < a.length; i++) h = (h * 31 + a.charCodeAt(i)) >>> 0;
+  return ADDR_COLORS[h % ADDR_COLORS.length];
+}
 function makeCard(scene, card, owner, x, y, w, h){
   if(!card) card = {name:'?',top:0,left:0,right:0,bottom:0,level:0};
   const cont = scene.add.container(x,y);
-  const ownerColor = owner==='ai' ? 0x5a1616 : 0x1a2b62;
-  const body = scene.add.rectangle(0,0,w,h,0x060608).setOrigin(0,0);
-  const inner = scene.add.rectangle(3,3,w-6,h-6,ownerColor).setOrigin(0,0);
-  const panelX = 8, panelY = Math.floor(h*0.24), panelW = w-16, panelH = Math.floor(h*0.55);
-  const panel = scene.add.rectangle(panelX, panelY, panelW, panelH, 0x101014).setOrigin(0,0);
+  const col = OWNER_COLORS[owner] || paletteForAddr(owner);
+  const body = scene.add.rectangle(0,0,w,h,0x050608).setOrigin(0,0);
+  const inner = scene.add.rectangle(4,4,w-8,h-8,col.border).setOrigin(0,0);
+  const panelX = 9, panelY = Math.floor(h*0.24), panelW = w-18, panelH = Math.floor(h*0.55);
+  const panel = scene.add.rectangle(panelX, panelY, panelW, panelH, col.panel).setOrigin(0,0);
   cont.add([body,inner,panel]);
 
   const file = CHAR_FILE[card.name] || (CHAR_ATLAS_CELLS[card.name] ? card.name : null);

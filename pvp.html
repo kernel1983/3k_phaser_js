@@ -31,7 +31,7 @@ select.auth-input option{background:#050806;color:#fff;}
 .auth-info{margin:10px 0;padding:12px 12px;border:1px solid #3f4a3f;border-radius:6px;background:#060a07;}
 .auth-info-row{margin:8px 0;font-size:13px;line-height:1.6;color:#d6ddd6;word-break:break-all;}
 .auth-info-label{color:#9aa69a;}
-.auth-info-value{color:#f2f6f2;}
+.auth-info-value{color:#f2f6f2;white-space:pre-line;}
 </style>
 </head>
 <body>
@@ -77,6 +77,12 @@ select.auth-input option{background:#050806;color:#fff;}
         <div class="auth-info-row"><span class="auth-info-label">邮箱：</span><span id="userEmail" class="auth-info-value"></span></div>
         <div class="auth-info-row"><span class="auth-info-label">钱包地址：</span><span id="userWallet" class="auth-info-value"></span></div>
         <div class="auth-info-row"><span class="auth-info-label">网络：</span><span id="userNetwork" class="auth-info-value"></span></div>
+      </div>
+      <div class="auth-info" id="onchainInfo" hidden>
+        <div class="auth-info-row"><span class="auth-info-label">链上队伍：</span><span id="stateTeam" class="auth-info-value"></span></div>
+        <div class="auth-info-row"><span class="auth-info-label">链上其他：</span><span id="stateOthers" class="auth-info-value"></span></div>
+        <div class="auth-info-row"><span class="auth-info-label">当前 PVP：</span><span id="stateActivePvp" class="auth-info-value"></span></div>
+        <div class="auth-info-row"><span class="auth-info-label">链上卡牌：</span><span id="stateCards" class="auth-info-value"></span></div>
       </div>
       <button id="enterGameBtn" class="auth-btn" type="button">进入游戏</button>
       <button id="logoutBtn" class="auth-btn secondary" type="button">退出登录</button>
@@ -327,6 +333,11 @@ select.auth-input option{background:#050806;color:#fff;}
   const localAccountField = document.getElementById('localAccountField');
   const localAccountSelect = document.getElementById('localAccountSelect');
   const localLoginBtn = document.getElementById('localLoginBtn');
+  const onchainInfo = document.getElementById('onchainInfo');
+  const stateTeamEl = document.getElementById('stateTeam');
+  const stateOthersEl = document.getElementById('stateOthers');
+  const stateActivePvpEl = document.getElementById('stateActivePvp');
+  const stateCardsEl = document.getElementById('stateCards');
 
   const LOCAL_TEST_ACCOUNTS = [
     { index: 0, address: "0x04CFDE52527E6d3D2e7318ff653503eE316E59b3", privateKey: "0x5c771650d1e8121c540713b98c855ed7eb76345af596f2d8262215af6b04d88d" },
@@ -346,6 +357,7 @@ select.auth-input option{background:#050806;color:#fff;}
     testnet: { id: 'testnet', label: 'Testnet (Base Sepolia)', rpcUrl: 'https://sepolia.base.org', chainId: 84532 },
     mainnet: { id: 'mainnet', label: 'Mainnet (not available)', unavailable: true }
   };
+  const ZEN_ADDR = '0x00000000000000000000000000000000007a656e';
 
   const search = new URLSearchParams(location.search);
   const urlKey = search.get('magicKey') || '';
@@ -422,7 +434,8 @@ select.auth-input option{background:#050806;color:#fff;}
     logoutBtn.disabled = busy;
   }
   function showLoginView(message, bad){
-    subEl.textContent = 'Magic Link / Google 登录';
+    resetOnchainState();
+    subEl.textContent = selectedNetworkId() === 'local' ? 'Local 测试账号登录' : 'Magic Link / Google 登录';
     loginView.hidden = false;
     loggedInView.hidden = true;
     setStatus(message || '', !!bad);
@@ -477,6 +490,232 @@ select.auth-input option{background:#050806;color:#fff;}
     return candidates.find(v => typeof v === 'string' && v) || '';
   }
 
+  function resetOnchainState(){
+    window.tt3kPvpState = null;
+    if (window.tt3kAuth) {
+      delete window.tt3kAuth.onchain;
+      delete window.tt3kAuth.player;
+      delete window.tt3kAuth.team;
+      delete window.tt3kAuth.others;
+      delete window.tt3kAuth.cards;
+      delete window.tt3kAuth.activePvpId;
+      delete window.tt3kAuth.pvpGame;
+    }
+    if (onchainInfo) onchainInfo.hidden = true;
+    if (stateTeamEl) stateTeamEl.textContent = '';
+    if (stateOthersEl) stateOthersEl.textContent = '';
+    if (stateActivePvpEl) stateActivePvpEl.textContent = '';
+    if (stateCardsEl) stateCardsEl.textContent = '';
+  }
+  function stateApiBase(){
+    const net = selectedNetwork();
+    if (!net || net.id !== 'local' || !net.rpcUrl) return '';
+    return String(net.rpcUrl).replace(/\/+$/, '');
+  }
+  async function fetchLatestState(prefix, base){
+    const url = base + '/api/get_latest_state?prefix=' + encodeURIComponent(prefix);
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const json = await resp.json();
+    return json && json.result !== undefined ? json.result : null;
+  }
+  function formatOnchainCard(entry, index){
+    const id = entry && entry.id !== undefined ? entry.id : String(index + 1);
+    const card = entry && entry.card;
+    if (!card) return '#' + id + ' (未找到)';
+    const s = card.stats || {};
+    const locked = (card.locked_by === null || card.locked_by === undefined) ? '' : (' 锁定:' + card.locked_by);
+    return '#' + (card.id !== undefined ? card.id : id) + ' ' + card.name + ' Lv' + card.level +
+      ' 上' + (s.u !== undefined ? s.u : '-') + '/右' + (s.r !== undefined ? s.r : '-') +
+      '/下' + (s.d !== undefined ? s.d : '-') + '/左' + (s.l !== undefined ? s.l : '-') +
+      ' 经验' + (card.exp !== undefined ? card.exp : 0) + locked;
+  }
+  function formatActivePvp(state){
+    const game = state && state.pvpGame;
+    if (!state || !state.activePvpId) return '(未在 PVP 中)';
+    if (!game) return '#' + state.activePvpId + ' (未找到)';
+    const turn = game.turn ? (' 轮到 ' + (String(game.turn).toLowerCase() === state.owner ? '你' : String(game.turn))) : '';
+    return '#' + (game.id || state.activePvpId) + ' ' + (game.status || '?') + turn;
+  }
+  function renderOnchainState(state){
+    if (!onchainInfo) return;
+    if (!state) { onchainInfo.hidden = true; return; }
+    const team = Array.isArray(state.team) ? state.team : [];
+    const others = Array.isArray(state.others) ? state.others : [];
+    const cards = Array.isArray(state.cards) ? state.cards : [];
+    if (stateTeamEl) stateTeamEl.textContent = team.length ? team.join(', ') : '(空)';
+    if (stateOthersEl) stateOthersEl.textContent = others.length ? others.join(', ') : '(空)';
+    if (stateActivePvpEl) stateActivePvpEl.textContent = formatActivePvp(state);
+    if (stateCardsEl) stateCardsEl.textContent = cards.map(formatOnchainCard).join('\n') || '(无)';
+    onchainInfo.hidden = false;
+  }
+  async function loadOnchainState(address, options){
+    const opts = options || {};
+    const base = stateApiBase();
+    if (!base) {
+      if (!opts.silent) setStatus('当前网络不支持 localhost:8545 状态 API。', true);
+      return null;
+    }
+    if (!address) {
+      if (!opts.silent) setStatus('缺少钱包地址，无法加载链上状态。', true);
+      return null;
+    }
+    const owner = String(address).toLowerCase();
+    const playerRaw = await fetchLatestState('card3k-player:' + owner, base);
+    const player = playerRaw && typeof playerRaw === 'object' ? playerRaw : null;
+    let team = player && Array.isArray(player.team) ? player.team.map(v => String(v)) : [];
+    let others = player && Array.isArray(player.others) ? player.others.map(v => String(v)) : [];
+    if (!team.length && !others.length) {
+      const teamRaw = await fetchLatestState('card3k-team:' + owner, base);
+      if (Array.isArray(teamRaw)) team = teamRaw.map(v => String(v));
+      if (!team.length) team = ['1', '2', '3', '4', '5'];
+    }
+    const activePvpRaw = await fetchLatestState('card3k-pvp_active:' + owner, base);
+    const activePvpId = activePvpRaw === null || activePvpRaw === undefined ? null : String(activePvpRaw);
+    let pvpGame = null;
+    if (activePvpId) {
+      try { pvpGame = await fetchLatestState('card3k-pvp:' + activePvpId, base); } catch (e) { pvpGame = null; }
+    }
+    const ids = [];
+    const addId = (v) => {
+      if (v === null || v === undefined) return;
+      const id = String(v);
+      if (!ids.includes(id)) ids.push(id);
+    };
+    team.forEach(addId);
+    others.forEach(addId);
+    if (pvpGame && pvpGame.hands && typeof pvpGame.hands === 'object') {
+      for (const key of Object.keys(pvpGame.hands)) {
+        if (String(key).toLowerCase() === owner || String(key).toLowerCase() === String(pvpGame.opponent || '').toLowerCase()) {
+          (pvpGame.hands[key] || []).forEach(addId);
+        }
+      }
+    }
+    if (pvpGame && Array.isArray(pvpGame.board)) {
+      pvpGame.board.forEach(addId);
+    }
+    if (!ids.length) ['1', '2', '3', '4', '5'].forEach(addId);
+    const cards = [];
+    for (const id of ids) {
+      let card = null;
+      try {
+        card = await fetchLatestState('card3k-card:' + id, base);
+      } catch (e) {
+        card = null;
+      }
+      cards.push({ id, card });
+    }
+    const state = { owner, rpcUrl: base, player, team, others, ids, cards, activePvpId, pvpGame };
+    window.tt3kPvpState = state;
+    if (window.tt3kAuth) {
+      window.tt3kAuth.onchain = state;
+      window.tt3kAuth.player = player;
+      window.tt3kAuth.team = team;
+      window.tt3kAuth.others = others;
+      window.tt3kAuth.cards = cards;
+      window.tt3kAuth.activePvpId = activePvpId;
+      window.tt3kAuth.pvpGame = pvpGame;
+    }
+    renderOnchainState(state);
+    return state;
+  }
+  async function refreshOnchainStateForAuth(options){
+    const opts = options || {};
+    if (selectedNetworkId() !== 'local' || !window.tt3kAuth) {
+      resetOnchainState();
+      return null;
+    }
+    const addr = window.tt3kAuth.address || window.tt3kAuth.wallet || '';
+    if (!addr) return null;
+    if (!opts.silent) {
+      setBusy(true);
+      setStatus('正在从 8545 API 加载链上状态…', false);
+    }
+    try {
+      const state = await loadOnchainState(addr, { silent: true });
+      if (state && !opts.silent) {
+        const found = state.cards.filter(c => c && c.card).length;
+        setStatus('链上状态已加载：队伍 ' + state.team.length + ' 张，其他 ' + state.others.length + ' 张，卡牌 ' + found + '/' + state.cards.length + ' 张' + (state.activePvpId ? ('，PVP #' + state.activePvpId) : '') + '。', false);
+      }
+      return state;
+    } catch (err) {
+      if (!opts.silent) setStatus('链上状态加载失败：' + formatError(err), true);
+      return null;
+    } finally {
+      if (!opts.silent) setBusy(false);
+    }
+  }
+
+  function utf8Hex(value){
+    const bytes = new TextEncoder().encode(value);
+    let out = '0x';
+    for (const b of bytes) out += b.toString(16).padStart(2, '0');
+    return out;
+  }
+  async function rpcRequest(method, params, preferProvider){
+    const auth = window.tt3kAuth;
+    const net = selectedNetwork();
+    const provider = auth && auth.rpcProvider && auth.rpcProvider.request ? auth.rpcProvider : null;
+    if (provider && preferProvider !== false) {
+      return await provider.request({ method, params });
+    }
+    const resp = await fetch(net.rpcUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: Date.now() % 1000000000, method, params: params || [] })
+    });
+    if (!resp.ok) throw new Error('RPC HTTP ' + resp.status);
+    const json = await resp.json();
+    if (json && json.error) throw new Error(json.error.message || String(json.error));
+    return json && json.result;
+  }
+  async function waitForReceipt(txHash){
+    const hash = String(txHash || '').replace(/^0x/, '');
+    if (!hash) throw new Error('交易未返回 txHash。');
+    for (let i = 0; i < 40; i++) {
+      try {
+        const receipt = await rpcRequest('eth_getTransactionReceipt', ['0x' + hash], false);
+        if (receipt) return receipt;
+      } catch (e) {}
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    return null;
+  }
+  async function sendZenCall(func, args){
+    const auth = window.tt3kAuth;
+    if (!auth) throw new Error('请先登录。');
+    const from = auth.address || auth.wallet || '';
+    if (!from) throw new Error('缺少钱包地址。');
+    const calldata = { p: 'zen', f: func, a: args || [] };
+    const tx = {
+      from,
+      to: ZEN_ADDR,
+      value: '0x0',
+      gas: '0x1c9c380',
+      data: utf8Hex(JSON.stringify(calldata))
+    };
+    const txHash = await rpcRequest('eth_sendTransaction', [tx], auth.mode !== 'local');
+    await waitForReceipt(txHash);
+    return { txHash, calldata };
+  }
+  async function reloadPvpState(){
+    await refreshOnchainStateForAuth({ silent: true });
+    if (window.tt3kPvpReload) window.tt3kPvpReload();
+  }
+  window.tt3kPvpActions = {
+    pvpMove: async (gameId, cardId, cellIdx) => {
+      const res = await sendZenCall('card3k_pvp_move', [String(gameId), String(cardId), Number(cellIdx)]);
+      await reloadPvpState();
+      return res;
+    },
+    pvpClose: async (gameId) => {
+      const res = await sendZenCall('card3k_pvp_close', [String(gameId)]);
+      await reloadPvpState();
+      return res;
+    },
+    refresh: reloadPvpState
+  };
+
   function ensureMagic(options){
     const opts = options || {};
     const key = (keyInput.value || '').trim().replace(/^["']|["']$/g, '');
@@ -512,13 +751,13 @@ select.auth-input option{background:#050806;color:#fff;}
     if (gameStarted) return;
     gameStarted = true;
     overlay.hidden = true;
-    if (!document.querySelector('script[src="game.js"]')) {
+    if (!document.querySelector('script[src="pvp.js"]')) {
       const s = document.createElement('script');
-      s.src = 'game.js';
+      s.src = 'pvp.js';
       s.onerror = () => {
         overlay.hidden = false;
-        showLoggedInView(userEmailEl.textContent, userWalletEl.textContent, '游戏脚本 game.js 加载失败。');
-        setStatus('游戏脚本 game.js 加载失败。', true);
+        showLoggedInView(userEmailEl.textContent, userWalletEl.textContent, '游戏脚本 pvp.js 加载失败。');
+        setStatus('游戏脚本 pvp.js 加载失败。', true);
         gameStarted = false;
       };
       document.body.appendChild(s);
@@ -538,8 +777,12 @@ select.auth-input option{background:#050806;color:#fff;}
 
   async function showLoggedIn(m, fallback, message){
     const info = await getUserInfo(m, fallback);
+    resetOnchainState();
     window.tt3kAuth = { mode: 'magic', network: selectedNetwork(), rpcProvider: m && m.rpcProvider, email: info.email || '', wallet: info.wallet || '', address: info.wallet || '' };
     showLoggedInView(info.email, info.wallet, message || '');
+    if (selectedNetworkId() === 'local') {
+      await refreshOnchainStateForAuth();
+    }
   }
 
   localLoginBtn.addEventListener('click', async ()=>{
@@ -553,8 +796,10 @@ select.auth-input option{background:#050806;color:#fff;}
     const acct = LOCAL_TEST_ACCOUNTS[idx] || LOCAL_TEST_ACCOUNTS[0];
     try { localStorage.setItem('tt3k_local_account', String(idx)); } catch(e){}
     try { localStorage.setItem('tt3k_network', 'local'); } catch(e){}
+    resetOnchainState();
     window.tt3kAuth = { mode: 'local', network: net, address: acct.address, privateKey: acct.privateKey, email: '' };
     showLoggedInView('本地测试账号 #' + idx, String(acct.address || ''), 'Local 测试账号已就绪（无需登录）。');
+    await refreshOnchainStateForAuth();
   });
 
   linkBtn.addEventListener('click', async ()=>{
@@ -606,6 +851,8 @@ select.auth-input option{background:#050806;color:#fff;}
     }
     const m = ensureMagic({ silent: true });
     if (!m) {
+      resetOnchainState();
+      window.tt3kAuth = null;
       showLoginView('', false);
       return;
     }
@@ -621,12 +868,22 @@ select.auth-input option{background:#050806;color:#fff;}
     }
   });
 
-  // On page load: first check login state. Show logged-in info if already logged in,
-  // otherwise show the login form.
+  // On page load: select network first, then check login state for that network.
   async function restoreSession(){
+    syncNetworkUI();
+    const netId = selectedNetworkId();
+    const net = selectedNetwork();
+    if (net.unavailable) {
+      showLoginView('Mainnet 当前不可用（not available）。请选择 Local 或 Testnet。', true);
+      return;
+    }
+    if (netId === 'local') {
+      showLoginView('Local 模式：选择测试地址后可直接进入（无需 Magic Link）。', false);
+      return;
+    }
     const m = ensureMagic({ silent: true });
     if (!m) {
-      showLoginView(keyInput.value.trim() ? '' : '请输入 Magic Publishable Key 后登录。', false);
+      showLoginView(keyInput.value.trim() ? '请输入有效的 Magic Publishable Key 后登录。' : '请先填写 Magic Publishable Key 后登录。', false);
       return;
     }
 

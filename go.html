@@ -13,6 +13,11 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",s
 #locationHud{position:absolute;left:16px;top:14px;padding:10px 14px;border:1px solid rgba(122,128,122,.8);border-radius:6px;background:rgba(0,0,0,.55);color:#fff;min-width:260px;max-width:min(560px,calc(100vw - 180px));box-shadow:0 8px 24px rgba(0,0,0,.35);}
 #locationTitle{font-size:28px;color:#f0d27a;letter-spacing:2px;margin:0 0 6px;}
 #locationMeta{font-size:13px;color:#d8e2d8;line-height:1.75;white-space:pre-line;word-break:break-all;}
+#travelProgress{margin-top:9px;padding-top:8px;border-top:1px solid rgba(122,128,122,.5);font-size:12px;color:#e0e6e0;}
+#travelProgress[hidden]{display:none;}
+#travelText{line-height:1.6;}
+.travel-bar{margin-top:6px;height:6px;border:1px solid #7a807a;border-radius:3px;background:rgba(0,0,0,.6);overflow:hidden;}
+#travelFill{height:100%;width:0;background:#e8c766;transition:width .4s linear;}
 #locationActions{position:absolute;right:16px;top:14px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
 .loc-btn{padding:9px 14px;border:1px solid #7a807a;border-radius:5px;background:rgba(8,8,8,.78);color:#fff;font-size:13px;cursor:pointer;}
 .loc-btn:hover{border-color:#e8c766;color:#ffe9a8;}
@@ -56,13 +61,17 @@ select.auth-input option{background:#050806;color:#fff;}
   <div id="locationHud">
     <div id="locationTitle">地点</div>
     <div id="locationMeta"></div>
+    <div id="travelProgress" hidden>
+      <div id="travelText"></div>
+      <div class="travel-bar"><div id="travelFill"></div></div>
+    </div>
   </div>
   <div id="locationActions">
     <button id="locBackBtn" class="loc-btn" type="button">登录/账号</button>
     <button id="locRefreshBtn" class="loc-btn" type="button">刷新地点</button>
   </div>
-  <div id="destPanel" aria-label="可去地点">
-    <div class="dest-title">可去地点</div>
+  <div id="destPanel" aria-label="地点选项">
+    <div id="destTitle" class="dest-title">可去地点</div>
     <div id="destList"><div class="dest-empty">读取中…</div></div>
     <div id="destStatus" class="dest-status"></div>
   </div>
@@ -357,8 +366,12 @@ select.auth-input option{background:#050806;color:#fff;}
   const localAccountField = document.getElementById('localAccountField');
   const localAccountSelect = document.getElementById('localAccountSelect');
   const localLoginBtn = document.getElementById('localLoginBtn');
+  const destTitle = document.getElementById('destTitle');
   const destList = document.getElementById('destList');
   const destStatus = document.getElementById('destStatus');
+  const travelProgress = document.getElementById('travelProgress');
+  const travelText = document.getElementById('travelText');
+  const travelFill = document.getElementById('travelFill');
   const ZEN_ADDR = '0x00000000000000000000000000000000007a656e';
 
   const LOCAL_TEST_ACCOUNTS = [
@@ -430,6 +443,7 @@ select.auth-input option{background:#050806;color:#fff;}
     try { localStorage.setItem('tt3k_local_account', localAccountSelect.value); } catch(e){}
   });
   locBackBtn.addEventListener('click', () => {
+    stopTravelTimer();
     locationView.classList.remove('show');
     overlay.hidden = false;
   });
@@ -454,12 +468,13 @@ select.auth-input option{background:#050806;color:#fff;}
   function normalizeLocation(loc) { return String(loc || '').trim(); }
   const PLACE_NAMES = {
     wujun: '吴郡', chengdu: '成都', luoyang: '洛阳', xudu: '许都', xuchang: '许昌',
-    changan: '长安', jianye: '建业', jiankang: '建康', taoyuan: '桃园', xuzhou: '徐州', ye: '邺城'
+    changan: '长安', jianye: '建业', taoyuan: '桃园', xuzhou: '徐州', ye: '邺城'
   };
+  const INIT_PLACES = ['wujun', 'chengdu', 'jianye'];
   function placeLabel(place) { return PLACE_NAMES[place] || place || '未知地点'; }
   function bgForLocation(loc) {
     const key = normalizeLocation(loc);
-    const map = { '桃园':'bg/luoyang.png','洛阳':'bg/luoyang.png','长安':'bg/xudu.png','许昌':'bg/xudu.png','许都':'bg/xudu.png','建业':'bg/wujun.png','吴郡':'bg/wujun.png','成都':'bg/chengdu.png' };
+    const map = { '桃园':'bg/luoyang.png','洛阳':'bg/luoyang.png','长安':'bg/xudu.png','许昌':'bg/xudu.png','许都':'bg/xudu.png','建业':'bg/wujun.png','建康':'bg/wujun.png','吴郡':'bg/wujun.png','成都':'bg/chengdu.png' };
     if (map[key]) return map[key];
     if (key) return `bg/${key}.png`;
     return 'intro.png';
@@ -484,33 +499,156 @@ select.auth-input option{background:#050806;color:#fff;}
     const result = await fetchLatestState(prefix, base);
     if (typeof result === 'string') return { place: normalizeLocation(result), toPlace: '', moving: false };
     if (result && typeof result === 'object') {
+      const num = v => {
+        const n = Number(v);
+        return Number.isFinite(n) ? n : 0;
+      };
+      const x = num(result.x), y = num(result.y);
+      const tx = num(result.tx), ty = num(result.ty);
+      const departTs = num(result.depart_ts);
+      const toPlace = normalizeLocation(result.to_place || result.toPlace || '');
+      const hasCoords = result.tx !== undefined && result.ty !== undefined &&
+        result.x !== undefined && result.y !== undefined;
       return {
         place: normalizeLocation(result.place || result.loc || result.location || result.current || result.name || result.value || ''),
-        toPlace: normalizeLocation(result.to_place || result.toPlace || ''),
-        moving: !!result.moving
+        toPlace,
+        moving: !!result.moving || (departTs > 0 && !!toPlace && hasCoords && (tx !== x || ty !== y)),
+        x, y, tx, ty,
+        depart_ts: departTs,
+        speed: num(result.speed) || 1
       };
     }
     return { place: '', toPlace: '', moving: false };
   }
+  let travelInfo = null;
+  let travelTimer = null;
+  let travelArrivalHandled = false;
+  function stopTravelTimer(){
+    if (travelTimer) { clearInterval(travelTimer); travelTimer = null; }
+  }
+  function computeTravelProgress(info){
+    if (!info || !info.moving || !info.toPlace) return null;
+    const total = Math.abs(info.tx - info.x) + Math.abs(info.ty - info.y);
+    const speed = Math.max(0, info.speed || 0);
+    const nowSec = Date.now() / 1000;
+    const elapsed = Math.max(0, nowSec - info.depart_ts);
+    const duration = speed > 0 ? total / speed : 0;
+    const arriveTs = info.depart_ts + duration;
+    const traveled = total > 0 && speed > 0 ? Math.min(total, elapsed * speed) : (elapsed > 0 ? total : 0);
+    const ratio = total > 0 ? traveled / total : (elapsed > 0 ? 1 : 0);
+    return {
+      total, traveled, remaining: Math.max(0, total - traveled),
+      pct: Math.round(ratio * 100), ratio, duration, arriveTs,
+      arrived: total > 0 && speed > 0 ? nowSec >= arriveTs : elapsed > 0
+    };
+  }
+  function resolveLocationView(info){
+    const progress = computeTravelProgress(info);
+    const arrivedTo = progress && progress.arrived ? normalizeLocation(info.toPlace) : '';
+    const currentPlace = arrivedTo || normalizeLocation(info && info.place);
+    return { currentPlace, arrivedTo, progress };
+  }
+  function renderTravelProgress(info){
+    stopTravelTimer();
+    const view = resolveLocationView(info);
+    travelInfo = view.arrivedTo ? Object.assign({}, info, { moving: false }) : (info || null);
+    const p = view.arrivedTo ? null : view.progress;
+    if (!p) {
+      travelProgress.hidden = true;
+      travelText.textContent = '';
+      travelFill.style.width = '0%';
+      return;
+    }
+    travelProgress.hidden = false;
+    const to = placeLabel(travelInfo.toPlace);
+    travelText.textContent = '前往 ' + to + '：已走 ' + p.traveled.toFixed(1) +
+      '，剩余 ' + p.remaining.toFixed(1) + '（共 ' + p.total.toFixed(1) + '）· ' + p.pct + '%';
+    travelFill.style.width = p.pct + '%';
+    if (p.arrived) {
+      if (!travelArrivalHandled) {
+        travelArrivalHandled = true;
+        showLocation().catch(()=>{});
+      }
+      return;
+    }
+    travelArrivalHandled = false;
+    travelTimer = setInterval(() => {
+      const cur = computeTravelProgress(travelInfo);
+      if (!cur) { stopTravelTimer(); travelProgress.hidden = true; return; }
+      travelText.textContent = '前往 ' + placeLabel(travelInfo.toPlace) + '：已走 ' + cur.traveled.toFixed(1) +
+        '，剩余 ' + cur.remaining.toFixed(1) + '（共 ' + cur.total.toFixed(1) + '）· ' + cur.pct + '%';
+      travelFill.style.width = cur.pct + '%';
+      if (cur.arrived && !travelArrivalHandled) {
+        travelArrivalHandled = true;
+        stopTravelTimer();
+        showLocation().catch(()=>{});
+      }
+    }, 1000);
+  }
   function renderLocation(info, address, sourceNote='') {
-    const place = normalizeLocation(info && info.place);
+    const view = resolveLocationView(info);
+    const place = view.currentPlace;
     const bg = bgForLocation(place);
     const label = placeLabel(place);
     const toPlace = normalizeLocation(info && info.toPlace);
-    locationTitle.textContent = label;
-    let meta = '地址：' + (address || '-') + '\n位置：' + (place ? (label + ' (' + place + ')') : '未知地点') + '\n背景：' + bg;
-    if (toPlace) meta += '\n前往：' + placeLabel(toPlace) + ' (' + toPlace + ')' + ((info && info.moving) ? '（移动中）' : '');
+    locationTitle.textContent = place ? label : '尚未设定位置';
+    let meta = '地址：' + (address || '-') + '\n当前位置：' + (place ? (label + ' (' + place + ')') : '未设定（请在右侧选择初始位置）') + '\n背景：' + bg;
+    if (view.arrivedTo) {
+      meta += '\n已走完行程，按出发时间与距离推算已到达 ' + label + ' (' + place + ')';
+    } else if (toPlace) {
+      meta += '\n前往：' + placeLabel(toPlace) + ' (' + toPlace + ')' + ((info && info.moving) ? '（移动中）' : '');
+    }
     if (sourceNote) meta += '\n' + sourceNote;
     locationMeta.textContent = meta;
     locationView.style.backgroundImage = "url('" + bg + "')";
     locationView.classList.add('show');
+    renderTravelProgress(info);
   }
-  const DIR_NAMES = { north:'北', south:'南', east:'东', west:'西', northeast:'东北', northwest:'西北', southeast:'东南', southwest:'西南' };
+  const DIR_NAMES = {
+    north:'北', south:'南', east:'东', west:'西',
+    northeast:'东北', northwest:'西北', southeast:'东南', southwest:'西南',
+    eastnorth:'东北', westnorth:'西北', eastsouth:'东南', westsouth:'西南'
+  };
   function setDestStatus(msg, bad){
     destStatus.textContent = msg || '';
     destStatus.classList.toggle('bad', !!bad);
   }
+  function renderInitPlaces(error){
+    destTitle.textContent = '选择初始位置';
+    destList.replaceChildren();
+    if (error) {
+      const empty = document.createElement('div');
+      empty.className = 'dest-empty';
+      empty.textContent = error;
+      destList.appendChild(empty);
+      return;
+    }
+    const hint = document.createElement('div');
+    hint.className = 'dest-empty';
+    hint.style.marginBottom = '10px';
+    hint.textContent = '新账号尚无位置记录，请选择一个初始城市（调用 card3k_location_init）：';
+    destList.appendChild(hint);
+    for (const key of INIT_PLACES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dest-btn init-btn';
+      btn.dataset.init = key;
+      const line = document.createElement('div');
+      const name = document.createElement('span');
+      name.className = 'dest-dir';
+      name.textContent = '初始 ·';
+      line.appendChild(name);
+      line.appendChild(document.createTextNode(placeLabel(key)));
+      btn.appendChild(line);
+      const code = document.createElement('span');
+      code.className = 'dest-code';
+      code.textContent = key;
+      btn.appendChild(code);
+      destList.appendChild(btn);
+    }
+  }
   function renderDestinations(place, neighbors, error){
+    destTitle.textContent = '可去地点';
     destList.replaceChildren();
     const entries = neighbors && typeof neighbors === 'object'
       ? Object.entries(neighbors).filter(([, dest]) => normalizeLocation(dest))
@@ -584,10 +722,10 @@ select.auth-input option{background:#050806;color:#fff;}
     }
     return null;
   }
-  async function sendMoveTo(place){
+  async function sendCalldata(funcName, place){
     const auth = window.tt3kAuth;
     if (!auth || !auth.address) throw new Error('请先登录本地测试账号。');
-    const calldata = { p: 'zen', f: 'card3k_location_move', a: [place, 1] };
+    const calldata = { p: 'zen', f: funcName, a: [place] };
     const txHash = await rpcPost('eth_sendTransaction', [{
       from: auth.address, to: ZEN_ADDR, value: '0x0', gas: '0x1c9c380',
       data: utf8Hex(JSON.stringify(calldata))
@@ -595,19 +733,23 @@ select.auth-input option{background:#050806;color:#fff;}
     await waitForReceipt(txHash);
     return txHash;
   }
+  function sendMoveTo(place){ return sendCalldata('card3k_location_move', place); }
+  function sendInitTo(place){ return sendCalldata('card3k_location_init', place); }
   destList.addEventListener('click', async (event) => {
     const btn = event.target.closest('.dest-btn');
     if (!btn || btn.disabled) return;
-    const place = btn.dataset.place;
+    const initPlace = btn.dataset.init;
+    const place = initPlace || btn.dataset.place;
     if (!place) return;
     btn.disabled = true;
-    setDestStatus('正在前往 ' + placeLabel(place) + '…', false);
+    setDestStatus(initPlace ? ('正在设定初始位置为 ' + placeLabel(place) + '…') : ('正在前往 ' + placeLabel(place) + '…'), false);
     try {
-      await sendMoveTo(place);
-      setDestStatus('已出发前往 ' + placeLabel(place) + '。', false);
+      if (initPlace) await sendInitTo(place);
+      else await sendMoveTo(place);
+      setDestStatus(initPlace ? ('已设定初始位置：' + placeLabel(place) + '。') : ('已出发前往 ' + placeLabel(place) + '。'), false);
       await showLocation();
     } catch (e) {
-      setDestStatus('移动失败：' + ((e && e.message) || String(e)), true);
+      setDestStatus((initPlace ? '初始化失败：' : '移动失败：') + ((e && e.message) || String(e)), true);
       btn.disabled = false;
     }
   });
@@ -625,7 +767,7 @@ select.auth-input option{background:#050806;color:#fff;}
     try {
       if (stateApiBase()) {
         info = await fetchLocationState(address);
-        note = info.place ? source : (source + '（暂无位置记录，显示默认背景）');
+        note = info.place ? source : (source + '（暂无位置记录，请在右侧选择初始位置）');
       } else {
         note = '当前网络不支持 card3k-loc（仅 Local 可读）。';
       }
@@ -633,7 +775,12 @@ select.auth-input option{background:#050806;color:#fff;}
       note = '读取 card3k-loc 失败：' + (e && e.message ? e.message : e);
     }
     renderLocation(info, address, note);
-    const place = normalizeLocation(info.place);
+    const place = resolveLocationView(info).currentPlace;
+    if (!place) {
+      const base = stateApiBase();
+      renderInitPlaces(base ? '' : '当前网络不支持 card3k_location_init（仅 Local 可用）。');
+      return;
+    }
     const dests = await fetchPlaceNeighbors(place);
     renderDestinations(place, dests.neighbors, dests.error);
   }

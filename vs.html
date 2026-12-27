@@ -942,6 +942,15 @@ select.auth-input option{background:#050806;color:#fff;}
       await reloadPvpState();
       return res;
     },
+    setTeam: async (teamIds) => {
+      if (!stateApiBase()) throw new Error('当前网络不支持 card3k_set_team（仅 Local 可用）。');
+      const ids = (Array.isArray(teamIds) ? teamIds : []).map(v => String(v));
+      if (ids.length !== 5) throw new Error('队伍必须正好 5 张卡牌。');
+      if (new Set(ids).size !== 5) throw new Error('队伍卡牌不能重复。');
+      const res = await sendZenCall('card3k_set_team', [ids]);
+      await reloadPvpState();
+      return res;
+    },
     refresh: reloadPvpState,
     poll: pollPvpState
   };

@@ -402,6 +402,97 @@ function handMetrics(n, maxWidth, maxCardW){
   const w = Math.max(40, Math.min(maxCardW, Math.floor((maxWidth - (n - 1) * 6) / Math.max(1, n))));
   return { w, h: Math.round(w * HAND_H / HAND_W), step: w + 6 };
 }
+function cardDisplayName(card){
+  if (!card) return '?';
+  const file = CHAR_FILE[card.name] || (CHAR_ATLAS_CELLS[card.name] ? card.name : null);
+  return CHAR_FILE[card.name] ? card.name : (PNYIN_TO_CN[file] || card.name);
+}
+function setTeamAvailable(){
+  const actions = window.tt3kPvpActions;
+  const net = window.tt3kAuth && window.tt3kAuth.network;
+  return !!(actions && actions.setTeam && net && net.id === 'local');
+}
+function currentTeamIds(){
+  const st = window.tt3kPvpState || (window.tt3kAuth && window.tt3kAuth.onchain) || null;
+  return Array.isArray(st && st.team) ? st.team.map(String) : [];
+}
+function currentOtherIds(){
+  const st = window.tt3kPvpState || (window.tt3kAuth && window.tt3kAuth.onchain) || null;
+  return Array.isArray(st && st.others) ? st.others.map(String) : [];
+}
+function syncLobbyDraft(teamIds, otherIds){
+  const st = window.tt3kPvpState;
+  if (!st) return;
+  st.team = teamIds.slice();
+  st.others = otherIds.slice();
+  const tset = new Set(teamIds), oset = new Set(otherIds);
+  if (Array.isArray(st.cards)) st.cards.forEach(e => {
+    if (!e) return;
+    const id = String(e.id);
+    e.group = tset.has(id) ? 'team' : (oset.has(id) ? 'others' : 'extra');
+  });
+  if (window.tt3kAuth) {
+    window.tt3kAuth.team = st.team;
+    window.tt3kAuth.others = st.others;
+  }
+}
+function computeLobbyDrop(drag, target){
+  const team = currentTeamIds(), others = currentOtherIds();
+  const srcList = drag.group === 'team' ? team : others;
+  const srcIdx = srcList.indexOf(drag.id);
+  if (srcIdx < 0) return null;
+  if (target) {
+    if (target.id === drag.id) return null;
+    const dstList = target.group === 'team' ? team : others;
+    const dstIdx = dstList.indexOf(target.id);
+    if (dstIdx < 0) return null;
+    const tmp = srcList[srcIdx];
+    srcList[srcIdx] = dstList[dstIdx];
+    dstList[dstIdx] = tmp;
+    return { team, others };
+  }
+  if (drag.group === 'team') {
+    srcList.splice(srcIdx, 1);
+    others.push(drag.id);
+    return { team, others };
+  }
+  if (team.length < 5) {
+    srcList.splice(srcIdx, 1);
+    team.push(drag.id);
+    return { team, others };
+  }
+  return null;
+}
+async function submitSetTeam(teamIds, after){
+  const actions = window.tt3kPvpActions;
+  if (!actions || !actions.setTeam) {
+    txMessage = uiText('当前网络不支持 set_team。', 'set_team is not available on this network.');
+    if (after) after();
+    return;
+  }
+  txBusy = true;
+  txMessage = uiText('正在提交 set_team…', 'Submitting set_team...');
+  if (after) after();
+  try {
+    const res = await actions.setTeam(teamIds);
+    txMessage = uiText('set_team 已上链：', 'set_team sent: ') + String(res && res.txHash || '').slice(0, 14) + '…';
+  } catch (err) {
+    txMessage = uiText('set_team 失败：', 'set_team failed: ') + (err && err.message ? err.message : String(err));
+  } finally {
+    txBusy = false;
+    if (after) after();
+  }
+}
+function makeDragGhost(scene, card, w, h){
+  const cont = scene.add.container(0, 0).setDepth(250);
+  cont.add([
+    scene.add.rectangle(0, 0, w, h, 0x050608, 0.94).setOrigin(0, 0).setStrokeStyle(2, 0xe8c766, 1),
+    scene.add.rectangle(6, 6, w - 12, Math.round(h * 0.45), OWNER_COLORS.team.panel).setOrigin(0, 0),
+    scene.add.text(6, 8, '#' + card.id + ' ' + cardDisplayName(card), {fontSize:'12px', color:'#fff', fontFamily:FONT}).setOrigin(0, 0),
+    scene.add.text(6, Math.round(h * 0.56), uiText('上','U') + card.top + ' ' + uiText('右','R') + card.right + ' ' + uiText('下','D') + card.bottom + ' ' + uiText('左','L') + card.left, {fontSize:'11px', color:'#fff399', fontFamily:FONT}).setOrigin(0, 0)
+  ]);
+  return cont;
+}
 
 // ---- Match state ----
 let board = [];
@@ -434,6 +525,8 @@ function pvpStateKey(st){
     st.activePvpId,
     g && g.status, g && g.turn, g && g.result, g && g.move_no, g && g.last_move,
     g && g.board, g && g.board_control, g && g.placed, g && g.hands,
+    Array.isArray(st.team) ? st.team.map(String) : [],
+    Array.isArray(st.others) ? st.others.map(String) : [],
     Array.isArray(st.cards) ? st.cards.map(e => [e.id, e.card && e.card.locked_by]) : []
   ]);
 }
@@ -645,6 +738,25 @@ class PvpScene extends Phaser.Scene {
 
     this.settings = addSettingsButton(this, W - 60, 40);
 
+    this.lobbyCards = [];
+    this.teamArea = null;
+    this.otherArea = null;
+    this.lobbyDrag = null;
+    this.dragGhost = null;
+    this.hoverHighlight = this.add.rectangle(0, 0, 10, 10, 0xffff33, 0.12).setStrokeStyle(2, 0xffff33, 0.95).setOrigin(0, 0).setDepth(200).setVisible(false);
+    this.dropHighlight = this.add.rectangle(0, 0, 10, 10, 0x99ff99, 0.18).setStrokeStyle(3, 0x99ff99, 1).setOrigin(0, 0).setDepth(200).setVisible(false);
+    this.tooltipBox = this.add.rectangle(0, 0, 10, 10, 0x050806, 0.96).setStrokeStyle(1, 0xe8c766, 1).setOrigin(0, 0).setDepth(400).setVisible(false);
+    this.tooltipText = this.add.text(0, 0, '', {fontSize:'13px', color:'#fff3cf', fontFamily:FONT}).setOrigin(0, 0).setDepth(401).setVisible(false);
+    this.setTeamEnabled = false;
+    this.setTeamBtn = styleButton(this.add.rectangle(W/2, H - 46, 250, 44, BTN_FILL).setOrigin(0.5, 0.5).setInteractive({useHandCursor:true}).setDepth(50));
+    this.setTeamTxt = this.add.text(W/2, H - 46, '', {fontSize:'15px', color:'#fff', fontFamily:FONT}).setOrigin(0.5, 0.5).setDepth(51);
+    bindButtonHover(this.setTeamBtn, ()=>this.setTeamEnabled);
+    this.setTeamBtn.on('pointerdown', (p,lx,ly,ev)=>{
+      if (ev) ev.stopPropagation();
+      if (!this.setTeamEnabled || txBusy) return;
+      submitSetTeam(currentTeamIds(), ()=>{ newPvpMatch(); this.refresh(); });
+    });
+
     const closeY = MOBILE ? 260 : 138;
     this.closeGameBtn = styleButton(this.add.rectangle(95, closeY, 150, 36, 0x5a1616).setOrigin(0.5,0.5).setInteractive({useHandCursor:true}));
     this.closeGameTxt = this.add.text(95, closeY, uiText('强制结束 PVP', 'Force Close PVP'), {fontSize:'13px',color:'#fff',fontFamily:FONT}).setOrigin(0.5,0.5);
@@ -702,6 +814,13 @@ class PvpScene extends Phaser.Scene {
       this.refresh();
     };
     this.input.on('pointerdown', (p)=>this.onPointerDown(p.x,p.y));
+    this.input.on('dragstart', (p,obj)=>this.startLobbyDrag(p,obj));
+    this.input.on('drag', (p,obj)=>{
+      if (this.lobbyDrag && this.lobbyDrag.obj === obj) this.updateDrag(p.x,p.y);
+    });
+    this.input.on('dragend', (p,obj)=>{
+      if (this.lobbyDrag && this.lobbyDrag.obj === obj) this.endLobbyDrag(p.x,p.y);
+    });
     this.input.keyboard.on('keydown-R', ()=>{
       if(this.settings && this.settings.open) return;
       if (window.tt3kPvpActions && window.tt3kPvpActions.refresh) window.tt3kPvpActions.refresh();
@@ -716,6 +835,8 @@ class PvpScene extends Phaser.Scene {
   }
 
   update(time, delta){
+    if (this.lobbyDrag) this.updateDrag(this.input.activePointer.x, this.input.activePointer.y);
+    else this.updateLobbyHover(this.input.activePointer.x, this.input.activePointer.y);
     if(this.selCellHl && this.selCellHl.length && turn==='player'){
       const pulse = 0.10 + 0.05 * (1 + Math.sin(time / 220));
       const alpha = selected!==null ? pulse + 0.14 : pulse;
@@ -755,7 +876,7 @@ class PvpScene extends Phaser.Scene {
     this.joinTxt.setVisible(!activeGame);
     this.titleText.setText(uiText('PVP 对战', 'PVP Battle') + (activeGame ? (' · PVP #' + (activeGame.id || '')) : (authShort ? (' · ' + authShort) : '')));
     if(!activeGame){
-      this.hint.setText(txMessage || uiText('未进入 PVP：点击「挑战」或「加入」发起/加入对战；下方分别展示队伍与其他卡牌。', 'Not in PVP: click Challenge or Join; Team and Others are listed below.'));
+      this.hint.setText(txMessage || uiText('悬停卡牌查看号码，拖拽卡牌替换/移出队伍；满 5 张可点击「设置队伍」。点击「挑战」或「加入」发起/加入对战。', 'Hover a card for its number, drag cards to swap into/out of Team; click Set Team with 5 cards. Challenge or Join for PVP.'));
       this.scoreAi.setText('');
       this.scoreP.setText(uiText('队伍 ', 'Team ') + teamCards.length + uiText(' / 其他 ', ' / Others ') + otherCards.length);
     } else if(txMessage){
@@ -799,6 +920,81 @@ class PvpScene extends Phaser.Scene {
     }
   }
 
+  lobbyCardAt(mx,my){
+    const list = this.lobbyCards || [];
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (mx >= it.x - 0.5 && mx <= it.x + it.w + 0.5 && my >= it.y - 0.5 && my <= it.y + it.h + 0.5) return it;
+    }
+    return null;
+  }
+  startLobbyDrag(pointer, obj){
+    if (activeGame || (this.settings && this.settings.open) || txBusy) return;
+    const item = obj && obj.cardItem;
+    if (!item) return;
+    this.lobbyDrag = { group:item.group, id:item.id, card:item.card, x:item.x, y:item.y, w:item.w, h:item.h, obj, moved:true };
+    this.updateDrag(pointer.x, pointer.y);
+  }
+  updateDrag(mx,my){
+    const d = this.lobbyDrag;
+    if (!d) return;
+    if (!d.moved) d.moved = true;
+    if (!this.dragGhost) this.dragGhost = makeDragGhost(this, d.card, 96, 128);
+    this.dragGhost.setVisible(true).setPosition(mx - 48, my - 64);
+    this.hoverHighlight.setVisible(false);
+    this.tooltipBox.setVisible(false);
+    this.tooltipText.setVisible(false);
+    const target = this.lobbyCardAt(mx,my);
+    if (target && target.id !== d.id) {
+      this.dropHighlight.setPosition(target.x, target.y).setSize(target.w, target.h).setVisible(true);
+    } else if (this.teamArea && mx >= this.teamArea.x && mx <= this.teamArea.x + this.teamArea.w && my >= this.teamArea.y && my <= this.teamArea.y + this.teamArea.h) {
+      this.dropHighlight.setPosition(this.teamArea.x, this.teamArea.y).setSize(this.teamArea.w, this.teamArea.h).setVisible(true);
+    } else {
+      this.dropHighlight.setVisible(false);
+    }
+  }
+  endLobbyDrag(mx,my){
+    const d = this.lobbyDrag;
+    this.lobbyDrag = null;
+    if (this.dragGhost) this.dragGhost.setVisible(false);
+    this.dropHighlight.setVisible(false);
+    if (!d || !d.moved) return;
+    const target = this.lobbyCardAt(mx,my);
+    const next = computeLobbyDrop(d, target ? { id:String(target.card.id), group:target.group } : null);
+    if (!next) { this.updateLobbyHover(mx,my); return; }
+    syncLobbyDraft(next.team, next.others);
+    lastPvpStateKey = pvpStateKey(window.tt3kPvpState);
+    newPvpMatch();
+    this.refresh();
+    txMessage = uiText('已调整队伍（' + next.team.length + '/5），满 5 张时可点击「设置队伍」上链。', 'Team updated (' + next.team.length + '/5); click Set Team when you have 5 cards.');
+    this.updateLobbyHover(mx,my);
+  }
+  updateLobbyHover(mx,my){
+    if (activeGame || (this.settings && this.settings.open) || this.lobbyDrag) {
+      this.hoverHighlight.setVisible(false);
+      this.tooltipBox.setVisible(false);
+      this.tooltipText.setVisible(false);
+      return;
+    }
+    const item = this.lobbyCardAt(mx,my);
+    if (!item) {
+      this.hoverHighlight.setVisible(false);
+      this.tooltipBox.setVisible(false);
+      this.tooltipText.setVisible(false);
+      return;
+    }
+    const c = item.card;
+    this.hoverHighlight.setPosition(item.x, item.y).setSize(item.w, item.h).setVisible(true);
+    const stats = uiText('上','U') + c.top + ' ' + uiText('右','R') + c.right + ' ' + uiText('下','D') + c.bottom + ' ' + uiText('左','L') + c.left;
+    const lock = (c.locked_by !== null && c.locked_by !== undefined) ? ('\n' + uiText('锁定：','Locked: ') + shortAddr(c.locked_by)) : '';
+    this.tooltipText.setText('#' + c.id + ' ' + cardDisplayName(c) + ' Lv' + c.level + '\n' + stats + lock);
+    const tw = this.tooltipText.width + 16, th = this.tooltipText.height + 12;
+    const tx = Math.max(8, Math.min(W - tw - 8, mx + 16));
+    const ty = Math.max(8, Math.min(H - th - 8, my + 16));
+    this.tooltipBox.setPosition(tx, ty).setSize(tw, th).setVisible(true);
+    this.tooltipText.setPosition(tx + 8, ty + 6).setVisible(true);
+  }
+
   onPointerDown(mx,my){
     if(!activeGame || this.settings && this.settings.open || txBusy) return;
     if(readonly && turn!=='player') return;
@@ -838,10 +1034,18 @@ class PvpScene extends Phaser.Scene {
       if(this.boardCards[i]){ this.boardCards[i].destroy(); this.boardCards[i]=null; }
       this.overlayRefs[i]=null;
     }
+    this.hoverHighlight.setVisible(false);
+    this.dropHighlight.setVisible(false);
+    this.tooltipBox.setVisible(false);
+    this.tooltipText.setVisible(false);
+    if (this.dragGhost) this.dragGhost.setVisible(false);
     if(!activeGame){
       this.cellBg.forEach(c=>c.setVisible(false));
       this.playerHandC.forEach(c=>c.destroy()); this.playerHandC=[];
       this.aiHandC.forEach(c=>c.destroy()); this.aiHandC=[];
+      this.lobbyCards = [];
+      this.teamArea = null;
+      this.otherArea = null;
       const labelH = 28, gap = 48;
       const tm = handMetrics(Math.max(1, teamCards.length), W - 40, HAND_W);
       const om = handMetrics(Math.max(1, otherCards.length), W - 40, HAND_W);
@@ -853,15 +1057,37 @@ class PvpScene extends Phaser.Scene {
         y += labelH;
         const total = list.length * m.step - 6;
         const x0 = W/2 - total/2;
+        if (owner === 'team') this.teamArea = { x: x0 - 8, y: y - 6, w: total + 16, h: m.h + 12 };
+        else this.otherArea = { x: x0 - 8, y: y - 6, w: total + 16, h: m.h + 12 };
         for(let i=0;i<list.length;i++){
-          this.playerHandC.push(makeCard(this, list[i], owner, x0 + i*m.step, y, m.w, m.h));
+          const cx = x0 + i*m.step;
+          const cont = makeCard(this, list[i], owner, cx, y, m.w, m.h);
+          const item = { group: owner, id: String(list[i].id), card: list[i], x: cx, y, w: m.w, h: m.h, obj: cont };
+          cont.cardItem = item;
+          cont.setSize(m.w, m.h);
+          const hit = new Phaser.Geom.Rectangle(cont.displayOriginX - 0.5, cont.displayOriginY - 0.5, m.w + 1, m.h + 1);
+          cont.setInteractive(hit, Phaser.Geom.Rectangle.Contains);
+          this.input.setDraggable(cont);
+          this.playerHandC.push(cont);
+          this.lobbyCards.push(item);
         }
         y += m.h + gap;
       };
       if(teamCards.length) drawGroup(uiText('队伍 Team (' + teamCards.length + ')', 'Team (' + teamCards.length + ')'), teamCards, tm, 'team');
       if(otherCards.length) drawGroup(uiText('其他 Others (' + otherCards.length + ')', 'Others (' + otherCards.length + ')'), otherCards, om, 'others');
+      const teamLen = currentTeamIds().length;
+      this.setTeamEnabled = teamLen === 5 && setTeamAvailable() && !txBusy;
+      styleButton(this.setTeamBtn, this.setTeamEnabled);
+      this.setTeamTxt.setText(this.setTeamEnabled
+        ? uiText('设置队伍 (5/5)', 'Set Team (5/5)')
+        : uiText('设置队伍 · 需 5 张 (' + teamLen + '/5)', 'Set Team · need 5 (' + teamLen + '/5)'));
+      this.setTeamTxt.setColor(this.setTeamEnabled ? '#ffe9a8' : '#9aa69a');
+      this.setTeamBtn.setVisible(true);
+      this.setTeamTxt.setVisible(true);
       return;
     }
+    this.setTeamBtn.setVisible(false);
+    this.setTeamTxt.setVisible(false);
     this.cellBg.forEach(c=>c.setVisible(true));
     for(let i=0;i<9;i++){
       const c = board[i];
@@ -982,7 +1208,7 @@ function makeCard(scene, card, owner, x, y, w, h){
     cont.add(portrait);
   }
 
-  const displayName = CHAR_FILE[card.name] ? card.name : (PNYIN_TO_CN[file] || card.name);
+  const displayName = cardDisplayName(card);
   const nameSize = Math.max(9, Math.round(w * 0.13));
   const numSize = Math.max(12, Math.round(w * 0.19));
   const lvlSize = Math.max(9, Math.round(w * 0.11));

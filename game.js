@@ -96,15 +96,13 @@ function getAuthInfo(){
   try { return (typeof window !== 'undefined' && window.tt3kAuth) ? window.tt3kAuth : null; }
   catch(e){ return null; }
 }
-const LOW_GAS_THRESHOLD_WEI = 1000000000000000n; // 0.001 ETH
+const LOW_GAS_THRESHOLD_WEI = 10000000000000n; // 0.00001 ETH
 function formatLowGasEth(wei){
   try {
     const whole = wei / 1000000000000000000n;
-    const frac = (wei % 1000000000000000000n).toString().padStart(18, '0').slice(0, 6);
-    const trimmed = frac.replace(/0+$/, '');
-    const outFrac = trimmed.length >= 4 ? trimmed : frac.slice(0, 4);
-    return whole.toString() + '.' + outFrac;
-  } catch(e){ return '0.0000'; }
+    const frac = (wei % 1000000000000000000n).toString().padStart(18, '0').slice(0, 8);
+    return whole.toString() + '.' + frac;
+  } catch(e){ return '0.00000000'; }
 }
 async function fetchEthBalance(address, rpcUrl, rpcProvider){
   if (!address) return null;

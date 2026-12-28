@@ -844,7 +844,7 @@ select.auth-input option{background:#050806;color:#fff;}
     try {
       const wei = BigInt(hexWei);
       const whole = wei / 1000000000000000000n;
-      const frac = (wei % 1000000000000000000n).toString().padStart(18, '0').slice(0, 4);
+      const frac = (wei % 1000000000000000000n).toString().padStart(18, '0').slice(0, 8);
       return whole.toString() + '.' + frac;
     } catch(e){ return null; }
   }

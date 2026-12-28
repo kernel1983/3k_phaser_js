@@ -388,8 +388,8 @@ select.auth-input option{background:#050806;color:#fff;}
   ];
 
   const NETWORKS = {
-    local: { id: 'local', label: 'Local (localhost:8545)', rpcUrl: 'http://127.0.0.1:8545', chainId: 31337 },
-    testnet: { id: 'testnet', label: 'Testnet (Base Sepolia)', rpcUrl: 'https://sepolia.base.org', chainId: 84532 },
+    local: { id: 'local', label: 'Local (localhost:8545)', rpcUrl: 'http://127.0.0.1:8545', protocol: 'zen', chainId: 31337 },
+    testnet: { id: 'testnet', label: 'Testnet (Base Sepolia)', rpcUrl: 'https://sepolia.base.org', protocol: 'zentest3', chainId: 84532 },
     mainnet: { id: 'mainnet', label: 'Mainnet (not available)', unavailable: true }
   };
   const search = new URLSearchParams(location.search);
@@ -722,13 +722,31 @@ select.auth-input option{background:#050806;color:#fff;}
     }
     return null;
   }
+  function calcCalldataGas(hexData){
+    const clean = String(hexData || '').replace(/^0x/, '');
+    let bytes = 0;
+    let zeros = 0;
+    for (let i = 0; i + 1 < clean.length; i += 2) {
+      const b = parseInt(clean.slice(i, i + 2), 16);
+      bytes++;
+      if (b === 0) zeros++;
+    }
+    const intrinsic = 21000 + zeros * 4 + (bytes - zeros) * 16;
+    let gas = intrinsic * 2;
+    if (gas < 50000) gas = 50000;
+    if (gas > 10000000) gas = 10000000;
+    return '0x' + gas.toString(16);
+  }
   async function sendCalldata(funcName, place){
     const auth = window.tt3kAuth;
     if (!auth || !auth.address) throw new Error('请先登录本地测试账号。');
-    const calldata = { p: 'zen', f: funcName, a: [place] };
+    const net = selectedNetwork();
+    const protocol = (net && net.protocol) || (selectedNetworkId() === 'testnet' ? 'zentest3' : 'zen');
+    const calldata = { p: protocol, f: funcName, a: [place] };
+    const data = utf8Hex(JSON.stringify(calldata));
     const txHash = await rpcPost('eth_sendTransaction', [{
-      from: auth.address, to: ZEN_ADDR, value: '0x0', gas: '0x1c9c380',
-      data: utf8Hex(JSON.stringify(calldata))
+      from: auth.address, to: ZEN_ADDR, value: '0x0', gas: calcCalldataGas(data),
+      data
     }]);
     await waitForReceipt(txHash);
     return txHash;

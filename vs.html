@@ -35,10 +35,33 @@ select.auth-input option{background:#050806;color:#fff;}
 .pvp-modal{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.78);color:#fff;}
 .pvp-modal[hidden]{display:none;}
 .pvp-modal-card{width:min(420px,calc(100vw - 32px));box-sizing:border-box;padding:24px;border:1px solid #7a807a;border-radius:8px;background:rgba(8,12,10,.98);box-shadow:0 12px 40px rgba(0,0,0,.7);}
+.mint-choices{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+.mint-choice{position:relative;box-sizing:border-box;padding:8px 6px;border:1px solid #5f6a5f;border-radius:6px;background:#070b08;text-align:center;cursor:pointer;color:#d6ddd6;}
+.mint-choice:hover{border-color:#e8c766;}
+.mint-choice.selected{border-color:#e8c766;background:#1b1a10;box-shadow:0 0 0 1px #e8c766 inset;}
+.mint-portrait{width:64px;height:64px;margin:0 auto 6px;border:1px solid #485248;background-image:url('char_atlas.png');background-size:768px 640px;background-repeat:no-repeat;}
+.mint-name{font-size:13px;color:#fff;}
+.mint-stats{font-size:11px;color:#9aa69a;margin-top:3px;}
+.mint-check{position:absolute;top:4px;right:6px;font-size:12px;color:#ffe9a8;}
+.mint-slots{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0 4px;}
+.mint-slot{box-sizing:border-box;min-height:76px;padding:6px 2px;border:1px dashed #5f6a5f;border-radius:5px;background:#060907;text-align:center;font-size:12px;color:#7f8b7f;}
+.mint-slot.filled{border-style:solid;border-color:#e8c766;background:#141810;color:#fff;cursor:pointer;}
+.mint-slot.filled:hover{border-color:#ffb4a8;}
+.mint-slot .mint-slot-portrait{width:38px;height:38px;margin:0 auto 3px;border:1px solid #485248;background-image:url('char_atlas.png');background-size:456px 380px;background-repeat:no-repeat;}
+.mint-slot .mint-slot-idx{font-size:10px;color:#9aa69a;}
+#vsAccountBtn{position:fixed;top:16px;right:90px;z-index:60;padding:8px 13px;border:1px solid rgba(122,128,122,.9);border-radius:5px;background:rgba(8,8,8,.84);color:#fff;font:13px system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);max-width:calc(100vw - 20px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#vsAccountBtn:hover{border-color:#e8c766;color:#ffe9a8;}
+#vsAccountBtn[hidden]{display:none;}
+.quick-switch{margin-top:14px;padding:12px;border:1px solid #3f4a3f;border-radius:6px;background:#080d09;}
+.quick-switch-title{margin:0 0 8px;font-size:14px;color:#f0d27a;text-align:center;letter-spacing:1px;}
+.wallet-addr-actions{display:inline-flex;gap:6px;margin-left:8px;vertical-align:middle;}
+.wallet-mini-btn{padding:2px 9px;border:1px solid #5f6a5f;border-radius:4px;background:#080808;color:#d6ddd6;font-size:11px;line-height:1.6;cursor:pointer;white-space:nowrap;}
+.wallet-mini-btn:hover{border-color:#e8c766;color:#ffe9a8;}
 </style>
 </head>
 <body>
 <div id="game"></div>
+<button id="vsAccountBtn" type="button" hidden>登录/账号</button>
 
 <div id="authOverlay" class="auth-overlay">
   <div class="auth-card">
@@ -46,29 +69,31 @@ select.auth-input option{background:#050806;color:#fff;}
     <p id="authSub" class="auth-sub">正在检查登录状态…</p>
 
     <div id="loginView" hidden>
+      <div class="quick-switch" id="quickSwitchBox" style="margin-top:0;margin-bottom:14px;">
+        <div class="quick-switch-title">快速切换账号</div>
+        <div class="auth-field" style="margin-bottom:10px;">
+          <label class="auth-label" for="networkSelect">网络</label>
+          <select id="networkSelect" class="auth-input">
+            <option value="local">Local (localhost:8545)</option>
+            <option value="testnet">Testnet (Base Sepolia)</option>
+            <option value="mainnet">Mainnet (not available)</option>
+          </select>
+        </div>
+        <div class="auth-field" id="localAccountField" style="margin-bottom:8px;">
+          <label class="auth-label" for="localAccountSelect">本地测试账号（Local）</label>
+          <select id="localAccountSelect" class="auth-input"></select>
+          <div class="auth-hint" style="margin-top:8px;text-align:left;">Local 模式直接使用本地测试地址，无需 Google / Magic Link 登录。</div>
+        </div>
+        <button id="localLoginBtn" class="auth-btn" type="button">切换到此账号并进入</button>
+      </div>
       <div class="auth-field">
         <label class="auth-label" for="magicKey">Magic Publishable Key</label>
         <input id="magicKey" class="auth-input" type="text" autocomplete="off" spellcheck="false" placeholder="pk_live_...">
       </div>
       <div class="auth-field">
-        <label class="auth-label" for="networkSelect">网络</label>
-        <select id="networkSelect" class="auth-input">
-          <option value="local">Local (localhost:8545)</option>
-          <option value="testnet">Testnet (Base Sepolia)</option>
-          <option value="mainnet">Mainnet (not available)</option>
-        </select>
-      </div>
-      <div class="auth-field" id="localAccountField">
-        <label class="auth-label" for="localAccountSelect">本地测试账号（Local）</label>
-        <select id="localAccountSelect" class="auth-input"></select>
-        <div class="auth-hint" style="margin-top:8px;text-align:left;">Local 模式直接使用本地测试地址，无需 Google / Magic Link 登录。</div>
-      </div>
-      <div class="auth-field">
         <label class="auth-label" for="magicEmail">邮箱（Magic Link）</label>
         <input id="magicEmail" class="auth-input" type="email" autocomplete="email" placeholder="you@example.com">
       </div>
-      <button id="localLoginBtn" class="auth-btn" type="button">使用本地测试账号进入</button>
-
       <button id="magicLinkBtn" class="auth-btn" type="button">发送 Magic Link 并登录</button>
       <div class="auth-or">— 或 —</div>
       <button id="googleBtn" class="auth-btn" type="button">使用 Google 登录</button>
@@ -78,8 +103,9 @@ select.auth-input option{background:#050806;color:#fff;}
     <div id="loggedInView" hidden>
       <div class="auth-info">
         <div class="auth-info-row"><span class="auth-info-label">邮箱：</span><span id="userEmail" class="auth-info-value"></span></div>
-        <div class="auth-info-row"><span class="auth-info-label">钱包地址：</span><span id="userWallet" class="auth-info-value"></span></div>
+        <div class="auth-info-row"><span class="auth-info-label">钱包地址：</span><span id="userWallet" class="auth-info-value"></span><span class="wallet-addr-actions"><button id="copyWalletBtn" class="wallet-mini-btn" type="button">复制</button><button id="qrWalletBtn" class="wallet-mini-btn" type="button">展开二维码</button></span></div>
         <div class="auth-info-row"><span class="auth-info-label">网络：</span><span id="userNetwork" class="auth-info-value"></span></div>
+        <div class="auth-info-row"><span class="auth-info-label">Gas：</span><span id="userGas" class="auth-info-value"></span></div>
       </div>
       <div class="auth-info" id="onchainInfo" hidden>
         <div class="auth-info-row"><span class="auth-info-label">链上队伍：</span><span id="stateTeam" class="auth-info-value"></span></div>
@@ -125,6 +151,19 @@ select.auth-input option{background:#050806;color:#fff;}
     <div id="pvpInviteStatus" class="auth-status"></div>
     <button id="pvpInviteJoinBtn" class="auth-btn" type="button">加入对战</button>
     <button id="pvpInviteCloseBtn" class="auth-btn secondary" type="button">关闭</button>
+  </div>
+</div>
+
+<div id="mintModal" class="pvp-modal" style="z-index:10001" hidden>
+  <div class="pvp-modal-card" style="width:min(480px,calc(100vw - 32px));">
+    <h2 id="mintTitle" class="auth-title">铸造 5 张卡牌</h2>
+    <p id="mintSub" class="auth-sub" style="margin-bottom:8px;">点击可选项加入下方 5 个队伍卡位（可重复选同一种，点卡位移除）。铸造后自动加入队伍（Local 免费）。</p>
+    <div id="mintCount" class="auth-info-row" style="text-align:center;margin-bottom:8px;">已选 0 / 5</div>
+    <div id="mintSlotsView" class="mint-slots"></div>
+    <div id="mintChoices" class="mint-choices"></div>
+    <div id="mintStatus" class="auth-status"></div>
+    <button id="mintSubmitBtn" class="auth-btn" type="button" disabled>铸造 5 张卡牌</button>
+    <button id="mintCloseBtn" class="auth-btn secondary" type="button">关闭</button>
   </div>
 </div>
 
@@ -365,10 +404,14 @@ select.auth-input option{background:#050806;color:#fff;}
   const userEmailEl = document.getElementById('userEmail');
   const userWalletEl = document.getElementById('userWallet');
   const userNetworkEl = document.getElementById('userNetwork');
+  const userGasEl = document.getElementById('userGas');
+  const copyWalletBtn = document.getElementById('copyWalletBtn');
+  const qrWalletBtn = document.getElementById('qrWalletBtn');
   const networkSelect = document.getElementById('networkSelect');
   const localAccountField = document.getElementById('localAccountField');
   const localAccountSelect = document.getElementById('localAccountSelect');
   const localLoginBtn = document.getElementById('localLoginBtn');
+  const vsAccountBtn = document.getElementById('vsAccountBtn');
   const onchainInfo = document.getElementById('onchainInfo');
   const stateTeamEl = document.getElementById('stateTeam');
   const stateOthersEl = document.getElementById('stateOthers');
@@ -389,6 +432,25 @@ select.auth-input option{background:#050806;color:#fff;}
   const pvpInviteJoinBtn = document.getElementById('pvpInviteJoinBtn');
   const pvpInviteCloseBtn = document.getElementById('pvpInviteCloseBtn');
   const pvpInviteStatus = document.getElementById('pvpInviteStatus');
+  const mintModal = document.getElementById('mintModal');
+  const mintChoices = document.getElementById('mintChoices');
+  const mintSlotsView = document.getElementById('mintSlotsView');
+  const mintCount = document.getElementById('mintCount');
+  const mintStatus = document.getElementById('mintStatus');
+  const mintSubmitBtn = document.getElementById('mintSubmitBtn');
+  const mintCloseBtn = document.getElementById('mintCloseBtn');
+
+  const MINT_CHARS = [
+    { key: 'bingshi', label: '兵士', ax: 128, ay: 0, stats: { u: 5, r: 5, d: 5, l: 5 } },
+    { key: 'daozei', label: '盗贼', ax: 128, ay: 128, stats: { u: 3, r: 6, d: 6, l: 3 } },
+    { key: 'gongshou', label: '弓手', ax: 1152, ay: 128, stats: { u: 2, r: 7, d: 3, l: 6 } },
+    { key: 'nushou', label: '弩手', ax: 384, ay: 640, stats: { u: 6, r: 6, d: 2, l: 4 } },
+    { key: 'shuijun', label: '水军', ax: 1280, ay: 640, stats: { u: 7, r: 2, d: 6, l: 3 } },
+    { key: 'qibing', label: '骑兵', ax: 896, ay: 640, stats: { u: 4, r: 4, d: 7, l: 5 } }
+  ];
+  let mintSelection = [];
+  let mintBusy = false;
+  let mintAutoSuppressOwner = '';
 
   const LOCAL_TEST_ACCOUNTS = [
     { index: 0, address: "0x04CFDE52527E6d3D2e7318ff653503eE316E59b3", privateKey: "0x5c771650d1e8121c540713b98c855ed7eb76345af596f2d8262215af6b04d88d" },
@@ -404,8 +466,8 @@ select.auth-input option{background:#050806;color:#fff;}
   ];
 
   const NETWORKS = {
-    local: { id: 'local', label: 'Local (localhost:8545)', rpcUrl: 'http://127.0.0.1:8545', chainId: 31337 },
-    testnet: { id: 'testnet', label: 'Testnet (Base Sepolia)', rpcUrl: 'https://sepolia.base.org', chainId: 84532 },
+    local: { id: 'local', label: 'Local (localhost:8545)', rpcUrl: 'http://127.0.0.1:8545', indexerUrl: 'http://127.0.0.1:8545', protocol: 'zen', stateKeyPrefix: '', chainId: 31337 },
+    testnet: { id: 'testnet', label: 'Testnet (Base Sepolia)', rpcUrl: 'https://sepolia.base.org', indexerUrl: 'https://testnet3.zentra.dev', protocol: 'zentest3', stateKeyPrefix: 'base-', chainId: 84532 },
     mainnet: { id: 'mainnet', label: 'Mainnet (not available)', unavailable: true }
   };
   const ZEN_ADDR = '0x00000000000000000000000000000000007a656e';
@@ -433,13 +495,47 @@ select.auth-input option{background:#050806;color:#fff;}
   }
   function renderLocalAccounts() {
     if (!localAccountSelect.dataset.ready) {
-      localAccountSelect.innerHTML = LOCAL_TEST_ACCOUNTS.map(a =>
+      const optsHtml = LOCAL_TEST_ACCOUNTS.map(a =>
         `<option value="${a.index}">#${a.index} ${a.address}</option>`
       ).join('');
+      localAccountSelect.innerHTML = optsHtml;
       localAccountSelect.dataset.ready = '1';
       const saved = (()=>{ try { return localStorage.getItem('tt3k_local_account') || '0'; } catch(e){ return '0'; } })();
       if (LOCAL_TEST_ACCOUNTS[Number(saved)]) localAccountSelect.value = String(saved);
     }
+  }
+  function localIndexForAddress(address){
+    const a = String(address || '').toLowerCase();
+    const found = LOCAL_TEST_ACCOUNTS.find(x => String(x.address).toLowerCase() === a);
+    return found ? found.index : -1;
+  }
+  function positionAccountBtn(){
+    if (!vsAccountBtn) return;
+    const cv = document.querySelector('#game canvas');
+    if (!cv) { vsAccountBtn.style.right = '96px'; vsAccountBtn.style.top = '18px'; return; }
+    const r = cv.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const sx = r.width / (Number(cv.getAttribute('width')) || 1000);
+    const sy = r.height / (Number(cv.getAttribute('height')) || 760);
+    // Gear button in pvp.js sits at canvas (W-60, 40), 40x40 => spans [W-80, W-40] x [20, 60].
+    const rightPx = Math.max(8, Math.round(window.innerWidth - (r.right - 90 * sx)));
+    const topPx = Math.max(8, Math.round(r.top + 20 * sy));
+    vsAccountBtn.style.right = rightPx + 'px';
+    vsAccountBtn.style.top = topPx + 'px';
+  }
+  function updateAccountBtn(){
+    if (!vsAccountBtn) return;
+    const auth = window.tt3kAuth;
+    const addr = auth ? (auth.address || auth.wallet || '') : '';
+    const show = !!(gameStarted && addr);
+    vsAccountBtn.hidden = !show;
+    if (!show) return;
+    const lidx = auth.mode === 'local' ? localIndexForAddress(addr) : -1;
+    vsAccountBtn.textContent = (lidx >= 0 ? ('账号 #' + lidx + ' ') : '账号 ') + shortAddrText(addr);
+    positionAccountBtn();
+  }
+  function syncEnterGameBtn(){
+    if (enterGameBtn) enterGameBtn.textContent = gameStarted ? '返回游戏' : '进入游戏';
   }
   function syncNetworkUI() {
     const net = selectedNetwork();
@@ -457,6 +553,7 @@ select.auth-input option{background:#050806;color:#fff;}
     const hintEl = loginView.querySelector('.auth-hint:not([style])');
     if (hintEl) hintEl.hidden = isLocal;
     if (isLocal) renderLocalAccounts();
+    if (localLoginBtn) localLoginBtn.textContent = '切换到此账号并进入';
   }
   localAccountSelect.addEventListener('change', () => {
     try { localStorage.setItem('tt3k_local_account', localAccountSelect.value); } catch(e){}
@@ -484,22 +581,336 @@ select.auth-input option{background:#050806;color:#fff;}
     enterGameBtn.disabled = busy;
     logoutBtn.disabled = busy;
   }
+  function currentWalletAddress(){
+    const auth = window.tt3kAuth;
+    return auth && (auth.address || auth.wallet) ? String(auth.address || auth.wallet) : '';
+  }
+  let qrLibPromise = null;
+  function ensureQrLib(){
+    if (typeof window.qrcode === 'function') return Promise.resolve(window.qrcode);
+    if (qrLibPromise) return qrLibPromise;
+    const urls = [
+      'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js',
+      'https://unpkg.com/qrcode-generator@1.4.4/qrcode.min.js'
+    ];
+    qrLibPromise = new Promise((resolve, reject) => {
+      const tryLoad = (idx) => {
+        if (idx >= urls.length) { qrLibPromise = null; reject(new Error('二维码组件加载失败（CDN 不可达）')); return; }
+        const s = document.createElement('script');
+        s.src = urls[idx];
+        s.async = true;
+        let done = false;
+        const timer = setTimeout(() => {
+          if (done) return; done = true;
+          try { s.remove(); } catch(e){}
+          tryLoad(idx + 1);
+        }, 10000);
+        s.onload = () => {
+          if (done) return; done = true;
+          clearTimeout(timer);
+          if (typeof window.qrcode === 'function') resolve(window.qrcode);
+          else tryLoad(idx + 1);
+        };
+        s.onerror = () => {
+          if (done) return; done = true;
+          clearTimeout(timer);
+          try { s.remove(); } catch(e){}
+          tryLoad(idx + 1);
+        };
+        document.head.appendChild(s);
+      };
+      tryLoad(0);
+    });
+    return qrLibPromise;
+  }
+  function ensureWalletFloatForQr(){
+    if (!document.getElementById('vsWalletQrFloatStyle')) {
+      const st = document.createElement('style');
+      st.id = 'vsWalletQrFloatStyle';
+      st.textContent = [
+        '.tt3k-wallet-float{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10002;width:min(320px,calc(100vw - 24px));box-sizing:border-box;padding:12px 14px;border:1px solid #667766;border-radius:6px;background:rgba(4,9,6,.94);color:#d6ddd6;font:13px/1.5 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.65);word-break:break-all;}',
+        '.tt3k-wallet-float[hidden]{display:none;}',
+        '.tt3k-wallet-float .tt3k-wallet-line{margin:1px 0;}',
+        '.tt3k-wallet-float .tt3k-wallet-addr{color:#a8e6a8;}',
+        '.tt3k-wallet-float .tt3k-wallet-gas{color:#ffe066;}',
+        '.tt3k-wallet-qr{margin-top:8px;padding-top:8px;border-top:1px solid rgba(120,140,120,.4);text-align:center;}',
+        '.tt3k-wallet-qr[hidden]{display:none;}',
+        '.tt3k-wallet-qr-canvas{display:block;margin:0 auto;width:196px;height:196px;background:#fff;padding:6px;box-sizing:content-box;border-radius:3px;image-rendering:pixelated;}',
+        '.tt3k-wallet-qr-canvas[hidden]{display:none;}',
+        '.tt3k-wallet-qr-hint{margin-top:6px;font-size:11px;color:#c8d0c8;word-break:break-word;white-space:pre-line;line-height:1.6;}',
+        '.tt3k-wallet-qr-close{margin-top:8px;padding:3px 12px;border:1px solid #5f6a5f;border-radius:4px;background:#080808;color:#d6ddd6;font-size:12px;cursor:pointer;}',
+        '.tt3k-wallet-qr-close:hover{border-color:#e8c766;color:#ffe9a8;}'
+      ].join('');
+      document.head.appendChild(st);
+    }
+    let el = document.getElementById('tt3kWalletFloat');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'tt3kWalletFloat';
+      el.className = 'tt3k-wallet-float';
+      el.hidden = true;
+      el.setAttribute('hidden', '');
+      el.innerHTML = '<div class="tt3k-wallet-line tt3k-wallet-addr"></div>' +
+        '<div class="tt3k-wallet-line tt3k-wallet-gas"></div>' +
+        '<div class="tt3k-wallet-qr" hidden>' +
+          '<canvas class="tt3k-wallet-qr-canvas" width="232" height="232"></canvas>' +
+          '<div class="tt3k-wallet-qr-hint"></div>' +
+          '<button type="button" class="tt3k-wallet-qr-close">关闭</button>' +
+        '</div>';
+      document.body.appendChild(el);
+    } else if (!el.querySelector('.tt3k-wallet-qr')) {
+      el.innerHTML = '<div class="tt3k-wallet-line tt3k-wallet-addr"></div>' +
+        '<div class="tt3k-wallet-line tt3k-wallet-gas"></div>' +
+        '<div class="tt3k-wallet-qr" hidden>' +
+          '<canvas class="tt3k-wallet-qr-canvas" width="232" height="232"></canvas>' +
+          '<div class="tt3k-wallet-qr-hint"></div>' +
+          '<button type="button" class="tt3k-wallet-qr-close">关闭</button>' +
+        '</div>';
+    }
+    const closeBtn = el.querySelector('.tt3k-wallet-qr-close');
+    if (closeBtn && !closeBtn.dataset.bound) {
+      closeBtn.dataset.bound = '1';
+      closeBtn.addEventListener('click', () => closeWalletQrFloat(true));
+    }
+    return el;
+  }
+  let walletQrFromOverlay = false;
+  function isWalletFloatQrOpen(){
+    const el = document.getElementById('tt3kWalletFloat');
+    return !!(el && el.dataset.qrOpen === '1');
+  }
+  function isWalletFloatShown(){
+    const el = document.getElementById('tt3kWalletFloat');
+    return !!(el && !el.hidden);
+  }
+  async function renderWalletQr(){
+    const el = ensureWalletFloatForQr();
+    if (el.hidden) return;
+    const canvas = el.querySelector('.tt3k-wallet-qr-canvas');
+    const hint = el.querySelector('.tt3k-wallet-qr-hint');
+    const addr = currentWalletAddress();
+    if (!addr) {
+      if (canvas) canvas.hidden = true;
+      if (hint) hint.textContent = '暂无钱包地址';
+      return;
+    }
+    if (canvas.dataset.qrAddr === addr && !canvas.hidden) {
+      if (hint) hint.textContent = '扫码获取钱包地址\n链游需要少量链上 gas 才能游玩，请充值 ETH gas 到 Base主网（或者测试网）';
+      return;
+    }
+    if (hint) hint.textContent = '二维码生成中…';
+    try {
+      const qrcodeFn = await ensureQrLib();
+      if (el.hidden || currentWalletAddress() !== addr) return;
+      let qr = null;
+      for (let t = 1; t <= 10; t++) {
+        try {
+          const candidate = qrcodeFn(t, 'M');
+          candidate.addData(addr);
+          candidate.make();
+          qr = candidate;
+          break;
+        } catch(e){}
+      }
+      if (!qr) throw new Error('地址长度超出二维码容量');
+      const count = qr.getModuleCount();
+      const margin = 4;
+      const total = count + margin * 2;
+      const scale = 8;
+      canvas.width = total * scale;
+      canvas.height = total * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#000000';
+      for (let r = 0; r < count; r++) {
+        for (let c = 0; c < count; c++) {
+          if (qr.isDark(r, c)) ctx.fillRect((c + margin) * scale, (r + margin) * scale, scale, scale);
+        }
+      }
+      canvas.dataset.qrAddr = addr;
+      canvas.hidden = false;
+      if (hint) hint.textContent = '扫码获取钱包地址\n链游需要少量链上 gas 才能游玩，请充值 ETH gas 到 Base主网（或者测试网）';
+    } catch (err) {
+      if (el.hidden) return;
+      if (canvas) canvas.hidden = true;
+      if (hint) hint.textContent = (err && err.message ? err.message : '二维码生成失败') + '，请使用「复制」按钮。';
+    }
+  }
+  function openWalletQrInFloat(){
+    const addr = currentWalletAddress();
+    if (!addr) return;
+    walletQrFromOverlay = true;
+    overlay.hidden = true;
+    const el = ensureWalletFloatForQr();
+    delete el.dataset.walletDismissed;
+    el.dataset.qrOpen = '1';
+    el.hidden = false;
+    const qrBox = el.querySelector('.tt3k-wallet-qr');
+    if (qrBox) qrBox.hidden = false;
+    const addrEl = el.querySelector('.tt3k-wallet-addr');
+    if (addrEl) addrEl.textContent = '钱包：' + addr;
+    const gasEl = el.querySelector('.tt3k-wallet-gas');
+    const net = (window.tt3kAuth && window.tt3kAuth.network) || selectedNetwork();
+    if (gasEl && (!window.tt3kRefreshWalletHuds || gasEl.textContent === '' || gasEl.textContent.indexOf('--') >= 0)) {
+      gasEl.textContent = 'Gas：查询中…';
+    }
+    if (window.tt3kRefreshWalletHuds) window.tt3kRefreshWalletHuds();
+    el.hidden = false;
+    if (gasEl) {
+      const expectedAddr = addr.toLowerCase();
+      fetchGasBalanceText(addr, net).then(val => {
+        if (!isWalletFloatQrOpen() || currentWalletAddress().toLowerCase() !== expectedAddr) return;
+        gasEl.textContent = 'Gas：' + (val !== null ? (val + ' ETH') : '-- ETH');
+      }).catch(()=>{});
+    }
+    if (qrWalletBtn) qrWalletBtn.textContent = '收起二维码';
+    renderWalletQr();
+  }
+  function closeWalletQrFloat(reopenOverlay){
+    const el = document.getElementById('tt3kWalletFloat');
+    if (el) {
+      delete el.dataset.qrOpen;
+      el.dataset.walletDismissed = '1';
+      const qrBox = el.querySelector('.tt3k-wallet-qr');
+      if (qrBox) qrBox.hidden = true;
+      el.hidden = true;
+    }
+    if (qrWalletBtn) qrWalletBtn.textContent = '展开二维码';
+    const shouldReopenOverlay = reopenOverlay && walletQrFromOverlay;
+    walletQrFromOverlay = false;
+    if (shouldReopenOverlay && window.tt3kAuth && (window.tt3kAuth.address || window.tt3kAuth.wallet)) {
+      overlay.hidden = false;
+      syncEnterGameBtn();
+      updateAccountBtn();
+    }
+  }
+  window.addEventListener('tt3k-wallet-qr-closed', () => {
+    closeWalletQrFloat(true);
+  });
+  let copyWalletTimer = null;
+  function fallbackCopyText(text){
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch(e){}
+    try { document.body.removeChild(ta); } catch(e){}
+    return ok;
+  }
+  if (copyWalletBtn) {
+    copyWalletBtn.addEventListener('click', async () => {
+      const addr = currentWalletAddress();
+      if (!addr) return;
+      let ok = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(addr);
+          ok = true;
+        }
+      } catch(e){ ok = false; }
+      if (!ok) ok = fallbackCopyText(addr);
+      copyWalletBtn.textContent = ok ? '已复制' : '复制失败';
+      if (copyWalletTimer) clearTimeout(copyWalletTimer);
+      copyWalletTimer = setTimeout(() => { copyWalletBtn.textContent = '复制'; }, 1500);
+    });
+  }
+  if (qrWalletBtn) {
+    qrWalletBtn.addEventListener('click', () => {
+      if (isWalletFloatQrOpen()) closeWalletQrFloat(true);
+      else openWalletQrInFloat();
+    });
+  }
+
   function showLoginView(message, bad){
-    resetOnchainState();
+    if (window.tt3kHideWalletFloat) window.tt3kHideWalletFloat();
+    closeWalletQrFloat(false);
+    overlay.hidden = false;
+    if (!window.tt3kAuth || !(window.tt3kAuth.address || window.tt3kAuth.wallet)) resetOnchainState();
     subEl.textContent = selectedNetworkId() === 'local' ? 'Local 测试账号登录' : 'Magic Link / Google 登录';
     loginView.hidden = false;
     loggedInView.hidden = true;
     setStatus(message || '', !!bad);
+    syncEnterGameBtn();
+    updateAccountBtn();
+  }
+  let gasQuerySeq = 0;
+  let gasQuerying = false;
+  function formatWeiToEthText(hexWei){
+    try {
+      const wei = BigInt(hexWei);
+      const whole = wei / 1000000000000000000n;
+      const frac = (wei % 1000000000000000000n).toString().padStart(18, '0').slice(0, 4);
+      return whole.toString() + '.' + frac;
+    } catch(e){ return null; }
+  }
+  async function fetchGasBalanceText(address, net){
+    if (!address || !net) return null;
+    const auth = window.tt3kAuth;
+    const rpcProvider = auth && auth.rpcProvider;
+    if (rpcProvider && typeof rpcProvider.send === 'function') {
+      try {
+        const res = await rpcProvider.send({ method: 'eth_getBalance', params: [address, 'latest'] });
+        const val = formatWeiToEthText(res && res.result !== undefined ? res.result : res);
+        if (val !== null) return val;
+      } catch(e){}
+    }
+    if (!net.rpcUrl) return null;
+    try {
+      const resp = await fetch(net.rpcUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getBalance', params: [address, 'latest'] })
+      });
+      if (!resp.ok) return null;
+      const json = await resp.json();
+      return formatWeiToEthText(json && json.result);
+    } catch(e){ return null; }
+  }
+  async function refreshGasRow(forcePlaceholder){
+    if (!userGasEl) return;
+    const auth = window.tt3kAuth;
+    const address = auth && (auth.address || auth.wallet) ? String(auth.address || auth.wallet) : '';
+    const net = (auth && auth.network) || selectedNetwork();
+    const seq = ++gasQuerySeq;
+    if (!address || !net || net.unavailable) {
+      userGasEl.textContent = address ? '(当前网络不可用)' : '-';
+      return;
+    }
+    if (forcePlaceholder || !userGasEl.dataset.key || userGasEl.dataset.key !== (net.id + ':' + address.toLowerCase())) {
+      userGasEl.textContent = '查询中…';
+    }
+    if (gasQuerying) return;
+    gasQuerying = true;
+    try {
+      const val = await fetchGasBalanceText(address, net);
+      if (seq !== gasQuerySeq) return;
+      userGasEl.dataset.key = net.id + ':' + address.toLowerCase();
+      userGasEl.textContent = val !== null ? (val + ' ETH') : '(获取失败)';
+    } finally {
+      gasQuerying = false;
+    }
   }
   function showLoggedInView(email, wallet, message){
     subEl.textContent = '已登录';
     userEmailEl.textContent = email || '(未获取到邮箱)';
     userWalletEl.textContent = wallet || '(未获取到钱包地址)';
     if (userNetworkEl) userNetworkEl.textContent = (selectedNetwork() && selectedNetwork().label) || selectedNetworkId();
+    refreshGasRow(false);
+    renderWalletQr();
     loginView.hidden = true;
     loggedInView.hidden = false;
     setStatus(message || '', false);
+    syncEnterGameBtn();
+    updateAccountBtn();
   }
+  setInterval(() => {
+    if (!overlay.hidden && !loggedInView.hidden) refreshGasRow(false);
+  }, 5000);
   function formatError(err){
     if (err instanceof MagicSDKError || err instanceof MagicRPCError) {
       return `[${err.code}] ${err.rawMessage || err.message}`;
@@ -557,14 +968,29 @@ select.auth-input option{background:#050806;color:#fff;}
     if (stateOthersEl) stateOthersEl.textContent = '';
     if (stateActivePvpEl) stateActivePvpEl.textContent = '';
     if (stateCardsEl) stateCardsEl.textContent = '';
+    if (mintModal) mintModal.hidden = true;
+    mintAutoSuppressOwner = '';
   }
-  function stateApiBase(){
+  function hasNoCards(state){
+    if (!state) return true;
+    const team = Array.isArray(state.team) ? state.team.map(String) : [];
+    const others = Array.isArray(state.others) ? state.others.map(String) : [];
+    if (!team.length && !others.length) return true;
+    const cards = Array.isArray(state.cards) ? state.cards : [];
+    if (!cards.length) return false;
+    const ownedIds = new Set(team.concat(others));
+    return !cards.some(e => e && e.card && ownedIds.has(String(e.id)));
+  }
+  function indexerBase(){
     const net = selectedNetwork();
-    if (!net || net.id !== 'local' || !net.rpcUrl) return '';
-    return String(net.rpcUrl).replace(/\/+$/, '');
+    if (!net || net.unavailable || !net.indexerUrl) return '';
+    return String(net.indexerUrl).replace(/\/+$/, '');
   }
   async function fetchLatestState(prefix, base){
-    const url = base + '/api/get_latest_state?prefix=' + encodeURIComponent(prefix);
+    const net = selectedNetwork();
+    const keyPrefix = (net && net.stateKeyPrefix) || '';
+    const fullPrefix = (keyPrefix && String(prefix).indexOf(keyPrefix) !== 0) ? (keyPrefix + prefix) : String(prefix);
+    const url = base + '/api/get_latest_state?prefix=' + encodeURIComponent(fullPrefix);
     const resp = await fetch(url, { cache: 'no-store' });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     const json = await resp.json();
@@ -636,9 +1062,9 @@ select.auth-input option{background:#050806;color:#fff;}
   }
   async function loadOnchainState(address, options){
     const opts = options || {};
-    const base = stateApiBase();
+    const base = indexerBase();
     if (!base) {
-      if (!opts.silent) setStatus('当前网络不支持 localhost:8545 状态 API。', true);
+      if (!opts.silent) setStatus('当前网络未配置 INDEXER（/api/get_latest_state）。', true);
       return null;
     }
     if (!address) {
@@ -653,7 +1079,6 @@ select.auth-input option{background:#050806;color:#fff;}
     if (!team.length && !others.length) {
       const teamRaw = await fetchLatestState('card3k-team:' + owner, base);
       if (Array.isArray(teamRaw)) team = teamRaw.map(v => String(v));
-      if (!team.length) team = ['1', '2', '3', '4', '5'];
     }
     const activePvpRaw = await fetchLatestState('card3k-pvp_active:' + owner, base);
     const activePvpId = activePvpRaw === null || activePvpRaw === undefined || activePvpRaw === '' ? null : String(activePvpRaw);
@@ -697,7 +1122,6 @@ select.auth-input option{background:#050806;color:#fff;}
     if (pvpGame && Array.isArray(pvpGame.board)) {
       pvpGame.board.forEach(addId);
     }
-    if (!ids.length) ['1', '2', '3', '4', '5'].forEach(addId);
     const teamSet = new Set(team);
     const othersSet = new Set(others);
     const cards = [];
@@ -711,7 +1135,7 @@ select.auth-input option{background:#050806;color:#fff;}
       const group = teamSet.has(id) ? 'team' : (othersSet.has(id) ? 'others' : 'extra');
       cards.push({ id, group, card });
     }
-    const state = { owner, rpcUrl: base, player, team, others, ids, cards, activePvpId, pvpGame };
+    const state = { owner, rpcUrl: (selectedNetwork() && selectedNetwork().rpcUrl) || '', indexerUrl: base, player, team, others, ids, cards, activePvpId, pvpGame };
     window.tt3kPvpState = state;
     if (window.tt3kAuth) {
       window.tt3kAuth.onchain = state;
@@ -727,7 +1151,7 @@ select.auth-input option{background:#050806;color:#fff;}
   }
   async function refreshOnchainStateForAuth(options){
     const opts = options || {};
-    if (selectedNetworkId() !== 'local' || !window.tt3kAuth) {
+    if (!indexerBase() || !window.tt3kAuth) {
       resetOnchainState();
       return null;
     }
@@ -735,14 +1159,16 @@ select.auth-input option{background:#050806;color:#fff;}
     if (!addr) return null;
     if (!opts.silent) {
       setBusy(true);
-      setStatus('正在从 8545 API 加载链上状态…', false);
+      setStatus(selectedNetworkId() === 'local' ? '正在从 INDEXER (8545) 加载链上状态…' : ('正在从 INDEXER ' + indexerBase() + ' 加载链上状态…'), false);
     }
     try {
       const state = await loadOnchainState(addr, { silent: true });
       if (state && !opts.silent) {
         const found = state.cards.filter(c => c && c.card).length;
-        setStatus('链上状态已加载：队伍 ' + state.team.length + ' 张，其他 ' + state.others.length + ' 张，卡牌 ' + found + '/' + state.cards.length + ' 张' + (state.activePvpId ? ('，PVP #' + state.activePvpId) : '') + '。', false);
+        const emptyHint = hasNoCards(state) ? '。当前无卡牌，进入游戏后可铸造 5 张卡牌' : '';
+        setStatus('链上状态已加载：队伍 ' + state.team.length + ' 张，其他 ' + state.others.length + ' 张，卡牌 ' + found + '/' + state.cards.length + ' 张' + (state.activePvpId ? ('，PVP #' + state.activePvpId) : '') + emptyHint + '。', false);
       }
+      maybeAutoOpenMint(state);
       return state;
     } catch (err) {
       if (!opts.silent) setStatus('链上状态加载失败：' + formatError(err), true);
@@ -778,27 +1204,50 @@ select.auth-input option{background:#050806;color:#fff;}
   async function waitForReceipt(txHash){
     const hash = String(txHash || '').replace(/^0x/, '');
     if (!hash) throw new Error('交易未返回 txHash。');
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 120; i++) {
       try {
         const receipt = await rpcRequest('eth_getTransactionReceipt', ['0x' + hash], false);
-        if (receipt) return receipt;
-      } catch (e) {}
-      await new Promise(resolve => setTimeout(resolve, 250));
+        if (receipt) {
+          if (String(receipt.status) === '0x0') throw new Error('交易执行失败（status=0x0）：' + txHash);
+          return receipt;
+        }
+      } catch (e) {
+        if (e && String(e.message || '').indexOf('交易执行失败') !== -1) throw e;
+      }
+      await new Promise(resolve => setTimeout(resolve, 500));
     }
-    return null;
+    throw new Error('等待交易上链确认超时（60s）：' + txHash);
+  }
+  function calcCalldataGas(hexData){
+    const clean = String(hexData || '').replace(/^0x/, '');
+    let bytes = 0;
+    let zeros = 0;
+    for (let i = 0; i + 1 < clean.length; i += 2) {
+      const b = parseInt(clean.slice(i, i + 2), 16);
+      bytes++;
+      if (b === 0) zeros++;
+    }
+    const intrinsic = 21000 + zeros * 4 + (bytes - zeros) * 16;
+    let gas = intrinsic * 2;
+    if (gas < 50000) gas = 50000;
+    if (gas > 10000000) gas = 10000000;
+    return '0x' + gas.toString(16);
   }
   async function sendZenCall(func, args){
     const auth = window.tt3kAuth;
     if (!auth) throw new Error('请先登录。');
     const from = auth.address || auth.wallet || '';
     if (!from) throw new Error('缺少钱包地址。');
-    const calldata = { p: 'zen', f: func, a: args || [] };
+    const net = selectedNetwork();
+    const protocol = (net && net.protocol) || (selectedNetworkId() === 'testnet' ? 'zentest3' : 'zen');
+    const calldata = { p: protocol, f: func, a: args || [] };
+    const data = utf8Hex(JSON.stringify(calldata));
     const tx = {
       from,
       to: ZEN_ADDR,
       value: '0x0',
-      gas: '0x1c9c380',
-      data: utf8Hex(JSON.stringify(calldata))
+      gas: calcCalldataGas(data),
+      data
     };
     const txHash = await rpcRequest('eth_sendTransaction', [tx], auth.mode !== 'local');
     await waitForReceipt(txHash);
@@ -826,7 +1275,7 @@ select.auth-input option{background:#050806;color:#fff;}
     tryGroup('team');
     if (ids.length < n) tryGroup('others');
     if (ids.length < n) tryGroup('extra');
-    if (ids.length < n) throw new Error('未找到 ' + n + ' 张可用未锁定卡牌。');
+    if (ids.length < n) throw new Error('未找到 ' + n + ' 张可用未锁定卡牌，请先铸造 5 张卡牌。');
     return ids;
   }
   async function enterActivePvp(message){
@@ -860,7 +1309,7 @@ select.auth-input option{background:#050806;color:#fff;}
     if (st.activePvpId) throw new Error('你已在 PVP #' + st.activePvpId + ' 中。');
     const gid = String(gameId || '').trim();
     if (!/^\d+$/.test(gid)) throw new Error('对局编号必须是数字。');
-    const game = await fetchLatestState('card3k-pvp:' + gid, stateApiBase());
+    const game = await fetchLatestState('card3k-pvp:' + gid, indexerBase());
     if (!game) throw new Error('对局 #' + gid + ' 不存在。');
     if (game.status !== 'waiting') throw new Error('对局 #' + gid + ' 状态为 ' + game.status + '，无法加入。');
     const owner = String(st.owner).toLowerCase();
@@ -886,10 +1335,18 @@ select.auth-input option{background:#050806;color:#fff;}
   }
   async function pollPvpState(){
     if (pvpPollInFlight) return false;
+    const base = indexerBase();
+    if (!base) return false;
     const st = window.tt3kPvpState;
-    if (!st || !st.owner || selectedNetworkId() !== 'local') return false;
+    if (!st || !st.owner) {
+      const auth = window.tt3kAuth;
+      if (auth && (auth.address || auth.wallet)) {
+        pvpPollInFlight = true;
+        try { await refreshOnchainStateForAuth({ silent: true }); } catch (e) {} finally { pvpPollInFlight = false; }
+      }
+      return false;
+    }
     pvpPollInFlight = true;
-    const base = stateApiBase();
     try {
       const activeRaw = await fetchLatestState('card3k-pvp_active:' + st.owner, base);
       const activeId = (activeRaw === null || activeRaw === undefined || activeRaw === '') ? null : String(activeRaw);
@@ -929,6 +1386,7 @@ select.auth-input option{background:#050806;color:#fff;}
     if (pvpPollIntervalId) return;
     pvpPollIntervalId = setInterval(()=>{ pollPvpState(); }, 1200);
   }
+  window.tt3kIndexerBase = indexerBase;
   window.tt3kPvpActions = {
     pvpNew,
     pvpJoin,
@@ -943,13 +1401,56 @@ select.auth-input option{background:#050806;color:#fff;}
       return res;
     },
     setTeam: async (teamIds) => {
-      if (!stateApiBase()) throw new Error('当前网络不支持 card3k_set_team（仅 Local 可用）。');
+      if (!indexerBase()) throw new Error('当前网络不支持 card3k_team。');
       const ids = (Array.isArray(teamIds) ? teamIds : []).map(v => String(v));
       if (ids.length !== 5) throw new Error('队伍必须正好 5 张卡牌。');
       if (new Set(ids).size !== 5) throw new Error('队伍卡牌不能重复。');
-      const res = await sendZenCall('card3k_set_team', [ids]);
+      const res = await sendZenCall('card3k_team', [ids]);
       await reloadPvpState();
       return res;
+    },
+    mintCards: async (keys) => {
+      if (!indexerBase()) throw new Error('当前网络不支持 card3k_mint。');
+      const list = (Array.isArray(keys) ? keys : []).map(v => String(v));
+      if (list.length !== 5) throw new Error('必须选择正好 5 张卡牌。');
+      for (const key of list) {
+        if (!MINT_CHARS.some(c => c.key === key)) throw new Error('未知卡牌：' + key);
+      }
+      const auth = window.tt3kAuth;
+      const address = (auth && (auth.address || auth.wallet)) || '';
+      if (!address) throw new Error('请先登录。');
+      const before = await loadOnchainState(address, { silent: true }) || window.tt3kPvpState;
+      const prevIds = new Set((before && Array.isArray(before.ids) ? before.ids : []).map(v => String(v)));
+      const res = await sendZenCall('card3k_mint', list.map(key => [key, 1]));
+      let state = null;
+      let mintedIds = [];
+      for (let i = 0; i < 50; i++) {
+        if (i > 0) await new Promise(r => setTimeout(r, 250));
+        state = await loadOnchainState(address, { silent: true });
+        if (!state) continue;
+        const fresh = [];
+        const seen = new Set();
+        for (const raw of (state.team || []).concat(state.others || [])) {
+          const id = String(raw);
+          if (prevIds.has(id) || seen.has(id)) continue;
+          seen.add(id);
+          fresh.push(id);
+        }
+        if (fresh.length >= 5) {
+          fresh.sort((a, b) => Number(a) - Number(b));
+          mintedIds = fresh.slice(0, 5);
+          break;
+        }
+      }
+      if (mintedIds.length === 5) {
+        const inTeam = (state.team || []).map(String);
+        const alreadyInTeam = inTeam.length === 5 && mintedIds.every(id => inTeam.includes(id));
+        if (!alreadyInTeam) {
+          await sendZenCall('card3k_team', [mintedIds]);
+          await reloadPvpState();
+        }
+      }
+      return Object.assign({}, res, { ids: mintedIds, team: (window.tt3kPvpState && window.tt3kPvpState.team) || [] });
     },
     refresh: reloadPvpState,
     poll: pollPvpState
@@ -987,20 +1488,41 @@ select.auth-input option{background:#050806;color:#fff;}
   }
 
   function startGame(){
-    if (gameStarted) return;
-    gameStarted = true;
-    startPvpPolling();
+    if (window.tt3kRefreshWalletHuds) window.tt3kRefreshWalletHuds();
     overlay.hidden = true;
+    updateAccountBtn();
+    if (gameStarted) {
+      if (window.tt3kPvpActions && window.tt3kPvpActions.refresh) {
+        Promise.resolve(window.tt3kPvpActions.refresh()).then(() => maybeAutoOpenMint()).catch(()=>{});
+      } else {
+        refreshOnchainStateForAuth({ silent: true }).then(() => maybeAutoOpenMint()).catch(()=>{});
+      }
+      maybeAutoOpenMint();
+      return;
+    }
+    gameStarted = true;
+    syncEnterGameBtn();
+    startPvpPolling();
+    positionAccountBtn();
+    const kickoffAutoMint = () => {
+      maybeAutoOpenMint();
+      refreshOnchainStateForAuth({ silent: true }).then(() => maybeAutoOpenMint()).catch(()=>{});
+    };
     if (!document.querySelector('script[src="pvp.js"]')) {
       const s = document.createElement('script');
       s.src = 'pvp.js';
+      s.onload = () => { updateAccountBtn(); positionAccountBtn(); kickoffAutoMint(); };
       s.onerror = () => {
         overlay.hidden = false;
         showLoggedInView(userEmailEl.textContent, userWalletEl.textContent, '游戏脚本 pvp.js 加载失败。');
         setStatus('游戏脚本 pvp.js 加载失败。', true);
         gameStarted = false;
+        updateAccountBtn();
       };
       document.body.appendChild(s);
+    } else {
+      if (window.tt3kPvpActions && window.tt3kPvpActions.refresh) window.tt3kPvpActions.refresh();
+      kickoffAutoMint();
     }
   }
 
@@ -1020,10 +1542,30 @@ select.auth-input option{background:#050806;color:#fff;}
     resetOnchainState();
     window.tt3kAuth = { mode: 'magic', network: selectedNetwork(), rpcProvider: m && m.rpcProvider, email: info.email || '', wallet: info.wallet || '', address: info.wallet || '' };
     showLoggedInView(info.email, info.wallet, message || '');
-    if (selectedNetworkId() === 'local') {
+    if (indexerBase()) {
       await refreshOnchainStateForAuth();
       startPvpPolling();
     }
+  }
+
+  async function switchToLocalAccount(idx){
+    const acct = LOCAL_TEST_ACCOUNTS[idx] || LOCAL_TEST_ACCOUNTS[0];
+    idx = acct.index;
+    networkSelect.value = 'local';
+    localAccountSelect.value = String(idx);
+    try { localStorage.setItem('tt3k_local_account', String(idx)); } catch(e){}
+    try { localStorage.setItem('tt3k_network', 'local'); } catch(e){}
+    syncNetworkUI();
+    hideInviteModal();
+    dismissedInviteId = null;
+    if (mintModal) mintModal.hidden = true;
+    if (pvpModal) pvpModal.hidden = true;
+    resetOnchainState();
+    window.tt3kAuth = { mode: 'local', network: NETWORKS.local, address: acct.address, privateKey: acct.privateKey, email: '' };
+    showLoggedInView('本地测试账号 #' + idx, String(acct.address || ''), 'Local 测试账号已就绪（无需登录）。');
+    await refreshOnchainStateForAuth();
+    startPvpPolling();
+    updateAccountBtn();
   }
 
   localLoginBtn.addEventListener('click', async ()=>{
@@ -1034,14 +1576,36 @@ select.auth-input option{background:#050806;color:#fff;}
     }
     renderLocalAccounts();
     const idx = Number(localAccountSelect.value || 0);
-    const acct = LOCAL_TEST_ACCOUNTS[idx] || LOCAL_TEST_ACCOUNTS[0];
-    try { localStorage.setItem('tt3k_local_account', String(idx)); } catch(e){}
-    try { localStorage.setItem('tt3k_network', 'local'); } catch(e){}
-    resetOnchainState();
-    window.tt3kAuth = { mode: 'local', network: net, address: acct.address, privateKey: acct.privateKey, email: '' };
-    showLoggedInView('本地测试账号 #' + idx, String(acct.address || ''), 'Local 测试账号已就绪（无需登录）。');
-    await refreshOnchainStateForAuth();
+    setBusy(true);
+    try {
+      await switchToLocalAccount(idx);
+      startGame();
+      if (window.tt3kPvpSetMessage) {
+        window.tt3kPvpSetMessage(hasNoCards(window.tt3kPvpState)
+          ? ''
+          : ('已切换账号：本地测试账号 #' + idx + '（' + shortAddrText((LOCAL_TEST_ACCOUNTS[idx] || {}).address) + '）'));
+      }
+    } catch (err) {
+      setStatus('切换账号失败：' + formatError(err), true);
+    } finally {
+      setBusy(false);
+    }
   });
+
+  if (vsAccountBtn) {
+    vsAccountBtn.addEventListener('click', async () => {
+      const auth = window.tt3kAuth;
+      const addr = auth && (auth.address || auth.wallet);
+      if (!auth || !addr) { showLoginView('请选择账号或网络登录。', false); return; }
+      overlay.hidden = false;
+      showLoggedInView(userEmailEl.textContent, String(addr), '');
+      syncEnterGameBtn();
+      if (indexerBase()) await refreshOnchainStateForAuth({ silent: true });
+    });
+  }
+  window.addEventListener('resize', positionAccountBtn);
+  document.addEventListener('fullscreenchange', positionAccountBtn);
+  setInterval(() => { if (gameStarted && !vsAccountBtn.hidden) positionAccountBtn(); }, 1000);
 
   linkBtn.addEventListener('click', async ()=>{
     const m = ensureMagic();
@@ -1113,16 +1677,164 @@ select.auth-input option{background:#050806;color:#fff;}
       setModalBusy(false);
     }
   }
+  function charByKey(key){
+    return MINT_CHARS.find(c => c.key === key) || MINT_CHARS[0];
+  }
+  function renderMintSelection(){
+    mintSlotsView.innerHTML = [0, 1, 2, 3, 4].map(i => {
+      const key = mintSelection[i];
+      if (!key) return '<div class="mint-slot" data-slot="' + i + '"><div style="margin-top:16px;">卡位 ' + (i + 1) + '</div></div>';
+      const c = charByKey(key);
+      return '<div class="mint-slot filled" data-slot="' + i + '" title="点击移除">' +
+        '<div class="mint-slot-portrait" style="background-position:-' + Math.round(c.ax * 38 / 128) + 'px -' + Math.round(c.ay * 38 / 128) + 'px;"></div>' +
+        '<div>' + c.label + '</div></div>';
+    }).join('');
+    mintCount.textContent = '已选 ' + mintSelection.length + ' / 5';
+    mintSubmitBtn.disabled = mintSelection.length !== 5;
+    mintChoices.querySelectorAll('.mint-choice').forEach(el => {
+      const n = mintSelection.filter(k => k === el.dataset.key).length;
+      el.classList.toggle('selected', n > 0);
+      el.querySelector('.mint-check').textContent = n > 0 ? ('×' + n) : '';
+    });
+  }
+  function renderMintChoices(){
+    mintChoices.innerHTML = MINT_CHARS.map(c =>
+      '<div class="mint-choice" data-key="' + c.key + '">' +
+      '<span class="mint-check"></span>' +
+      '<div class="mint-portrait" style="background-position:-' + Math.round(c.ax / 2) + 'px -' + Math.round(c.ay / 2) + 'px;"></div>' +
+      '<div class="mint-name">' + c.label + '</div>' +
+      '<div class="mint-stats">上' + c.stats.u + ' 右' + c.stats.r + ' 下' + c.stats.d + ' 左' + c.stats.l + '</div>' +
+      '</div>'
+    ).join('');
+    renderMintSelection();
+  }
+  mintChoices.addEventListener('click', (e) => {
+    const el = e.target.closest('.mint-choice');
+    if (!el || mintBusy) return;
+    if (mintSelection.length >= 5) { setMintStatus('已选满 5 张，点击下方已选卡位可移除。', true); return; }
+    mintSelection.push(el.dataset.key);
+    setMintStatus('', false);
+    renderMintSelection();
+  });
+  mintSlotsView.addEventListener('click', (e) => {
+    const el = e.target.closest('.mint-slot');
+    if (!el) return;
+    const idx = Number(el.dataset.slot);
+    if (!mintBusy && mintSelection[idx]) {
+      mintSelection.splice(idx, 1);
+      setMintStatus('', false);
+      renderMintSelection();
+    }
+  });
+  function setMintStatus(msg, bad){
+    mintStatus.textContent = msg || '';
+    mintStatus.style.color = bad ? '#ffb4a8' : '#a8d8a8';
+  }
+  function maybeAutoOpenMint(state){
+    if (!gameStarted || !overlay.hidden || mintBusy || !mintModal.hidden) return;
+    if (!indexerBase()) return;
+    const auth = window.tt3kAuth;
+    const addr = (auth && (auth.address || auth.wallet)) ? String(auth.address || auth.wallet) : '';
+    if (!addr || !window.tt3kPvpActions || typeof window.tt3kPvpActions.mintCards !== 'function') return;
+    const st = state || window.tt3kPvpState;
+    if (!st || String(st.owner || '').toLowerCase() !== addr.toLowerCase()) return;
+    if (st.activePvpId) return;
+    const ownerKey = addr.toLowerCase();
+    const noCards = hasNoCards(st);
+    if (!noCards) {
+      if (mintAutoSuppressOwner === ownerKey) mintAutoSuppressOwner = '';
+      return;
+    }
+    if (mintAutoSuppressOwner === ownerKey) return;
+    if (pvpModal && !pvpModal.hidden) return;
+    const inviteModal = document.getElementById('pvpInviteModal');
+    if (inviteModal && !inviteModal.hidden) return;
+    openMintModal();
+  }
+  function openMintModal(){
+    if (!indexerBase()) { setStatus('当前网络不支持 card3k_mint。', true); return; }
+    if (!window.tt3kAuth || !window.tt3kAuth.address) { setStatus('请先登录后再铸造卡牌。', true); return; }
+    const mintSubEl = document.getElementById('mintSub');
+    if (mintSubEl) {
+      mintSubEl.textContent = selectedNetworkId() === 'local'
+        ? '点击可选项加入下方 5 个队伍卡位（可重复选同一种，点卡位移除）。铸造后自动加入队伍（Local 免费）。'
+        : '点击可选项加入下方 5 个队伍卡位（可重复选同一种，点卡位移除）。铸造后自动加入队伍（Base Sepolia 测试网，通过 Magic 钱包签名上链）。';
+    }
+    if (!gameStarted) { setStatus('请先进入游戏后再铸造 5 张卡牌。', true); return; }
+    if (mintBusy) return;
+    mintAutoSuppressOwner = '';
+    mintSelection = [];
+    setMintStatus('', false);
+    mintSubmitBtn.disabled = true;
+    mintCloseBtn.disabled = false;
+    renderMintChoices();
+    mintModal.hidden = false;
+    refreshLobbyMintHint();
+  }
+  function refreshLobbyMintHint(){
+    if (window.tt3kPvpReload) {
+      try { window.tt3kPvpReload(); } catch (e) {}
+    }
+  }
+  function closeMintModal(){
+    const wasOpen = !mintModal.hidden;
+    mintModal.hidden = true;
+    setMintStatus('', false);
+    const addr = window.tt3kAuth && (window.tt3kAuth.address || window.tt3kAuth.wallet);
+    if (addr) mintAutoSuppressOwner = String(addr).toLowerCase();
+    if (wasOpen) refreshLobbyMintHint();
+  }
+  async function submitMint(){
+    if (mintBusy) return;
+    const keys = mintSelection.slice();
+    if (keys.length !== 5) { setMintStatus('必须选择 5 张卡牌。', true); return; }
+    mintBusy = true;
+    mintSubmitBtn.disabled = true;
+    mintCloseBtn.disabled = true;
+    setMintStatus('正在提交 card3k_mint 并加入队伍…', false);
+    try {
+      const res = await window.tt3kPvpActions.mintCards(keys);
+      closeMintModal();
+      const names = keys.map(k => charByKey(k).label);
+      const labels = (res && Array.isArray(res.ids) && res.ids.length === 5)
+        ? res.ids.map((id, i) => '#' + id + ' ' + names[i])
+        : names;
+      const okMsg = (res && res.ids && res.ids.length === 5)
+        ? ('铸造成功，已自动加入队伍：' + labels.join('、'))
+        : ('铸造已提交：' + labels.join('、') + '，链上状态已刷新。');
+      if (window.tt3kPvpSetMessage) window.tt3kPvpSetMessage(okMsg);
+      setStatus(okMsg, false);
+    } catch (err) {
+      setMintStatus('铸造失败：' + formatError(err), true);
+      mintSubmitBtn.disabled = mintSelection.length !== 5;
+      mintCloseBtn.disabled = false;
+    } finally {
+      mintBusy = false;
+    }
+  }
+  mintSubmitBtn.addEventListener('click', submitMint);
+  mintCloseBtn.addEventListener('click', closeMintModal);
+  mintModal.addEventListener('click', (e)=>{ if (e.target === mintModal) closeMintModal(); });
+
   window.tt3kPvpUI = {
     openChallenge: ()=>openPvpModal('challenge'),
     openJoin: ()=>openPvpModal('join'),
+    openMint: openMintModal,
+    closeMint: closeMintModal,
+    isMintOpen: ()=> !mintModal.hidden,
     close: closePvpModal
   };
   pvpChallengeSubmitBtn.addEventListener('click', ()=>runModalAction(()=>pvpNew(pvpOpponentInput.value)));
   pvpJoinSubmitBtn.addEventListener('click', ()=>runModalAction(()=>pvpJoin(pvpJoinInput.value)));
   pvpModalCloseBtn.addEventListener('click', closePvpModal);
   pvpModal.addEventListener('click', (e)=>{ if (e.target === pvpModal) closePvpModal(); });
-  document.addEventListener('keydown', (e)=>{ if (e.key === 'Escape' && !pvpModal.hidden) closePvpModal(); });
+  document.addEventListener('keydown', (e)=>{
+    if (e.key !== 'Escape') return;
+    if (isWalletFloatShown()) { closeWalletQrFloat(true); return; }
+    if (!mintModal.hidden) closeMintModal();
+    else if (!pvpModal.hidden) closePvpModal();
+    else if (!overlay.hidden && gameStarted && window.tt3kAuth && (window.tt3kAuth.address || window.tt3kAuth.wallet)) startGame();
+  });
 
   function shortAddrText(addr){
     const a = String(addr || '');
@@ -1186,7 +1898,9 @@ select.auth-input option{background:#050806;color:#fff;}
   });
 
   logoutBtn.addEventListener('click', async ()=>{
+    hideInviteModal();
     if (window.tt3kAuth && window.tt3kAuth.mode === 'local') {
+      resetOnchainState();
       window.tt3kAuth = null;
       showLoginView('已退出本地测试账号。', false);
       return;
@@ -1205,6 +1919,8 @@ select.auth-input option{background:#050806;color:#fff;}
     } catch (err) {
       // Even if logout fails, fall back to the login view so the user can re-auth.
     } finally {
+      resetOnchainState();
+      window.tt3kAuth = null;
       setBusy(false);
       showLoginView('已退出登录。', false);
     }

@@ -98,21 +98,23 @@ function getAuthInfo(){
   try { return (typeof window !== 'undefined' && window.tt3kAuth) ? window.tt3kAuth : null; }
   catch(e){ return null; }
 }
-function formatWeiToEth(hexWei){
+const LOW_GAS_THRESHOLD_WEI = 1000000000000000n; // 0.001 ETH
+function formatLowGasEth(wei){
   try {
-    const wei = BigInt(hexWei);
     const whole = wei / 1000000000000000000n;
-    const frac = (wei % 1000000000000000000n).toString().padStart(18, '0').slice(0, 4);
-    return whole.toString() + '.' + frac;
-  } catch(e){ return null; }
+    const frac = (wei % 1000000000000000000n).toString().padStart(18, '0').slice(0, 6);
+    const trimmed = frac.replace(/0+$/, '');
+    const outFrac = trimmed.length >= 4 ? trimmed : frac.slice(0, 4);
+    return whole.toString() + '.' + outFrac;
+  } catch(e){ return '0.0000'; }
 }
 async function fetchEthBalance(address, rpcUrl, rpcProvider){
   if (!address) return null;
   if (rpcProvider && typeof rpcProvider.send === 'function') {
     try {
       const res = await rpcProvider.send({ method:'eth_getBalance', params:[address, 'latest'] });
-      const val = formatWeiToEth(res && res.result !== undefined ? res.result : res);
-      if (val !== null) return val;
+      const raw = res && res.result !== undefined ? res.result : res;
+      if (raw !== undefined && raw !== null) return BigInt(raw);
     } catch(e){}
   }
   if (!rpcUrl) return null;
@@ -124,47 +126,232 @@ async function fetchEthBalance(address, rpcUrl, rpcProvider){
     });
     if (!resp.ok) return null;
     const json = await resp.json();
-    return formatWeiToEth(json && json.result);
+    return json && json.result !== undefined && json.result !== null ? BigInt(json.result) : null;
   } catch(e){ return null; }
 }
+function ensureWalletFloatStyle(){
+  const id = 'tt3kWalletFloatStyle';
+  if (document.getElementById(id)) return;
+  const st = document.createElement('style');
+  st.id = id;
+  st.textContent = [
+    '.tt3k-wallet-float{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10002;width:min(320px,calc(100vw - 24px));box-sizing:border-box;padding:12px 14px;border:1px solid #667766;border-radius:6px;background:rgba(4,9,6,.94);color:#d6ddd6;font:13px/1.5 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.65);word-break:break-all;pointer-events:auto;}',
+    '.tt3k-wallet-float[hidden]{display:none;}',
+    '.tt3k-wallet-float .tt3k-wallet-line{margin:1px 0;}',
+    '.tt3k-wallet-float .tt3k-wallet-addr{color:#a8e6a8;}',
+    '.tt3k-wallet-float .tt3k-wallet-gas{color:#ffe066;}',
+    '.tt3k-wallet-qr{margin-top:8px;padding-top:8px;border-top:1px solid rgba(120,140,120,.4);text-align:center;}',
+    '.tt3k-wallet-qr[hidden]{display:none;}',
+    '.tt3k-wallet-qr-canvas{display:block;margin:0 auto;width:196px;height:196px;background:#fff;padding:6px;box-sizing:content-box;border-radius:3px;image-rendering:pixelated;}',
+    '.tt3k-wallet-qr-canvas[hidden]{display:none;}',
+    '.tt3k-wallet-qr-hint{margin-top:6px;font-size:11px;color:#c8d0c8;word-break:break-word;white-space:pre-line;line-height:1.6;}',
+    '.tt3k-wallet-qr-close{margin-top:8px;padding:3px 12px;border:1px solid #5f6a5f;border-radius:4px;background:#080808;color:#d6ddd6;font-size:12px;cursor:pointer;}',
+    '.tt3k-wallet-qr-close:hover{border-color:#e8c766;color:#ffe9a8;}'
+  ].join('');
+  document.head.appendChild(st);
+}
+function walletFloatHtml(){
+  return '<div class="tt3k-wallet-line tt3k-wallet-addr"></div>' +
+    '<div class="tt3k-wallet-line tt3k-wallet-gas"></div>' +
+    '<div class="tt3k-wallet-qr" hidden>' +
+      '<canvas class="tt3k-wallet-qr-canvas" width="232" height="232"></canvas>' +
+      '<div class="tt3k-wallet-qr-hint"></div>' +
+      '<button type="button" class="tt3k-wallet-qr-close">关闭</button>' +
+    '</div>';
+}
+const WALLET_QR_HINT_TEXT = '扫码获取钱包地址\n链游需要少量链上 gas 才能游玩，请充值 ETH gas 到 Base主网（或者测试网）';
+let walletQrLibPromise = null;
+function ensureWalletQrLib(){
+  if (typeof window.qrcode === 'function') return Promise.resolve(window.qrcode);
+  if (walletQrLibPromise) return walletQrLibPromise;
+  const urls = [
+    'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js',
+    'https://unpkg.com/qrcode-generator@1.4.4/qrcode.min.js'
+  ];
+  walletQrLibPromise = new Promise((resolve, reject) => {
+    const tryLoad = (idx) => {
+      if (idx >= urls.length) { walletQrLibPromise = null; reject(new Error('二维码组件加载失败')); return; }
+      const s = document.createElement('script');
+      s.src = urls[idx];
+      s.async = true;
+      let done = false;
+      const timer = setTimeout(() => {
+        if (done) return; done = true;
+        try { s.remove(); } catch(e){}
+        tryLoad(idx + 1);
+      }, 10000);
+      s.onload = () => {
+        if (done) return; done = true;
+        clearTimeout(timer);
+        if (typeof window.qrcode === 'function') resolve(window.qrcode);
+        else tryLoad(idx + 1);
+      };
+      s.onerror = () => {
+        if (done) return; done = true;
+        clearTimeout(timer);
+        try { s.remove(); } catch(e){}
+        tryLoad(idx + 1);
+      };
+      document.head.appendChild(s);
+    };
+    tryLoad(0);
+  });
+  return walletQrLibPromise;
+}
+async function renderWalletQrInFloat(el){
+  if (!el || el.hidden) return;
+  const qrBox = el.querySelector('.tt3k-wallet-qr');
+  if (qrBox) qrBox.hidden = false;
+  const canvas = el.querySelector('.tt3k-wallet-qr-canvas');
+  const hint = el.querySelector('.tt3k-wallet-qr-hint');
+  if (!canvas) return;
+  const a = getAuthInfo();
+  const addr = a && (a.address || a.wallet) ? String(a.address || a.wallet) : '';
+  if (!addr) {
+    canvas.hidden = true;
+    if (hint) hint.textContent = '暂无钱包地址';
+    return;
+  }
+  if (canvas.dataset.qrAddr === addr && !canvas.hidden) {
+    if (hint) hint.textContent = WALLET_QR_HINT_TEXT;
+    return;
+  }
+  if (hint) hint.textContent = '二维码生成中…';
+  try {
+    const qrcodeFn = await ensureWalletQrLib();
+    if (el.hidden) return;
+    const cur = getAuthInfo();
+    const curAddr = cur && (cur.address || cur.wallet) ? String(cur.address || cur.wallet) : '';
+    if (curAddr !== addr) return;
+    let qr = null;
+    for (let t = 1; t <= 10; t++) {
+      try {
+        const candidate = qrcodeFn(t, 'M');
+        candidate.addData(addr);
+        candidate.make();
+        qr = candidate;
+        break;
+      } catch(e){}
+    }
+    if (!qr) throw new Error('地址长度超出二维码容量');
+    const count = qr.getModuleCount();
+    const margin = 4;
+    const total = count + margin * 2;
+    const scale = 8;
+    canvas.width = total * scale;
+    canvas.height = total * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000000';
+    for (let r = 0; r < count; r++) {
+      for (let c = 0; c < count; c++) {
+        if (qr.isDark(r, c)) ctx.fillRect((c + margin) * scale, (r + margin) * scale, scale, scale);
+      }
+    }
+    canvas.dataset.qrAddr = addr;
+    canvas.hidden = false;
+    if (hint) hint.textContent = WALLET_QR_HINT_TEXT;
+  } catch (err) {
+    if (el.hidden) return;
+    canvas.hidden = true;
+    if (hint) hint.textContent = (err && err.message ? err.message : '二维码生成失败');
+  }
+}
+window.tt3kRenderWalletFloatQr = renderWalletQrInFloat;
 function addWalletHud(scene, opts){
   const auth = getAuthInfo();
   if (!auth) return null;
-  const o = opts || {};
-  const address = auth.address || auth.wallet || '';
-  const net = auth.network || {};
-  const rpcUrl = net.rpcUrl || '';
-  const rpcProvider = auth.rpcProvider || null;
-  const netLabel = net.id === 'local' ? 'Local 8545' : (net.id === 'testnet' ? 'Base Sepolia' : (net.label || ''));
-  const hud = scene.add.container(o.x !== undefined ? o.x : 12, o.y !== undefined ? o.y : 6).setDepth(o.depth !== undefined ? o.depth : 150);
-  const bg = scene.add.rectangle(0, 0, o.width || 400, 44, 0x000000, 0.65).setOrigin(0,0).setStrokeStyle(1, 0x667766);
-  const addrTxt = scene.add.text(8, 4, '', {fontSize:'12px', color:'#a8e6a8', fontFamily:FONT}).setOrigin(0,0);
-  const gasTxt = scene.add.text(8, 23, '', {fontSize:'12px', color:'#ffe066', fontFamily:FONT}).setOrigin(0,0);
-  hud.add([bg, addrTxt, gasTxt]);
-  let ethBalance = null;
-  const syncTexts = ()=>{
-    addrTxt.setText(uiText('钱包：', 'Wallet: ') + (address || uiText('(未获取到钱包地址)', '(no wallet address)')));
-    const suffix = netLabel ? (' (' + netLabel + ')') : '';
-    gasTxt.setText(uiText('Gas：', 'Gas: ') + (ethBalance !== null ? (ethBalance + ' ETH') : '-- ETH') + suffix);
+  ensureWalletFloatStyle();
+  let el = document.getElementById('tt3kWalletFloat');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'tt3kWalletFloat';
+    el.className = 'tt3k-wallet-float';
+    el.hidden = true;
+    el.setAttribute('hidden', '');
+    el.innerHTML = walletFloatHtml();
+    document.body.appendChild(el);
+  } else if (!el.querySelector('.tt3k-wallet-qr')) {
+    el.innerHTML = walletFloatHtml();
+  }
+  el.hidden = true;
+  const qrCloseBtn = el.querySelector('.tt3k-wallet-qr-close');
+  if (qrCloseBtn && !qrCloseBtn.dataset.bound) {
+    qrCloseBtn.dataset.bound = '1';
+    qrCloseBtn.addEventListener('click', () => {
+      delete el.dataset.qrOpen;
+      el.dataset.walletDismissed = '1';
+      const box = el.querySelector('.tt3k-wallet-qr');
+      if (box) box.hidden = true;
+      el.hidden = true;
+      window.dispatchEvent(new CustomEvent('tt3k-wallet-qr-closed'));
+    });
+  }
+  el.hidden = true;
+  const addrEl = el.querySelector('.tt3k-wallet-addr');
+  const gasEl = el.querySelector('.tt3k-wallet-gas');
+  const qrBox = el.querySelector('.tt3k-wallet-qr');
+  let ethBalanceWei = null;
+  let balanceAddr = '';
+  let balanceRpcKey = '';
+  let lowGasArmed = false;
+  const activeAuth = ()=> getAuthInfo();
+  const netLabelOf = (net)=> net && (net.id === 'local' ? 'Local 8545' : (net.id === 'testnet' ? 'Base Sepolia' : (net.label || '')));
+  const syncVisibility = ()=>{
+    const lowGasShow = lowGasArmed && el.dataset.walletDismissed !== '1' && ethBalanceWei !== null && ethBalanceWei < LOW_GAS_THRESHOLD_WEI;
+    const show = el.dataset.qrOpen === '1' || lowGasShow;
+    el.hidden = !show;
+    if (qrBox) qrBox.hidden = !show;
+    if (show) renderWalletQrInFloat(el);
   };
-  const refreshBalance = async ()=>{
-    if (!address || (!rpcUrl && !rpcProvider)) { syncTexts(); return; }
-    const val = await fetchEthBalance(address, rpcUrl, rpcProvider);
-    if (!scene.scene || !scene.scene.isActive()) return;
-    ethBalance = val;
+  const syncTexts = ()=>{
+    const a = activeAuth();
+    if (!a) { el.hidden = true; return; }
+    const address = a.address || a.wallet || '';
+    const addrSuffix = netLabelOf(a.network) ? (' (' + netLabelOf(a.network) + ')') : '';
+    addrEl.textContent = uiText('钱包：', 'Wallet: ') + (address || uiText('(未获取到钱包地址)', '(no wallet address)')) + addrSuffix;
+    gasEl.textContent = uiText('Gas：', 'Gas: ') + (ethBalanceWei !== null ? (formatLowGasEth(ethBalanceWei) + ' ETH') : '-- ETH');
+    syncVisibility();
+    const net = a.network || {};
+    const rpcKey = address + '|' + (net.rpcUrl || '') + '|' + (a.rpcProvider ? 'magic' : '');
+    if (rpcKey !== balanceRpcKey) {
+      balanceRpcKey = rpcKey;
+      balanceAddr = address;
+      delete el.dataset.walletDismissed;
+      lowGasArmed = false;
+      ethBalanceWei = null;
+      gasEl.textContent = uiText('Gas：', 'Gas: ') + '-- ETH';
+      syncVisibility();
+      refreshBalance(false);
+    }
+  };
+  const refreshBalance = async (isPeriodic)=>{
+    const a = activeAuth();
+    if (!a) { el.hidden = true; return; }
+    const address = a.address || a.wallet || '';
+    const net = a.network || {};
+    if (!address || (!net.rpcUrl && !a.rpcProvider)) { syncTexts(); return; }
+    const val = await fetchEthBalance(address, net.rpcUrl, a.rpcProvider);
+    if (balanceAddr !== address) return;
+    const cur = activeAuth();
+    if (cur && cur.network && cur.network.rpcUrl !== net.rpcUrl) return;
+    ethBalanceWei = val;
+    if (isPeriodic) lowGasArmed = true;
     syncTexts();
   };
   WALLET_HUD_REFRESH.push(syncTexts);
   syncTexts();
-  refreshBalance();
-  const timer = scene.time.addEvent({ delay: 15000, loop: true, callback: refreshBalance });
+  const timer = scene.time && scene.time.addEvent ? scene.time.addEvent({ delay: 15000, loop: true, callback: () => refreshBalance(true) }) : null;
   scene.events.once('shutdown', ()=>{
     if (timer) timer.remove();
     const i = WALLET_HUD_REFRESH.indexOf(syncTexts);
     if (i >= 0) WALLET_HUD_REFRESH.splice(i, 1);
   });
-  return hud;
+  return el;
 }
+window.tt3kHideWalletFloat = ()=>{ const el = document.getElementById('tt3kWalletFloat'); if (el) { el.dataset.walletDismissed = '1'; el.hidden = true; } };
+window.tt3kRefreshWalletHuds = refreshWalletHuds;
 
 function hasFullscreen(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
 function toggleFullscreen(){
@@ -410,7 +597,12 @@ function cardDisplayName(card){
 function setTeamAvailable(){
   const actions = window.tt3kPvpActions;
   const net = window.tt3kAuth && window.tt3kAuth.network;
-  return !!(actions && actions.setTeam && net && net.id === 'local');
+  return !!(actions && actions.setTeam && net && (net.id === 'local' || net.id === 'testnet'));
+}
+function mintAvailable(){
+  const actions = window.tt3kPvpActions;
+  const net = window.tt3kAuth && window.tt3kAuth.network;
+  return !!(actions && actions.mintCards && net && (net.id === 'local' || net.id === 'testnet'));
 }
 function currentTeamIds(){
   const st = window.tt3kPvpState || (window.tt3kAuth && window.tt3kAuth.onchain) || null;
@@ -522,6 +714,7 @@ function pvpStateKey(st){
   if (!st) return '';
   const g = st.pvpGame;
   return JSON.stringify([
+    st.owner ? String(st.owner).toLowerCase() : '',
     st.activePvpId,
     g && g.status, g && g.turn, g && g.result, g && g.move_no, g && g.last_move,
     g && g.board, g && g.board_control, g && g.placed, g && g.hands,
@@ -728,8 +921,8 @@ class PvpScene extends Phaser.Scene {
     const bg = this.add.graphics().setDepth(-10);
     bg.fillStyle(0x09140c, 0.8); bg.fillRect(0, 0, W, H);
 
-    this.walletHud = addWalletHud(this, { depth: 150 });
-    const hudOffsetY = this.walletHud ? 44 : 0;
+    this.walletHud = addWalletHud(this);
+    const hudOffsetY = this.walletHud ? 48 : 0;
     this.titleText = this.add.text(20, 20 + hudOffsetY, '', {fontSize:'18px', color:'#9cf', fontFamily:FONT})
       .setShadow(0, 0, '#666666', 4, true, true).setStroke('#666666', 2);
     this.hint = this.add.text(20, 42 + hudOffsetY, '', {fontSize:'15px', color:'#fff', fontFamily:FONT});
@@ -755,6 +948,13 @@ class PvpScene extends Phaser.Scene {
       if (ev) ev.stopPropagation();
       if (!this.setTeamEnabled || txBusy) return;
       submitSetTeam(currentTeamIds(), ()=>{ newPvpMatch(); this.refresh(); });
+    });
+    this.mintBtn = styleButton(this.add.rectangle(W/2, H - 46, 250, 44, BTN_FILL).setOrigin(0.5, 0.5).setInteractive({useHandCursor:true}).setDepth(50));
+    this.mintTxt = this.add.text(W/2, H - 46, uiText('铸造 5 张卡牌', 'Mint 5 Cards'), {fontSize:'15px', color:'#ffe9a8', fontFamily:FONT}).setOrigin(0.5, 0.5).setDepth(51);
+    bindButtonHover(this.mintBtn);
+    this.mintBtn.on('pointerdown', (p,lx,ly,ev)=>{
+      if (ev) ev.stopPropagation();
+      if (window.tt3kPvpUI) window.tt3kPvpUI.openMint();
     });
 
     const closeY = MOBILE ? 260 : 138;
@@ -813,6 +1013,7 @@ class PvpScene extends Phaser.Scene {
       newPvpMatch();
       this.refresh();
     };
+    window.tt3kPvpSetMessage = (msg)=>{ txMessage = msg || ''; this.refresh(); };
     this.input.on('pointerdown', (p)=>this.onPointerDown(p.x,p.y));
     this.input.on('dragstart', (p,obj)=>this.startLobbyDrag(p,obj));
     this.input.on('drag', (p,obj)=>{
@@ -874,9 +1075,20 @@ class PvpScene extends Phaser.Scene {
     this.challengeTxt.setVisible(!activeGame);
     this.joinBtn.setVisible(!activeGame);
     this.joinTxt.setVisible(!activeGame);
+    const canShowMint = !activeGame && !teamCards.length && !otherCards.length && mintAvailable();
+    this.mintBtn.setVisible(canShowMint);
+    this.mintTxt.setVisible(canShowMint);
     this.titleText.setText(uiText('PVP 对战', 'PVP Battle') + (activeGame ? (' · PVP #' + (activeGame.id || '')) : (authShort ? (' · ' + authShort) : '')));
     if(!activeGame){
-      this.hint.setText(txMessage || uiText('悬停卡牌查看号码，拖拽卡牌替换/移出队伍；满 5 张可点击「设置队伍」。点击「挑战」或「加入」发起/加入对战。', 'Hover a card for its number, drag cards to swap into/out of Team; click Set Team with 5 cards. Challenge or Join for PVP.'));
+      const noCards = !teamCards.length && !otherCards.length;
+      const mintModalOpen = !!(window.tt3kPvpUI && window.tt3kPvpUI.isMintOpen && window.tt3kPvpUI.isMintOpen());
+      this.hint.setText(noCards
+        ? (mintAvailable()
+          ? (mintModalOpen
+            ? uiText('当前账号暂无卡牌，请在弹出的窗口中点选 5 张卡牌，铸造后会自动加入队伍。', 'No cards yet. Pick 5 cards in the mint window to mint into your team.')
+            : (txMessage || uiText('当前账号暂无卡牌，点击「铸造 5 张卡牌」弹出窗口并选择 5 张卡牌。', 'No cards yet. Click "Mint 5 Cards" to open the mint window.')))
+          : uiText('当前账号暂无卡牌。', 'No cards yet.'))
+        : (txMessage || uiText('悬停卡牌查看号码，拖拽卡牌替换/移出队伍；满 5 张可点击「设置队伍」。点击「挑战」或「加入」发起/加入对战。', 'Hover a card for its number, drag cards to swap into/out of Team; click Set Team with 5 cards. Challenge or Join for PVP.')));
       this.scoreAi.setText('');
       this.scoreP.setText(uiText('队伍 ', 'Team ') + teamCards.length + uiText(' / 其他 ', ' / Others ') + otherCards.length);
     } else if(txMessage){
@@ -1038,6 +1250,7 @@ class PvpScene extends Phaser.Scene {
     this.dropHighlight.setVisible(false);
     this.tooltipBox.setVisible(false);
     this.tooltipText.setVisible(false);
+    this.lobbyDrag = null;
     if (this.dragGhost) this.dragGhost.setVisible(false);
     if(!activeGame){
       this.cellBg.forEach(c=>c.setVisible(false));
@@ -1076,14 +1289,18 @@ class PvpScene extends Phaser.Scene {
       if(teamCards.length) drawGroup(uiText('队伍 Team (' + teamCards.length + ')', 'Team (' + teamCards.length + ')'), teamCards, tm, 'team');
       if(otherCards.length) drawGroup(uiText('其他 Others (' + otherCards.length + ')', 'Others (' + otherCards.length + ')'), otherCards, om, 'others');
       const teamLen = currentTeamIds().length;
-      this.setTeamEnabled = teamLen === 5 && setTeamAvailable() && !txBusy;
+      const noCards = !teamCards.length && !otherCards.length;
+      const canMint = noCards && mintAvailable();
+      this.mintBtn.setVisible(canMint);
+      this.mintTxt.setVisible(canMint);
+      this.setTeamEnabled = !noCards && teamLen === 5 && setTeamAvailable() && !txBusy;
       styleButton(this.setTeamBtn, this.setTeamEnabled);
       this.setTeamTxt.setText(this.setTeamEnabled
         ? uiText('设置队伍 (5/5)', 'Set Team (5/5)')
         : uiText('设置队伍 · 需 5 张 (' + teamLen + '/5)', 'Set Team · need 5 (' + teamLen + '/5)'));
       this.setTeamTxt.setColor(this.setTeamEnabled ? '#ffe9a8' : '#9aa69a');
-      this.setTeamBtn.setVisible(true);
-      this.setTeamTxt.setVisible(true);
+      this.setTeamBtn.setVisible(!noCards);
+      this.setTeamTxt.setVisible(!noCards);
       return;
     }
     this.setTeamBtn.setVisible(false);

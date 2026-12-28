@@ -87,7 +87,7 @@ select.auth-input option{background:#050806;color:#fff;}
         <button id="localLoginBtn" class="auth-btn" type="button">切换到此账号并进入</button>
       </div>
       <button id="googleBtn" class="auth-btn" type="button">使用 Google 登录</button>
-      <div class="auth-hint">Magic Publishable Key 由服务端环境变量 <code>MAGIC_PUBLISHABLE_KEY</code> 提供（通过 <code>python serve.py</code> 启动或写入 <code>.env</code>）。<br>需在 Magic 控制台启用 Google 登录。</div>
+      <div class="auth-hint">需在 Magic 控制台启用 Google 登录。</div>
     </div>
 
     <div id="loggedInView" hidden>
@@ -157,9 +157,10 @@ select.auth-input option{background:#050806;color:#fff;}
   </div>
 </div>
 
-<script src="magic-config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
 <script type="module">
+  const MAGIC_PUBLISHABLE_KEY = 'pk_live_F54ADB02C9BBE93C';
+
   // Use the requested provider bundle directly. magic-sdk's high-level package only adds
   // a browser ViewController and localforage storage around this SDKBase, so we supply
   // lightweight browser equivalents here.
@@ -461,14 +462,6 @@ select.auth-input option{background:#050806;color:#fff;}
   const ZEN_ADDR = '0x00000000000000000000000000000000007a656e';
 
   const search = new URLSearchParams(location.search);
-  function getMagicPublishableKey(){
-    const fromWindow = (typeof window.MAGIC_PUBLISHABLE_KEY === 'string' ? window.MAGIC_PUBLISHABLE_KEY : '') ||
-      (window.ENV && typeof window.ENV.MAGIC_PUBLISHABLE_KEY === 'string' ? window.ENV.MAGIC_PUBLISHABLE_KEY : '');
-    const metaEl = document.querySelector('meta[name="magic-publishable-key"]');
-    const fromMeta = metaEl ? (metaEl.getAttribute('content') || '') : '';
-    const fromUrl = search.get('magicKey') || '';
-    return String(fromWindow || fromMeta || fromUrl || '').trim().replace(/^["']|["']$/g, '');
-  }
 
   const urlNetwork = (search.get('network') || '').toLowerCase();
   const savedNetwork = (()=>{ try { return localStorage.getItem('tt3k_network') || ''; } catch(e){ return ''; } })();
@@ -1444,9 +1437,9 @@ select.auth-input option{background:#050806;color:#fff;}
 
   function ensureMagic(options){
     const opts = options || {};
-    const key = getMagicPublishableKey();
+    const key = String(MAGIC_PUBLISHABLE_KEY || '').trim().replace(/^["']|["']$/g, '');
     if (!key || !/^pk_/i.test(key)) {
-      if (!opts.silent) setStatus('未获取到有效的 Magic Publishable Key：请设置环境变量 MAGIC_PUBLISHABLE_KEY（或写入 .env）后通过 serve.py 访问。', true);
+      if (!opts.silent) setStatus('请在 index.html 顶部的 MAGIC_PUBLISHABLE_KEY 中填入有效的 Magic Publishable Key（pk_ 开头）。', true);
       return null;
     }
     const netId = selectedNetworkId();
@@ -1594,7 +1587,7 @@ select.auth-input option{background:#050806;color:#fff;}
 
   googleBtn.addEventListener('click', async ()=>{
     const m = ensureMagic();
-    if (!m) { showLoginView('未配置 Magic Publishable Key（环境变量 MAGIC_PUBLISHABLE_KEY），无法使用 Google 登录。', true); return; }
+    if (!m) { showLoginView('请在 index.html 顶部的 MAGIC_PUBLISHABLE_KEY 中填入 Key 后再使用 Google 登录。', true); return; }
     setBusy(true);
     setStatus('正在打开 Google 登录…', false);
     try {
@@ -1908,7 +1901,7 @@ select.auth-input option{background:#050806;color:#fff;}
     }
     const m = ensureMagic({ silent: true });
     if (!m) {
-      showLoginView('未从环境变量读取到 Magic Publishable Key（MAGIC_PUBLISHABLE_KEY），请配置后刷新页面。', false);
+      showLoginView('请在 index.html 顶部的 MAGIC_PUBLISHABLE_KEY 中填入 Magic Publishable Key。', false);
       return;
     }
 

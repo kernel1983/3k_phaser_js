@@ -3,3 +3,5 @@ bgm/*.m4a
 Sprite/*
 Texture2D/*
 *.pyc
+.env
+__pycache__/

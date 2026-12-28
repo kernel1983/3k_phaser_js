@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>三国九州 - Magic Login</title>
+<title>三国九州</title>
 <style>
 html,body{margin:0;padding:0;height:100%;overflow:hidden;background:url('intro.png') no-repeat center center fixed;background-size:100% 100%;touch-action:none;}
 body{display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;}
@@ -82,22 +82,12 @@ select.auth-input option{background:#050806;color:#fff;}
         <div class="auth-field" id="localAccountField" style="margin-bottom:8px;">
           <label class="auth-label" for="localAccountSelect">本地测试账号（Local）</label>
           <select id="localAccountSelect" class="auth-input"></select>
-          <div class="auth-hint" style="margin-top:8px;text-align:left;">Local 模式直接使用本地测试地址，无需 Google / Magic Link 登录。</div>
+          <div class="auth-hint" style="margin-top:8px;text-align:left;">Local 模式直接使用本地测试地址，无需 Google 登录。</div>
         </div>
         <button id="localLoginBtn" class="auth-btn" type="button">切换到此账号并进入</button>
       </div>
-      <div class="auth-field">
-        <label class="auth-label" for="magicKey">Magic Publishable Key</label>
-        <input id="magicKey" class="auth-input" type="text" autocomplete="off" spellcheck="false" placeholder="pk_live_...">
-      </div>
-      <div class="auth-field">
-        <label class="auth-label" for="magicEmail">邮箱（Magic Link）</label>
-        <input id="magicEmail" class="auth-input" type="email" autocomplete="email" placeholder="you@example.com">
-      </div>
-      <button id="magicLinkBtn" class="auth-btn" type="button">发送 Magic Link 并登录</button>
-      <div class="auth-or">— 或 —</div>
       <button id="googleBtn" class="auth-btn" type="button">使用 Google 登录</button>
-      <div class="auth-hint">Key 也可通过 <code>?magicKey=pk_live_...</code> 或 <code>localStorage.tt3k_magic_key</code> 提供。<br>需在 Magic 控制台启用 Email Magic Link 与 Google 登录。</div>
+      <div class="auth-hint">Magic Publishable Key 由服务端环境变量 <code>MAGIC_PUBLISHABLE_KEY</code> 提供（通过 <code>python serve.py</code> 启动或写入 <code>.env</code>）。<br>需在 Magic 控制台启用 Google 登录。</div>
     </div>
 
     <div id="loggedInView" hidden>
@@ -167,6 +157,7 @@ select.auth-input option{background:#050806;color:#fff;}
   </div>
 </div>
 
+<script src="magic-config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
 <script type="module">
   // Use the requested provider bundle directly. magic-sdk's high-level package only adds
@@ -395,9 +386,6 @@ select.auth-input option{background:#050806;color:#fff;}
   const subEl = document.getElementById('authSub');
   const loginView = document.getElementById('loginView');
   const loggedInView = document.getElementById('loggedInView');
-  const keyInput = document.getElementById('magicKey');
-  const emailInput = document.getElementById('magicEmail');
-  const linkBtn = document.getElementById('magicLinkBtn');
   const googleBtn = document.getElementById('googleBtn');
   const enterGameBtn = document.getElementById('enterGameBtn');
   const logoutBtn = document.getElementById('logoutBtn');
@@ -473,9 +461,14 @@ select.auth-input option{background:#050806;color:#fff;}
   const ZEN_ADDR = '0x00000000000000000000000000000000007a656e';
 
   const search = new URLSearchParams(location.search);
-  const urlKey = search.get('magicKey') || '';
-  const savedKey = (()=>{ try { return localStorage.getItem('tt3k_magic_key') || ''; } catch(e){ return ''; } })();
-  keyInput.value = urlKey || savedKey;
+  function getMagicPublishableKey(){
+    const fromWindow = (typeof window.MAGIC_PUBLISHABLE_KEY === 'string' ? window.MAGIC_PUBLISHABLE_KEY : '') ||
+      (window.ENV && typeof window.ENV.MAGIC_PUBLISHABLE_KEY === 'string' ? window.ENV.MAGIC_PUBLISHABLE_KEY : '');
+    const metaEl = document.querySelector('meta[name="magic-publishable-key"]');
+    const fromMeta = metaEl ? (metaEl.getAttribute('content') || '') : '';
+    const fromUrl = search.get('magicKey') || '';
+    return String(fromWindow || fromMeta || fromUrl || '').trim().replace(/^["']|["']$/g, '');
+  }
 
   const urlNetwork = (search.get('network') || '').toLowerCase();
   const savedNetwork = (()=>{ try { return localStorage.getItem('tt3k_network') || ''; } catch(e){ return ''; } })();
@@ -542,14 +535,7 @@ select.auth-input option{background:#050806;color:#fff;}
     const isLocal = net.id === 'local';
     if (localAccountField) localAccountField.hidden = !isLocal;
     if (localLoginBtn) localLoginBtn.hidden = !isLocal;
-    const keyField = keyInput && keyInput.closest('.auth-field');
-    const emailField = emailInput && emailInput.closest('.auth-field');
-    if (keyField) keyField.hidden = isLocal;
-    if (emailField) emailField.hidden = isLocal;
-    if (magicLinkBtn) magicLinkBtn.hidden = isLocal;
     if (googleBtn) googleBtn.hidden = isLocal;
-    const orEl = document.querySelector('.auth-or');
-    if (orEl) orEl.hidden = isLocal;
     const hintEl = loginView.querySelector('.auth-hint:not([style])');
     if (hintEl) hintEl.hidden = isLocal;
     if (isLocal) renderLocalAccounts();
@@ -563,9 +549,10 @@ select.auth-input option{background:#050806;color:#fff;}
     magic = null;
     activeSig = '';
     syncNetworkUI();
+    subEl.textContent = selectedNetworkId() === 'local' ? 'Local 测试账号登录' : 'Google 登录';
     const net = selectedNetwork();
     if (net.unavailable) setStatus('Mainnet 当前不可用（not available）。请选择 Local 或 Testnet。', true);
-    else if (net.id === 'local') setStatus('Local 模式：选择测试地址后可直接进入（无需 Google / Magic Link）。', false);
+    else if (net.id === 'local') setStatus('Local 模式：选择测试地址后可直接进入（无需 Google 登录）。', false);
     else setStatus('', false);
   });
   syncNetworkUI();
@@ -575,7 +562,6 @@ select.auth-input option{background:#050806;color:#fff;}
     statusEl.style.color = bad ? '#ffb4a8' : '#a8d8a8';
   }
   function setBusy(busy){
-    linkBtn.disabled = busy;
     googleBtn.disabled = busy;
     localLoginBtn.disabled = busy;
     enterGameBtn.disabled = busy;
@@ -831,7 +817,7 @@ select.auth-input option{background:#050806;color:#fff;}
     closeWalletQrFloat(false);
     overlay.hidden = false;
     if (!window.tt3kAuth || !(window.tt3kAuth.address || window.tt3kAuth.wallet)) resetOnchainState();
-    subEl.textContent = selectedNetworkId() === 'local' ? 'Local 测试账号登录' : 'Magic Link / Google 登录';
+    subEl.textContent = selectedNetworkId() === 'local' ? 'Local 测试账号登录' : 'Google 登录';
     loginView.hidden = false;
     loggedInView.hidden = true;
     setStatus(message || '', !!bad);
@@ -1458,9 +1444,9 @@ select.auth-input option{background:#050806;color:#fff;}
 
   function ensureMagic(options){
     const opts = options || {};
-    const key = (keyInput.value || '').trim().replace(/^["']|["']$/g, '');
+    const key = getMagicPublishableKey();
     if (!key || !/^pk_/i.test(key)) {
-      if (!opts.silent) setStatus('请先填写有效的 Magic Publishable Key（pk_ 开头）。', true);
+      if (!opts.silent) setStatus('未获取到有效的 Magic Publishable Key：请设置环境变量 MAGIC_PUBLISHABLE_KEY（或写入 .env）后通过 serve.py 访问。', true);
       return null;
     }
     const netId = selectedNetworkId();
@@ -1477,7 +1463,6 @@ select.auth-input option{background:#050806;color:#fff;}
           network: { rpcUrl: net.rpcUrl, chainId: net.chainId }
         });
         activeSig = sig;
-        try { localStorage.setItem('tt3k_magic_key', key); } catch(e){}
         try { localStorage.setItem('tt3k_network', netId); } catch(e){}
       }
       return magic;
@@ -1607,27 +1592,9 @@ select.auth-input option{background:#050806;color:#fff;}
   document.addEventListener('fullscreenchange', positionAccountBtn);
   setInterval(() => { if (gameStarted && !vsAccountBtn.hidden) positionAccountBtn(); }, 1000);
 
-  linkBtn.addEventListener('click', async ()=>{
-    const m = ensureMagic();
-    if (!m) { showLoginView('请先填写有效的 Magic Publishable Key（pk_ 开头）。', true); return; }
-    const email = emailInput.value.trim();
-    if (!email) { setStatus('请输入邮箱地址。', true); return; }
-    setBusy(true);
-    setStatus('正在发送 Magic Link，请查收邮件并完成登录…', false);
-    try {
-      await m.auth.loginWithMagicLink({ email, showUI: true });
-      await showLoggedIn(m, { email }, '登录成功。');
-    } catch (err) {
-      showLoginView('', false);
-      setStatus('Magic Link 登录失败：' + formatError(err), true);
-    } finally {
-      setBusy(false);
-    }
-  });
-
   googleBtn.addEventListener('click', async ()=>{
     const m = ensureMagic();
-    if (!m) { showLoginView('请先填写有效的 Magic Publishable Key（pk_ 开头）。', true); return; }
+    if (!m) { showLoginView('未配置 Magic Publishable Key（环境变量 MAGIC_PUBLISHABLE_KEY），无法使用 Google 登录。', true); return; }
     setBusy(true);
     setStatus('正在打开 Google 登录…', false);
     try {
@@ -1936,12 +1903,12 @@ select.auth-input option{background:#050806;color:#fff;}
       return;
     }
     if (netId === 'local') {
-      showLoginView('Local 模式：选择测试地址后可直接进入（无需 Magic Link）。', false);
+      showLoginView('Local 模式：选择测试地址后可直接进入（无需 Google 登录）。', false);
       return;
     }
     const m = ensureMagic({ silent: true });
     if (!m) {
-      showLoginView(keyInput.value.trim() ? '请输入有效的 Magic Publishable Key 后登录。' : '请先填写 Magic Publishable Key 后登录。', false);
+      showLoginView('未从环境变量读取到 Magic Publishable Key（MAGIC_PUBLISHABLE_KEY），请配置后刷新页面。', false);
       return;
     }
 

@@ -1127,16 +1127,20 @@ select.auth-input option{background:#050806;color:#fff;}
     const canvas = el.querySelector('.tt3k-wallet-qr-canvas');
     const hint = el.querySelector('.tt3k-wallet-qr-hint');
     const addr = currentWalletAddress();
+    const markUi = () => { try { if (uiSceneRef) uiSceneRef.markDirtyAllVisible(); } catch(e){} };
     if (!addr) {
       if (canvas) canvas.hidden = true;
       if (hint) hint.textContent = '暂无钱包地址';
+      markUi();
       return;
     }
     if (canvas.dataset.qrAddr === addr && !canvas.hidden) {
       if (hint) hint.textContent = '扫码获取钱包地址\n链游需要少量链上 gas 才能游玩，请充值 ETH gas 到 Base主网（或者测试网）';
+      markUi();
       return;
     }
     if (hint) hint.textContent = '二维码生成中…';
+    markUi();
     try {
       const qrcodeFn = await ensureQrLib();
       if (el.hidden || currentWalletAddress() !== addr) return;
@@ -1173,6 +1177,8 @@ select.auth-input option{background:#050806;color:#fff;}
       if (el.hidden) return;
       if (canvas) canvas.hidden = true;
       if (hint) hint.textContent = (err && err.message ? err.message : '二维码生成失败') + '，请使用「复制」按钮。';
+    } finally {
+      markUi();
     }
   }
   function openWalletQrInFloat(){
@@ -1200,9 +1206,11 @@ select.auth-input option{background:#050806;color:#fff;}
       fetchGasBalanceText(addr, net).then(val => {
         if (!isWalletFloatQrOpen() || currentWalletAddress().toLowerCase() !== expectedAddr) return;
         gasEl.textContent = 'Gas：' + (val !== null ? (val + ' ETH') : '-- ETH');
+        try { if (uiSceneRef) uiSceneRef.markDirtyAllVisible(); } catch(e){}
       }).catch(()=>{});
     }
     if (qrWalletBtn) qrWalletBtn.textContent = '收起二维码';
+    try { if (uiSceneRef) uiSceneRef.markDirtyAllVisible(); } catch(e){}
     renderWalletQr();
   }
   function closeWalletQrFloat(reopenOverlay){
@@ -1222,6 +1230,7 @@ select.auth-input option{background:#050806;color:#fff;}
       syncEnterGameBtn();
       updateAccountBtn();
     }
+    try { if (uiSceneRef) uiSceneRef.markDirtyAllVisible(); } catch(e){}
   }
   window.addEventListener('tt3k-wallet-qr-closed', () => {
     closeWalletQrFloat(true);
@@ -4587,6 +4596,2583 @@ select.auth-input option{background:#050806;color:#fff;}
     window.addEventListener('resize', ctPositionReturnBtn);
   })();
 
+
+  /* ==================== Phaser 全画布 UI 渲染层 ====================
+   * 仅保留两个原生可见 div：
+   *   1) #quickSwitchBox（快速切换账号）
+   *   2) #tt3kWalletFloat（展开二维码钱包浮窗）
+   * 其余所有界面（登录/账号、城内、寻访、升级、PVP、邀请、Mint 5、Toast、战场入口按钮）
+   * 均由 Phaser 渲染。原 DOM 作为隐藏状态/动作模型继续运转（.hidden 语义不变）。
+   */
+  (function initTt3kPhaserUiLayer() {
+    'use strict';
+
+    // 捕获 pvp.js 动态创建的 Phaser.Game 实例（需在 pvp.js 脚本执行前装好）
+    try {
+      if (window.Phaser && Phaser.Game && !Phaser.Game.__tt3kCaptureWrapped) {
+        const OrigGame = Phaser.Game;
+        const WrappedGame = function (config) {
+          const inst = new OrigGame(config);
+          try {
+            if (config && config.__tt3kUiLayer) window.__tt3kUiPhaserGame = inst;
+            else window.__tt3kPvpPhaserGame = inst;
+          } catch (e) {}
+          return inst;
+        };
+        WrappedGame.prototype = OrigGame.prototype;
+        WrappedGame.__tt3kCaptureWrapped = true;
+        Phaser.Game = WrappedGame;
+      }
+    } catch (e) { console.warn('[TT3K UI] wrap Phaser.Game failed', e); }
+
+    const tEl = (id) => document.getElementById(id);
+    const SERIF = '"STKaiti","KaiTi","Kaiti SC","BiauKai","Songti SC","SimSun",serif';
+    const SANS = 'system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif';
+
+    const C = {
+      gold: 0xf0d27a, goldBright: 0xffe9a8, goldDim: 0xb89c58,
+      bronze: 0x7c663c, bronzeDim: 0x4f4228, seal: 0xb8372c, jade: 0x8fd3a8,
+      ink: 0x0a0f0b, inkDeep: 0x060a07
+    };
+    const STR = {
+      gold: '#f0d27a', bright: '#ffe9a8', dim: '#b89c58', bronze: '#7c663c',
+      main: '#ece6d5', cream: '#f0e4c2', sub: '#b8ab88', meta: '#a99c7c', muted: '#9d906d',
+      ok: '#8fd3a8', okBright: '#9ef0b8', bad: '#ff9e91', badSoft: '#ffb4a8',
+      val: '#f2e7c9', cardMeta: '#a99c7c'
+    };
+
+    const BG_TEX_MAP = {
+      'bg/wujun.png': 'ct_bg_wujun',
+      'bg/luoyang.png': 'ct_bg_luoyang',
+      'bg/chengdu.png': 'ct_bg_chengdu',
+      'bg/xudu.png': 'ct_bg_xudu',
+      'intro.png': 'ct_bg_intro'
+    };
+
+    // ---------- 强制隐藏旧 DOM UI、迁移 #quickSwitchBox、注入输入代理 ----------
+    const styleEl = document.createElement('style');
+    styleEl.id = 'tt3kPhaserUiLayerCss';
+    styleEl.textContent = [
+      '#authOverlay, #cityScreen, #visitModal, #upgradeModal, #pvpModal, #pvpInviteModal, #mintModal, #cityToast, #vsAccountBtn, #cityReturnBtn, #tt3kWalletFloat{display:none!important;pointer-events:none!important;}',
+      '#tt3kUiGame{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;margin:0!important;padding:0!important;z-index:10000!important;overflow:hidden;background:transparent!important;pointer-events:auto;}',
+      '#tt3kUiGame canvas{display:block!important;margin:0!important;padding:0!important;position:absolute!important;left:0!important;top:0!important;touch-action:none;}',
+      '#quickSwitchBox{position:fixed!important;left:50%;top:14px;transform:none!important;z-index:10001!important;margin:0!important;box-sizing:border-box;width:360px;max-width:calc(100vw - 24px);padding:11px 14px 12px;border:1px solid rgba(184,156,88,.85);border-radius:4px;background:linear-gradient(180deg,rgba(18,24,16,.98),rgba(8,13,9,.98));box-shadow:0 12px 34px rgba(0,0,0,.65),inset 0 0 0 3px rgba(8,12,9,.8),inset 0 0 0 4px rgba(184,156,88,.22);color:#efe2bc;font-family:' + SERIF.replace(/"/g, "'") + ';display:none;user-select:none;}',
+      '#quickSwitchBox .quick-switch-title{font-size:17px!important;color:#f0d27a!important;letter-spacing:4px;margin:0 0 10px!important;text-align:center;font-weight:700;}',
+      '#quickSwitchBox .auth-field{margin:0 0 9px!important;}',
+      '#quickSwitchBox .auth-label{display:block;margin:0 0 5px!important;font-size:12px;color:#c7b68a;font-family:' + SANS.replace(/"/g, "'") + ';}',
+      '#quickSwitchBox .auth-input{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid rgba(124,102,60,.85);border-radius:3px;outline:none;background:#050806;color:#ffe9a8;font-size:13px;cursor:pointer;font-family:' + SANS.replace(/"/g, "'") + ';}',
+      '#quickSwitchBox .auth-input:focus{border-color:#f0d27a;}',
+      '#quickSwitchBox select.auth-input option{background:#080d09;color:#f2e7c9;}',
+      '#quickSwitchBox .auth-hint{font-size:11px;color:#a99b78;line-height:1.5;font-family:' + SANS.replace(/"/g, "'") + ';}',
+      '#quickSwitchBox .auth-btn{width:100%;margin-top:2px!important;padding:9px 12px;border:1px solid #b8933e;border-radius:3px;background:linear-gradient(180deg,#3d2e14,#1e160a);color:#ffe9a8;font-size:15px;letter-spacing:3px;cursor:pointer;font-family:' + SERIF.replace(/"/g, "'") + ';}',
+      '#quickSwitchBox .auth-btn:hover:not(:disabled){border-color:#ffe9a8;box-shadow:0 0 14px rgba(232,199,102,.28);}',
+      '#quickSwitchBox .auth-btn:disabled{opacity:.5;cursor:not-allowed;}',
+      '#quickSwitchBox [hidden]{display:none!important;}',
+      '#tt3kProxyInput{position:fixed;z-index:10001;opacity:0;background:transparent;border:none;outline:none;box-shadow:none;color:transparent;caret-color:transparent;pointer-events:none;font-size:14px;padding:0;margin:0;width:120px;height:24px;left:-9999px;top:-9999px;}'
+    ].join('\n');
+    document.head.appendChild(styleEl);
+
+    let uiHost = tEl('tt3kUiGame');
+    if (!uiHost) {
+      uiHost = document.createElement('div');
+      uiHost.id = 'tt3kUiGame';
+      document.body.appendChild(uiHost);
+    }
+
+    const quickSwitchBox = tEl('quickSwitchBox');
+    if (quickSwitchBox && quickSwitchBox.parentElement !== document.body) {
+      document.body.appendChild(quickSwitchBox);
+    }
+
+    let proxyInput = tEl('tt3kProxyInput');
+    if (!proxyInput) {
+      proxyInput = document.createElement('input');
+      proxyInput.id = 'tt3kProxyInput';
+      proxyInput.type = 'text';
+      proxyInput.autocomplete = 'off';
+      proxyInput.spellcheck = false;
+      proxyInput.setAttribute('autocorrect', 'off');
+      proxyInput.setAttribute('autocapitalize', 'off');
+      document.body.appendChild(proxyInput);
+    }
+
+    const proxyState = { active: false, field: '', target: null, composing: false };
+    let uiSceneRef = null;
+
+    function proxyFieldTarget(field) {
+      if (field === 'visit') return tEl('visitSearchInput');
+      if (field === 'opponent') return tEl('pvpOpponentInput');
+      if (field === 'join') return tEl('pvpJoinInput');
+      return null;
+    }
+
+    function proxyTargetSelector(field) {
+      if (field === 'visit') return '#visitSearchInput';
+      if (field === 'opponent') return '#pvpOpponentInput';
+      if (field === 'join') return '#pvpJoinInput';
+      return '';
+    }
+
+    function syncProxyToTarget() {
+      if (!proxyState.target) return;
+      try {
+        const v = proxyInput.value;
+        if (proxyState.field === 'visit') {
+          proxyState.target.value = v;
+          proxyState.target.dispatchEvent(new Event('input', { bubbles: true }));
+        } else {
+          proxyState.target.value = v;
+        }
+      } catch (e) {}
+      if (uiSceneRef) uiSceneRef.markDirty(proxyState.field === 'visit' ? 'visit' : 'pvp');
+    }
+
+    function placeProxyBox(b) {
+      if (!b) return;
+      proxyInput.style.left = Math.round(b.x + 10) + 'px';
+      proxyInput.style.top = Math.round(b.y + Math.max(0, (b.height - 24) / 2)) + 'px';
+      proxyInput.style.width = Math.max(24, Math.round(b.width - 20)) + 'px';
+      proxyInput.style.height = '24px';
+    }
+
+    function focusProxyField(field) {
+      const target = proxyFieldTarget(field);
+      if (!target) return;
+      proxyState.active = true;
+      proxyState.field = field;
+      proxyState.target = target;
+      if (proxyInput.value !== (target.value || '')) proxyInput.value = target.value || '';
+      proxyInput.placeholder = target.getAttribute('placeholder') || '';
+      try { proxyInput.focus({ preventScroll: true }); } catch (e) { proxyInput.focus(); }
+      if (uiSceneRef) {
+        uiSceneRef.markDirty(field === 'visit' ? 'visit' : 'pvp');
+        uiSceneRef.syncProxyPosition();
+      }
+    }
+
+    function blurProxyField() {
+      if (proxyState.active || document.activeElement === proxyInput) {
+        try { syncProxyToTarget(); } catch (e) {}
+      }
+      proxyState.active = false;
+      proxyState.field = '';
+      proxyState.target = null;
+      proxyState.composing = false;
+      proxyInput.style.left = '-9999px';
+      proxyInput.style.top = '-9999px';
+      if (document.activeElement === proxyInput) {
+        try { proxyInput.blur(); } catch (e) {}
+      }
+    }
+
+    proxyInput.addEventListener('compositionstart', () => { proxyState.composing = true; });
+    proxyInput.addEventListener('compositionend', () => { proxyState.composing = false; syncProxyToTarget(); });
+    proxyInput.addEventListener('input', () => { syncProxyToTarget(); });
+    proxyInput.addEventListener('keydown', (e) => {
+      const composing = proxyState.composing || e.isComposing || e.keyCode === 229;
+      if (e.key === 'Escape' && !composing) {
+        blurProxyField();
+        return; // 让全局 Esc 按原优先级关闭弹窗
+      }
+      e.stopPropagation();
+      if (e.key === 'Enter' && !composing && proxyState.field === 'join') {
+        syncProxyToTarget();
+        const btn = tEl('pvpJoinSubmitBtn');
+        if (btn && !btn.disabled) btn.click();
+      }
+    });
+    proxyInput.addEventListener('keyup', (e) => { e.stopPropagation(); });
+    proxyInput.addEventListener('blur', () => {
+      syncProxyToTarget();
+      proxyState.active = false;
+      proxyState.field = '';
+      proxyState.target = null;
+      proxyInput.style.left = '-9999px';
+      proxyInput.style.top = '-9999px';
+      if (uiSceneRef) uiSceneRef.markDirtyAllVisible();
+    });
+
+    document.addEventListener('pointerdown', (e) => {
+      if (proxyState.active && e.target !== proxyInput) blurProxyField();
+    }, true);
+
+    // ---------- 通用 Phaser 古风组件 ----------
+    let activeBlockZones = null;
+
+    function safeSfx(name) {
+      try { if (typeof ctPlaySound === 'function') ctPlaySound(name || 'click'); } catch (e) {}
+    }
+
+    function addTo(parent, obj) {
+      parent.add(obj);
+      return obj;
+    }
+
+    function uiText(parent, x, y, str, opts) {
+      opts = opts || {};
+      const scene = parent.scene;
+      const style = {
+        fontFamily: opts.serif ? SERIF : SANS,
+        fontSize: (opts.size || 13) + 'px',
+        color: opts.color || STR.main,
+        fontStyle: opts.bold ? 'bold' : 'normal',
+        align: opts.align || 'left',
+        lineSpacing: opts.lineSpacing !== undefined ? opts.lineSpacing : 3
+      };
+      if (opts.wrap) style.wordWrap = { width: opts.wrap, useAdvancedWrap: true };
+      if (opts.stroke) { style.stroke = opts.stroke; style.strokeThickness = opts.strokeThickness || 3; }
+      const t = scene.add.text(x, y, str === undefined || str === null ? '' : String(str), style);
+      t.setOrigin(opts.ox !== undefined ? opts.ox : 0, opts.oy !== undefined ? opts.oy : 0);
+      if (opts.shadow !== false) t.setShadow(0, 1, 'rgba(0,0,0,0.85)', opts.shadowBlur || 3, true, true);
+      parent.add(t);
+      return t;
+    }
+
+    function spaceChars(s, gap) {
+      const str = String(s || '');
+      if (str.length < 2 || str.length > 8) return str;
+      const g = gap === undefined ? ' ' : gap;
+      return str.split('').join(g);
+    }
+
+    function drawDoubleFrame(g, x, y, w, h, fill, alpha, stroke, strokeAlpha, insetAlpha) {
+      g.fillStyle(fill, alpha);
+      g.fillRect(x, y, w, h);
+      g.lineStyle(1, stroke, strokeAlpha);
+      g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+      if (insetAlpha !== 0) {
+        g.lineStyle(1, C.goldDim, insetAlpha === undefined ? 0.2 : insetAlpha);
+        g.strokeRect(x + 4.5, y + 4.5, w - 9, h - 9);
+      }
+    }
+
+    function drawCorners(g, x, y, w, h, color, alpha) {
+      const L = 7, p = 3;
+      g.lineStyle(1, color === undefined ? C.gold : color, alpha === undefined ? 0.75 : alpha);
+      // TL
+      g.lineBetween(x + p, y + p + L, x + p, y + p);
+      g.lineBetween(x + p, y + p, x + p + L, y + p);
+      // TR
+      g.lineBetween(x + w - p - L, y + p, x + w - p, y + p);
+      g.lineBetween(x + w - p, y + p, x + w - p, y + p + L);
+      // BL
+      g.lineBetween(x + p, y + h - p - L, x + p, y + h - p);
+      g.lineBetween(x + p, y + h - p, x + p + L, y + h - p);
+      // BR
+      g.lineBetween(x + w - p - L, y + h - p, x + w - p, y + h - p);
+      g.lineBetween(x + w - p, y + h - p - L, x + w - p, y + h - p);
+    }
+
+    function drawBtnSkin(g, w, h, opts, state) {
+      opts = opts || {};
+      const disabled = !!opts.disabled;
+      const variant = opts.variant || 'dark';
+      const isOn = !!opts.on;
+      g.clear();
+      let fill = 0x111710, fillA = 0.95, border = 0x6f5d37, bA = 0.9, textCol = STR.cream;
+
+      if (variant === 'gold') {
+        fill = isOn ? 0x3d2e14 : 0x2d2210; fillA = 0.96; border = 0xb8933e; bA = 0.95; textCol = STR.bright;
+      } else if (variant === 'red') {
+        fill = 0x5c1913; fillA = 0.96; border = 0xb8372c; bA = 0.95; textCol = '#ffe8d2';
+      } else if (variant === 'jade') {
+        fill = 0x153222; fillA = 0.96; border = 0x3f7d59; bA = 0.95; textCol = '#c7f5d8';
+      } else if (variant === 'pill') {
+        fill = 0x0d130e; fillA = 0.9; border = 0x6f5d37; bA = 0.8; textCol = STR.cream;
+      }
+      if (isOn && variant === 'dark') { fill = 0x3d2e14; border = C.gold; bA = 1; textCol = STR.bright; }
+
+      if (state === 'hover' && !disabled) {
+        fill = variant === 'red' ? 0x7c241b : (variant === 'jade' ? 0x1d4831 : 0x2b2414);
+        border = C.goldBright; bA = 1;
+      } else if (state === 'down' && !disabled) {
+        fill = 0x0b100b; border = C.goldDim; bA = 1;
+      }
+
+      g.fillStyle(fill, disabled ? fillA * 0.7 : fillA);
+      g.fillRoundedRect(0, 0, w, h, opts.radius !== undefined ? opts.radius : 3);
+      g.lineStyle(state === 'hover' && !disabled ? 1.6 : 1, border, disabled ? 0.45 : bA);
+      g.strokeRoundedRect(0.5, 0.5, w - 1, h - 1, opts.radius !== undefined ? opts.radius : 3);
+
+      // 顶面高光细线
+      if (!disabled) {
+        g.lineStyle(1, 0xffe9a8, state === 'hover' ? 0.2 : 0.09);
+        g.lineBetween(3, 1.5, w - 3, 1.5);
+      }
+      if (state === 'hover' && !disabled) {
+        g.lineStyle(1, C.gold, 0.22);
+        g.strokeRoundedRect(-1.5, -1.5, w + 3, h + 3, 4);
+      }
+      return textCol;
+    }
+
+    function ownerLayer(obj) {
+      let cur = obj;
+      while (cur) {
+        if (cur.__tt3kIsLayer) return cur;
+        cur = cur.parentContainer;
+      }
+      return obj;
+    }
+
+    function zoneHit(z, w, h, useHand) {
+      z.setInteractive({
+        hitArea: new Phaser.Geom.Rectangle(0, 0, w, h),
+        hitAreaCallback: Phaser.Geom.Rectangle.Contains,
+        useHandCursor: !!useHand
+      });
+      return z;
+    }
+
+    function uiBtn(parent, x, y, w, h, label, opts, onClick) {
+      opts = opts || {};
+      const scene = parent.scene;
+      const c = addTo(parent, scene.add.container(x, y));
+      const g = addTo(c, scene.add.graphics());
+      const fontSize = opts.fontSize || 14;
+      const t = scene.add.text(w / 2, h / 2 + (opts.textDy || 0), label || '', {
+        fontFamily: opts.serif === false ? SANS : SERIF,
+        fontSize: fontSize + 'px',
+        color: STR.cream,
+        fontStyle: opts.bold ? 'bold' : 'normal',
+        align: 'center',
+        wordWrap: opts.wrapLabel ? { width: w - 10, useAdvancedWrap: true } : undefined
+      }).setOrigin(0.5);
+      t.setShadow(0, 1, 'rgba(0,0,0,0.8)', 2, true, true);
+      c.add(t);
+      const z = addTo(c, scene.add.zone(w / 2, h / 2, w, h));
+      zoneHit(z, w, h, !opts.disabled);
+
+      const paint = (state) => {
+        const col = drawBtnSkin(g, w, h, opts, state);
+        t.setColor(col);
+        c.setAlpha(opts.disabled ? 0.45 : 1);
+      };
+      paint('normal');
+
+      let down = false;
+      z.on('pointerover', () => { if (!opts.disabled) paint('hover'); });
+      z.on('pointerout', () => { down = false; paint('normal'); });
+      z.on('pointerdown', (p, lx, ly, ev) => {
+        if (ev) ev.stopPropagation();
+        if (opts.disabled) return;
+        down = true;
+        paint('down');
+      });
+      z.on('pointerup', (p, lx, ly, ev) => {
+        if (ev) ev.stopPropagation();
+        const wasDown = down;
+        down = false;
+        paint('normal');
+        if (opts.disabled || !wasDown) return;
+        if (!opts.noSfx) safeSfx('click');
+        if (typeof onClick === 'function') onClick();
+      });
+
+      if (activeBlockZones) activeBlockZones.push(z);
+      return {
+        c, z, g, t,
+        setLabel(v) { t.setText(v); },
+        setDisabled(v) { opts.disabled = !!v; paint('normal'); }
+      };
+    }
+
+    function clickDom(id) {
+      const el = tEl(id);
+      if (el) el.click();
+    }
+
+    function uiBadge(parent, x, y, label, kind) {
+      const palette = {
+        ready: { bg: 0x225834, fillA: 0.5, border: 0x78dc96, col: STR.okBright },
+        off: { bg: 0x1e1e1a, fillA: 0.7, border: 0x78705a, col: '#9a947f' },
+        wait: { bg: 0x5c4412, fillA: 0.45, border: 0xd2aa46, col: '#ffe09a' },
+        tag: { bg: 0xb8372c, fillA: 0.95, border: 0xffdcc0, col: '#ffe9d2' },
+        gold: { bg: 0x332814, fillA: 0.95, border: C.gold, col: STR.bright }
+      };
+      const p = palette[kind] || palette.off;
+      const scene = parent.scene;
+      const c = addTo(parent, scene.add.container(x, y));
+      const g = addTo(c, scene.add.graphics());
+      const t = scene.add.text(7, 3, label, { fontFamily: SANS, fontSize: '11px', color: p.col }).setOrigin(0, 0);
+      const w = Math.ceil(t.width) + 14, h = 20;
+      g.fillStyle(p.bg, p.fillA); g.fillRoundedRect(0, 0, w, h, kind === 'tag' ? 2 : 10);
+      g.lineStyle(1, p.border, kind === 'tag' ? 0.5 : 0.75); g.strokeRoundedRect(0.5, 0.5, w - 1, h - 1, kind === 'tag' ? 2 : 10);
+      c.add(t);
+      return { c, w, h };
+    }
+
+    function atlasFrameForCell(x, y) {
+      const col = Math.round(Number(x || 0) / 128);
+      const row = Math.round(Number(y || 0) / 128);
+      const idx = row * 12 + col;
+      return (idx >= 0 && idx < 120) ? idx : -1;
+    }
+
+    function portraitFrameFor(nameOrKey) {
+      let key = String(nameOrKey || '').trim();
+      if (!key) return -1;
+      if (!CT_ATLAS_CELLS[key]) {
+        try { key = ctAtlasKeyForName(key) || key; } catch (e) {}
+      }
+      const cell = CT_ATLAS_CELLS[key];
+      if (!cell) return -1;
+      return atlasFrameForCell(cell.x, cell.y);
+    }
+
+    function uiPortrait(parent, nameOrKey, x, y, size, opts) {
+      opts = opts || {};
+      const scene = parent.scene;
+      const c = addTo(parent, scene.add.container(x, y));
+      const g = addTo(c, scene.add.graphics());
+      g.fillStyle(0x060a07, 1);
+      g.fillRect(0, 0, size, size);
+      const frame = portraitFrameFor(nameOrKey);
+      if (frame >= 0 && scene.textures.exists('ct_char_atlas')) {
+        const img = scene.add.image(0, 0, 'ct_char_atlas', frame).setOrigin(0, 0);
+        img.setDisplaySize(size, size);
+        c.add(img);
+      } else {
+        const ch = opts.fallback || String(nameOrKey || '将').slice(0, 1) || '将';
+        uiText(c, size / 2, size / 2, ch, { size: Math.round(size * 0.4), color: STR.gold, serif: true, ox: 0.5, oy: 0.5 });
+      }
+      g.lineStyle(1, opts.border || C.goldDim, 0.8);
+      g.strokeRect(0.5, 0.5, size - 1, size - 1);
+      return c;
+    }
+
+    function uiCoverImage(scene, parent, texKey, x, y, w, h) {
+      if (!scene.textures.exists(texKey)) {
+        const g = addTo(parent, scene.add.graphics());
+        g.fillStyle(0x101810, 1); g.fillRect(x, y, w, h);
+        return null;
+      }
+      const tex = scene.textures.get(texKey);
+      const src = tex.getSourceImage();
+      const tw = src.width || tex.frame.width || w;
+      const th = src.height || tex.frame.height || h;
+      const scale = Math.max(w / tw, h / th);
+      const sw = w / scale, sh = h / scale;
+      const sx = (tw - sw) / 2, sy = (th - sh) / 2;
+      const img = scene.add.image(x, y, texKey).setOrigin(0, 0);
+      img.setCrop(sx, sy, sw, sh);
+      img.setDisplaySize(w, h);
+      return addTo(parent, img);
+    }
+
+    function uiStatsRow(parent, x, y, w, stats, h) {
+      stats = stats || {};
+      const boxH = h || 38;
+      const gap = 4;
+      const bw = (w - gap * 3) / 4;
+      const labels = [['上', stats.u], ['右', stats.r], ['下', stats.d], ['左', stats.l]];
+      labels.forEach((pair, i) => {
+        const bx = x + i * (bw + gap);
+        const scene = parent.scene;
+        const g = addTo(parent, scene.add.graphics());
+        g.fillStyle(0x060a07, 0.75); g.fillRoundedRect(bx, y, bw, boxH, 2);
+        g.lineStyle(1, C.bronze, 0.35); g.strokeRoundedRect(bx + 0.5, y + 0.5, bw - 1, boxH - 1, 2);
+        uiText(parent, bx + bw / 2, y + 2, pair[0], { size: 9, color: '#9c9072', align: 'center', ox: 0.5, shadow: false });
+        const val = (pair[1] !== undefined && pair[1] !== null) ? pair[1] : '?';
+        uiText(parent, bx + bw / 2, y + boxH - 6, val, { size: 13, color: STR.gold, align: 'center', ox: 0.5, oy: 1, bold: true });
+      });
+    }
+
+    function uiProgressBar(parent, x, y, w, h, ratio, colFrom, colTo) {
+      const scene = parent.scene;
+      const g = addTo(parent, scene.add.graphics());
+      const r = Math.max(0, Math.min(1, Number(ratio) || 0));
+      g.fillStyle(0x050806, 1); g.fillRoundedRect(x, y, w, h, h / 2);
+      if (r > 0) {
+        const fw = Math.max(h, Math.round((w - 2) * r));
+        g.fillStyle(colFrom || 0x2c6b45, 1); g.fillRoundedRect(x + 1, y + 1, fw, h - 2, Math.max(1, (h - 2) / 2));
+        if (fw > 10) {
+          g.fillStyle(colTo || C.gold, 0.65); g.fillRect(x + 2, y + 1.5, Math.max(1, fw - 4), Math.max(1, Math.floor((h - 2) / 2)));
+        }
+      }
+      g.lineStyle(1, C.bronze, 0.5); g.strokeRoundedRect(x + 0.5, y + 0.5, w - 1, h - 1, h / 2);
+      return g;
+    }
+
+    function uiSeal(parent, x, y, size, text, fontSize) {
+      const scene = parent.scene;
+      const g = addTo(parent, scene.add.graphics());
+      g.fillStyle(0x8e241b, 1); g.fillRect(x, y, size, size);
+      g.fillStyle(0xb8372c, 0.9); g.fillRect(x + 2, y + 2, size - 4, Math.floor(size * 0.45));
+      g.lineStyle(2, 0xd45143, 1); g.strokeRect(x + 1, y + 1, size - 2, size - 2);
+      g.lineStyle(1, 0xffd2b4, 0.25); g.strokeRect(x + 4, y + 4, size - 8, size - 8);
+      const chars = String(text || '九州').split('').slice(0, 4);
+      const content = chars.length > 1 ? chars.join('\n') : (chars[0] || '九州');
+      uiText(parent, x + size / 2, y + size / 2, content, {
+        size: fontSize || (chars.length > 2 ? 13 : 16), color: '#ffe8d2', serif: true, bold: true,
+        align: 'center', ox: 0.5, oy: 0.5, lineSpacing: 0
+      });
+    }
+
+    // ---------- 输入框外观（代理到底层隐藏 input + 单一代理 input） ----------
+    function uiInputBox(scene, parent, x, y, w, h, field, placeholder) {
+      const sourceEl = proxyFieldTarget(field);
+      const focused = proxyState.active && proxyState.field === field;
+      const val = focused ? proxyInput.value : (sourceEl ? (sourceEl.value || '') : '');
+      const c = addTo(parent, scene.add.container(x, y));
+      const g = addTo(c, scene.add.graphics());
+      g.fillStyle(0x050806, 0.96); g.fillRoundedRect(0, 0, w, h, 3);
+      g.lineStyle(1.2, focused ? C.gold : 0x6f5d37, focused ? 1 : 0.9);
+      g.strokeRoundedRect(0.5, 0.5, w - 1, h - 1, 3);
+      const maxTw = w - 22;
+      let displayVal = val;
+      const t = scene.add.text(11, h / 2, displayVal || placeholder || '', {
+        fontFamily: SANS, fontSize: '14px', color: displayVal ? '#f2e7c9' : '#6f6752'
+      }).setOrigin(0, 0.5);
+      if (t.width > maxTw && displayVal) {
+        // 聚焦时向左滚动显示末尾字符，未聚焦时从开头裁剪
+        if (focused) {
+          let cut = displayVal;
+          t.setText(cut);
+          while (cut.length > 1 && t.width > maxTw) {
+            cut = cut.slice(1);
+            t.setText(cut);
+          }
+          if (cut !== displayVal) t.setText('…' + cut.slice(1));
+        }
+      }
+      t.setCrop(0, 0, maxTw, h);
+      c.add(t);
+
+      const cursor = scene.add.rectangle(11 + Math.min(maxTw, Math.max(0, t.width)) + 2, h / 2, 2, h - 14, C.gold, 1).setOrigin(0, 0.5);
+      cursor.setVisible(focused);
+      c.add(cursor);
+
+      const z = addTo(c, zoneHit(scene.add.zone(w / 2, h / 2, w, h), w, h, true));
+      z.on('pointerdown', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); });
+      z.on('pointerup', (p, lx, ly, ev) => {
+        if (ev) ev.stopPropagation();
+        focusProxyField(field);
+      });
+      if (activeBlockZones) activeBlockZones.push(z);
+
+      const ol = ownerLayer(parent);
+      if (!ol.__tt3kCursors) ol.__tt3kCursors = [];
+      ol.__tt3kCursors.push({ cursor, focused });
+      const rec = { field, zone: z, c, w, h };
+      if (!ol.__tt3kInputRecs) ol.__tt3kInputRecs = [];
+      ol.__tt3kInputRecs.push(rec);
+      return { c, z, rec };
+    }
+
+    // ---------- 滚动容器（虚拟化 + 几何裁剪 + 滚轮 + 视口外禁用输入） ----------
+    function uiScrollArea(scene, parent, opts) {
+      const x = opts.x, y = opts.y, w = opts.w, h = opts.h;
+      const blocks = opts.blocks || [];
+      const padX = opts.padX !== undefined ? opts.padX : 4;
+      const layerKey = opts.layerKey || 'view';
+      const zRank = opts.zRank || 10;
+      const gapY = opts.gapY || 0;
+
+      const offsets = [];
+      let totalH = 0;
+      blocks.forEach((b, i) => {
+        offsets.push(totalH);
+        totalH += b.h + (i < blocks.length - 1 ? gapY : 0);
+      });
+
+      const maskG = scene.make.graphics({ x: 0, y: 0, add: false });
+      maskG.fillStyle(0xffffff, 1);
+      maskG.fillRect(x, y, w, h);
+      const mask = maskG.createGeometryMask();
+      const ol = ownerLayer(parent);
+      if (!ol.__orphanGraphics) ol.__orphanGraphics = [];
+      ol.__orphanGraphics.push(maskG);
+
+      const cont = addTo(parent, scene.add.container(x, y));
+      cont.setMask(mask);
+
+      const barG = addTo(parent, scene.add.graphics());
+
+      const area = {
+        x, y, w, h, cont, maskG, mask, barG, blocks, offsets, totalH,
+        zRank, layerKey, layer: opts.layer || parent,
+        scrollY: 0, targetScroll: 0,
+        maxScroll: Math.max(0, totalH - h),
+        live: new Map(),
+        zonesByIdx: new Map(),
+        destroyed: false,
+        scrollBy(dy) {
+          this.targetScroll = Math.max(0, Math.min(this.maxScroll, this.targetScroll + dy));
+          this.syncBlocks();
+        }
+      };
+
+      const buildIdx = (i) => {
+        const b = blocks[i];
+        if (!b) return null;
+        const itemC = scene.add.container(0, 0);
+        cont.add(itemC);
+        const prevZones = activeBlockZones;
+        const myZones = [];
+        activeBlockZones = myZones;
+        try { b.build(itemC, w - padX * 2 - 6, b.h); } catch (e) { console.warn('[TT3K UI] block build err', e); }
+        activeBlockZones = prevZones;
+        itemC.setPosition(padX, offsets[i] - area.scrollY);
+        area.zonesByIdx.set(i, myZones);
+        area.live.set(i, itemC);
+        return itemC;
+      };
+
+      area.ensureVisible = function () {
+        const top = area.scrollY - 100;
+        const bottom = area.scrollY + h + 100;
+        const need = new Set();
+        for (let i = 0; i < blocks.length; i++) {
+          const t0 = offsets[i], t1 = offsets[i] + blocks[i].h;
+          if (t1 >= top && t0 <= bottom) need.add(i);
+        }
+        for (const [idx, obj] of Array.from(area.live.entries())) {
+          if (!need.has(idx)) {
+            area.live.delete(idx);
+            area.zonesByIdx.delete(idx);
+            try { if (obj && obj.scene) obj.destroy(); } catch (e) {}
+          }
+        }
+        for (const idx of need) {
+          if (!area.live.has(idx)) buildIdx(idx);
+        }
+        area.layoutChildren();
+      };
+
+      area.layoutChildren = function () {
+        area.maxScroll = Math.max(0, area.totalH - h);
+        area.scrollY = Math.max(0, Math.min(area.maxScroll, area.scrollY));
+        area.targetScroll = Math.max(0, Math.min(area.maxScroll, area.targetScroll));
+        for (const [idx, itemC] of area.live.entries()) {
+          const iy = offsets[idx] - area.scrollY;
+          itemC.setPosition(padX, iy);
+          const itemH = blocks[idx].h;
+          const visEnough = (iy + itemH > 4) && (iy < h - 4);
+          const zs = area.zonesByIdx.get(idx) || [];
+          zs.forEach(z => { if (z && z.input) z.input.enabled = !!visEnough; });
+        }
+        barG.clear();
+        if (area.maxScroll > 1) {
+          const trackX = x + w - 4;
+          barG.fillStyle(0x0a0f0b, 0.7);
+          barG.fillRoundedRect(trackX, y, 3, h, 2);
+          const thumbH = Math.max(24, Math.round(h * (h / Math.max(totalH, 1))));
+          const ty = y + Math.round((h - thumbH) * (area.scrollY / area.maxScroll));
+          barG.fillStyle(C.goldDim, 0.85);
+          barG.fillRoundedRect(trackX, ty, 3, thumbH, 2);
+        }
+      };
+
+      area.syncBlocks = function () {
+        area.ensureVisible();
+      };
+      ol.__scrollAreas = ol.__scrollAreas || [];
+
+      const saved = (scene.__tt3kScrollMem && scene.__tt3kScrollMem[opts.memKey]) || 0;
+      area.scrollY = area.targetScroll = Math.max(0, Math.min(area.maxScroll, saved));
+      area.memKey = opts.memKey;
+      area.syncBlocks();
+
+      ol.__scrollAreas.push(area);
+      return area;
+    }
+
+
+    // ---------- 视图工具：固定框弹窗外壳 & 居中自适应卡片 ----------
+    function modalShell(scene, layer, opts) {
+      const W = layer.scene.scale.gameSize.width, H = layer.scene.scale.gameSize.height;
+      const cw = Math.min(opts.w || 900, W - 28);
+      const ch = Math.min(opts.h || 700, H - 32);
+      const mx = Math.round((W - cw) / 2), my = Math.round((H - ch) / 2);
+
+      const bd = addTo(layer, scene.add.rectangle(0, 0, W, H, 0x030604, 0.78).setOrigin(0, 0));
+      bd.setInteractive();
+      let bdDown = false;
+      bd.on('pointerdown', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); bdDown = true; });
+      bd.on('pointerup', (p, lx, ly, ev) => {
+        if (ev) ev.stopPropagation();
+        if (bdDown && opts.onClose && opts.closeOnBackdrop !== false) opts.onClose();
+        bdDown = false;
+      });
+
+      const blocker = addTo(layer, scene.add.rectangle(mx, my, cw, ch, 0x000000, 0).setOrigin(0, 0));
+      blocker.setInteractive();
+      blocker.on('pointerdown', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); });
+      blocker.on('pointerup', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); });
+
+      const g = addTo(layer, scene.add.graphics());
+      drawDoubleFrame(g, mx, my, cw, ch, 0x0c140d, 0.98, C.goldDim, 0.9, 0.28);
+      drawCorners(g, mx, my, cw, ch, C.gold, 0.65);
+      // 顶栏渐变带（多层叠加模拟）
+      g.fillStyle(0x2a2210, 0.55); g.fillRect(mx + 1, my + 1, cw - 2, 32);
+      g.fillStyle(0x141c13, 0.35); g.fillRect(mx + 1, my + 33, cw - 2, 31);
+      g.lineStyle(1, C.bronze, 0.65); g.lineBetween(mx + 1, my + 64.5, mx + cw - 1, my + 64.5);
+
+      const titleTxt = opts.title || '';
+      uiText(layer, mx + 22, my + 15, titleTxt, { size: 27, color: STR.gold, serif: true, bold: true });
+      const titleW = 22 + titleTxt.length * 29 + 18;
+      if (opts.sub) {
+        uiText(layer, mx + Math.min(titleW, cw * 0.34), my + 25, opts.sub, { size: 12, color: STR.sub, ox: 0, oy: 0.5 });
+      }
+
+      // 底部栏
+      g.fillStyle(0x060a07, 0.88); g.fillRect(mx + 1, my + ch - 58, cw - 2, 57);
+      g.lineStyle(1, C.bronze, 0.55); g.lineBetween(mx + 1, my + ch - 58.5, mx + cw - 1, my + ch - 58.5);
+
+      const closeBtn = uiBtn(layer, mx + cw - 52, my + 15, 34, 34, '×', { serif: true, fontSize: 22, noSfx: true }, opts.onClose);
+      closeBtn.t.setY(17);
+
+      return { mx, my, cw, ch, bodyTop: my + 64, bodyBottom: my + ch - 58 };
+    }
+
+    function buildCenteredCard(scene, layer, cardW, buildFn, opts) {
+      opts = opts || {};
+      const W = layer.scene.scale.gameSize.width, H = layer.scene.scale.gameSize.height;
+      const cw = Math.min(cardW, W - 24);
+      const bd = addTo(layer, scene.add.rectangle(0, 0, W, H, 0x000000, opts.backdropAlpha !== undefined ? opts.backdropAlpha : 0.72).setOrigin(0, 0));
+      bd.setInteractive();
+      bd.on('pointerdown', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); });
+      if (opts.onBackdrop) {
+        bd.on('pointerup', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); opts.onBackdrop(); });
+      } else {
+        bd.on('pointerup', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); });
+      }
+
+      const bgG = addTo(layer, scene.add.graphics());
+      const blocker = addTo(layer, scene.add.rectangle(0, 0, 10, 10, 0x000000, 0).setOrigin(0, 0));
+      const contentC = addTo(layer, scene.add.container(0, 0));
+      const contentH = buildFn(contentC, cw) || 300;
+      const cardH = Math.round(contentH);
+      const cardX = Math.round((W - cw) / 2);
+      const cardY = Math.max(10, Math.round((H - cardH) / 2));
+
+      blocker.setPosition(cardX, cardY);
+      blocker.setInteractive(new Phaser.Geom.Rectangle(0, 0, cw, cardH), Phaser.Geom.Rectangle.Contains);
+      blocker.on('pointerdown', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); });
+      blocker.on('pointerup', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); });
+
+      drawDoubleFrame(bgG, 0, 0, cw, cardH, 0x0a110b, 0.97, C.goldDim, 0.88, 0.25);
+      drawCorners(bgG, 0, 0, cw, cardH, C.gold, 0.6);
+      bgG.setPosition(cardX, cardY);
+      contentC.setPosition(cardX, cardY);
+      return { cardX, cardY, cardW: cw, cardH, contentC };
+    }
+
+    function drawInfoRow(parent, x, y, w, label, value, valColor, actions) {
+      const labelW = label ? Math.max(62, label.length * 13 + 8) : 0;
+      if (label) uiText(parent, x, y + 2, label, { size: 12, color: STR.sub, serif: true });
+      const valX = x + (label ? labelW : 0);
+      const availW = actions ? (w - labelW - actions.width - 8) : (w - labelW);
+      const t = uiText(parent, valX, y + 2, value || '', {
+        size: 12, color: valColor || STR.val, wrap: Math.max(60, availW), lineSpacing: 3
+      });
+      const rowH = Math.max(24, t.height + 6);
+      if (actions) {
+        actions.build(x + w - actions.width, y + 1);
+      }
+      return rowH;
+    }
+
+    // ==================== A. 登录 / 账号面板 ====================
+    function closeAuthPanel() {
+      try { blurProxyField(); } catch (e) {}
+      try {
+        if (gameStarted && !ctIsCityVisible()) startGame();
+        else if (ctAuthAddr()) ctShowCityHub({ silentSound: true });
+        else tEl('authOverlay').hidden = true;
+      } catch (e) {
+        try { tEl('authOverlay').hidden = true; } catch (e2) {}
+      }
+      if (uiSceneRef) uiSceneRef.markDirtyAllVisible();
+    }
+
+    function authSigString() {
+      const q = (id) => { const e = tEl(id); return e ? e.textContent : ''; };
+      const qc = (id) => { const e = tEl(id); return e ? e.style.color : ''; };
+      const qb = (id) => { const e = tEl(id); return e ? (e.disabled ? 1 : 0) : 0; };
+      const qh = (id) => { const e = tEl(id); return e ? (e.hidden ? 1 : 0) : 0; };
+      return [
+        qh('authOverlay'), qh('loginView'), qh('loggedInView'), qh('googleBtn'), qb('googleBtn'),
+        qh('localAccountField'), qh('localLoginBtn'),
+        (tEl('networkSelect') || {}).value || '', q('authSub'), q('userEmail'), q('userWallet'), q('userNetwork'), q('userGas'),
+        qh('onchainInfo'), q('stateTeam'), q('stateOthers'), q('stateActivePvp'), q('stateCards'),
+        q('enterGameBtn'), qb('enterGameBtn'), qh('cityViewBtn'), qb('logoutBtn'),
+        q('copyWalletBtn'), q('qrWalletBtn'), q('authStatus'), qc('authStatus')
+      ].join('¦');
+    }
+
+    function renderAuth(scene, layer, lastQsH) {
+      const W = layer.scene.scale.gameSize.width, H = layer.scene.scale.gameSize.height;
+      const overlayOpen = !tEl('authOverlay').hidden;
+      const isLogin = !tEl('loginView').hidden;
+      layer.setVisible(overlayOpen);
+      if (!overlayOpen) return null;
+
+      if (isLogin) {
+        const netSel = tEl('networkSelect');
+        const netId = (netSel && netSel.value) || 'local';
+        const isLocal = netId === 'local';
+
+        // 全屏背景立绘 + 暗角（铺满整个游戏画面，不使用网页式登录弹框）
+        uiCoverImage(scene, layer, 'ct_bg_intro', 0, 0, W, H);
+        const shade = addTo(layer, scene.add.graphics());
+        shade.fillStyle(0x050806, 0.26); shade.fillRect(0, 0, W, H);
+        const steps = 22, bandH = Math.round(Math.min(240, H * 0.32));
+        for (let i = 0; i < steps; i++) {
+          const t = 1 - i / steps;
+          const sh = Math.ceil(bandH / steps) + 1;
+          shade.fillStyle(0x030604, 0.62 * t * t);
+          shade.fillRect(0, i * (bandH / steps), W, sh);
+          shade.fillStyle(0x030604, 0.72 * t * t);
+          shade.fillRect(0, H - (i + 1) * (bandH / steps) - 1, W, sh);
+        }
+
+        const qsH = Math.max(64, lastQsH || (isLocal ? 246 : 120));
+        const qsBottom = 14 + qsH;
+        const stEl = tEl('authStatus');
+        const stRaw = (stEl && stEl.textContent || '').trim();
+        const stTxt = (stRaw && stRaw !== 'Local 测试账号登录') ? stRaw : '';
+
+        if (isLocal) {
+          // Local 网络：不绘制「Local 测试账号登录」游戏内登录框，登录由顶部「快速切换账号」完成
+          const availTop = qsBottom + 24;
+          const availH = Math.max(160, H - availTop - 40);
+          const cy = Math.round(availTop + availH * 0.3);
+
+          const glowG = addTo(layer, scene.add.graphics());
+          glowG.fillStyle(0x050806, 0.32);
+          glowG.fillEllipse(W / 2, cy + 46, Math.min(640, W - 40), 220);
+
+          uiText(layer, W / 2, cy, spaceChars('三国九州', '  '), {
+            size: 50, color: STR.gold, serif: true, bold: true, ox: 0.5, oy: 0.5
+          });
+          const lg = addTo(layer, scene.add.graphics());
+          const lw = Math.min(380, W - 80);
+          lg.lineStyle(1.2, C.gold, 0.72);
+          lg.lineBetween(W / 2 - lw / 2, cy + 42, W / 2 + lw / 2, cy + 42);
+          lg.fillStyle(C.gold, 0.85);
+          lg.fillPoints([
+            { x: W / 2, y: cy + 37 }, { x: W / 2 + 5, y: cy + 42 },
+            { x: W / 2, y: cy + 47 }, { x: W / 2 - 5, y: cy + 42 }
+          ], true);
+
+          uiText(layer, W / 2, cy + 68, '九州风土 · 群雄逐鹿', {
+            size: 18, color: '#ead7a2', serif: true, ox: 0.5, oy: 0.5
+          });
+          uiText(layer, W / 2, cy + 106, '在上方「快速切换账号」选择网络与测试账号，即可进入三国', {
+            size: 13, color: '#cfc19b', ox: 0.5, oy: 0.5
+          });
+          if (stTxt) {
+            uiText(layer, W / 2, cy + 136, stTxt, {
+              size: 12, color: (stEl && stEl.style.color) || STR.sub, align: 'center', ox: 0.5, oy: 0.5, wrap: Math.min(560, W - 48)
+            });
+          }
+          return null;
+        }
+
+        // Testnet / Mainnet：在顶部「快速切换账号」下方，于游戏界面中绘制 Google Login
+        const cw = Math.min(400, W - 32);
+        const pad = 26, innerW = cw - pad * 2;
+        const cardX = Math.round((W - cw) / 2);
+
+        const bgDim = addTo(layer, scene.add.rectangle(0, 0, W, H, 0x000000, 0.22)).setOrigin(0, 0);
+        bgDim.setInteractive();
+        bgDim.on('pointerdown', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); });
+        bgDim.on('pointerup', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); });
+
+        const blocker = addTo(layer, scene.add.rectangle(0, 0, 10, 10, 0x000000, 0).setOrigin(0, 0));
+        blocker.setInteractive(new Phaser.Geom.Rectangle(0, 0, cw, 10), Phaser.Geom.Rectangle.Contains);
+        blocker.on('pointerdown', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); });
+        blocker.on('pointerup', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); });
+
+        const bgG = addTo(layer, scene.add.graphics());
+        const c = addTo(layer, scene.add.container(0, 0));
+        uiText(c, cw / 2, 24, spaceChars('三国九州', ' '), { size: 30, color: STR.gold, serif: true, bold: true, ox: 0.5, oy: 0 });
+        uiText(c, cw / 2, 70, '使用 Google 账号进入九州', { size: 14, color: '#cbbd95', serif: true, ox: 0.5, oy: 0 });
+
+        let y = 104;
+        uiBtn(c, pad, y, innerW, 48, 'Google Login', {
+          variant: 'red', fontSize: 18, bold: true, disabled: !!(tEl('googleBtn') && tEl('googleBtn').disabled), noSfx: true
+        }, () => { clickDom('googleBtn'); scene.markDirty('auth'); });
+        y += 58;
+        uiText(c, cw / 2, y, '通过 Magic 安全授权（Google OAuth）', { size: 11, color: STR.meta, ox: 0.5 });
+        y += 24;
+        if (stTxt) {
+          const stT = uiText(c, cw / 2, y, stTxt, {
+            size: 12, color: (stEl && stEl.style.color) || STR.badSoft, align: 'center', ox: 0.5, wrap: innerW
+          });
+          y += Math.max(22, stT.height + 8);
+        }
+
+        const cardH = Math.round(y + 18);
+        const regionTop = qsBottom + 16;
+        const regionH = Math.max(cardH, H - regionTop - 24);
+        let cardY = Math.round(regionTop + Math.max(0, (regionH - cardH) / 2));
+        if (cardY + cardH > H - 12) cardY = Math.max(14, H - 12 - cardH);
+
+        blocker.setPosition(cardX, cardY);
+        blocker.setInteractive(new Phaser.Geom.Rectangle(0, 0, cw, cardH), Phaser.Geom.Rectangle.Contains);
+        drawDoubleFrame(bgG, cardX, cardY, cw, cardH, 0x0a110b, 0.95, C.goldDim, 0.88, 0.25);
+        drawCorners(bgG, cardX, cardY, cw, cardH, C.gold, 0.6);
+        c.setPosition(cardX, cardY);
+        return null;
+      }
+
+      // 已登录账号面板
+      const closeAuth = () => closeAuthPanel();
+      buildCenteredCard(scene, layer, 456, (c, cw) => {
+        const pad = 24, innerW = cw - pad * 2;
+        uiText(c, cw / 2, 20, '账号与身份', { size: 26, color: STR.gold, serif: true, bold: true, ox: 0.5 });
+        uiBtn(c, cw - 46, 16, 30, 30, '×', { fontSize: 20, serif: true, noSfx: true }, closeAuth).t.setY(15);
+        uiText(c, cw / 2, 58, (tEl('authSub') || {}).textContent || '已登录', { size: 13, color: STR.sub, ox: 0.5 });
+
+        let y = 86;
+        // 基本信息框：钱包地址（复制/展开二维码）→ 邮箱 → 网络 → Gas
+        const box1Y = y;
+        const rowsYStart = y + 10;
+        let ry = rowsYStart;
+
+        // 钱包地址：标签 + 复制/展开二维码按钮同行（按钮紧跟标签），完整地址独立一行展示
+        const addrVal = (tEl('userWallet') || {}).textContent || '';
+        const b1w = 52;
+        const b2w = 94;
+        const rowW = innerW - 24;
+        const addrLbl = uiText(c, pad + 12, ry + 7, '钱包地址：', { size: 12, color: STR.sub, serif: true });
+        const btnX = Math.round(pad + 12 + addrLbl.width + 10);
+        uiBtn(c, btnX, ry + 1, b1w, 26, (tEl('copyWalletBtn') || {}).textContent || '复制', {
+          fontSize: 12, serif: false, noSfx: true
+        }, () => { clickDom('copyWalletBtn'); scene.markDirty('auth'); });
+        uiBtn(c, btnX + b1w + 8, ry + 1, b2w, 26, (tEl('qrWalletBtn') || {}).textContent || '展开二维码', {
+          fontSize: 12, serif: false, variant: 'gold', noSfx: true
+        }, () => { clickDom('qrWalletBtn'); scene.markDirty('auth'); });
+        ry += 32;
+        const addrT = uiText(c, pad + 12, ry, addrVal, { size: 12, color: STR.bright, wrap: rowW });
+        ry += Math.max(20, addrT.height + 8) + 4;
+
+        ry += drawInfoRow(c, pad + 12, ry, innerW - 24, '邮箱：', (tEl('userEmail') || {}).textContent, STR.val) + 2;
+
+        ry += drawInfoRow(c, pad + 12, ry, innerW - 24, '网络：', (tEl('userNetwork') || {}).textContent, STR.val) + 2;
+        ry += drawInfoRow(c, pad + 12, ry, innerW - 24, 'Gas：', (tEl('userGas') || {}).textContent, STR.gold) + 2;
+
+        const box1H = ry - box1Y + 6;
+        const g1 = scene.add.graphics();
+        g1.fillStyle(0x060a07, 0.92); g1.fillRoundedRect(pad, box1Y, innerW, box1H, 4);
+        g1.lineStyle(1, C.bronze, 0.65); g1.strokeRoundedRect(pad + 0.5, box1Y + 0.5, innerW - 1, box1H - 1, 4);
+        c.addAt(g1, 0);
+        y = box1Y + box1H + 10;
+
+        // 动作按钮：仅保留 关闭 / 退出
+        uiBtn(c, pad, y, innerW, 40, '关闭', {
+          fontSize: 15, noSfx: true
+        }, () => { closeAuthPanel(); });
+        y += 48;
+
+        const logoutBtn = tEl('logoutBtn');
+        uiBtn(c, pad, y, innerW, 38, (logoutBtn || {}).textContent || '退出登录', {
+          fontSize: 14, disabled: !!(logoutBtn && logoutBtn.disabled), noSfx: true
+        }, () => { clickDom('logoutBtn'); scene.markDirtyAllVisible(); });
+        y += 46;
+
+        const stEl = tEl('authStatus');
+        const stT = uiText(c, cw / 2, y, (stEl || {}).textContent || '', {
+          size: 12, color: (stEl && stEl.style.color) || STR.badSoft, align: 'center', ox: 0.5, wrap: innerW
+        });
+        y += Math.max(22, stT.height + 8);
+        uiText(c, cw / 2, y, 'Esc 返回原界面 · 钱包二维码居中展示', { size: 11, color: STR.muted, ox: 0.5 });
+        return y + 24;
+      }, { backdropAlpha: 0.72, onBackdrop: closeAuth });
+
+      return null;
+    }
+
+    // ==================== B. 城内主界面 ====================
+    function domChildrenSig(el) {
+      if (!el) return '';
+      return Array.from(el.children).map(ch =>
+        (ch.dataset && (ch.dataset.destPlace || ch.dataset.initPlace)) || '' +
+        (ch.disabled ? '1' : '0') + ':' + (ch.textContent || '').trim()
+      ).join(';');
+    }
+
+    function citySigString() {
+      const q = (id) => { const e = tEl(id); return e ? e.textContent : ''; };
+      const qh = (id) => { const e = tEl(id); return e ? (e.hidden ? 1 : 0) : 0; };
+      return [
+        qh('cityScreen'), q('citySeal'), q('cityTitle'), q('citySubTitle'), qh('cityUnsettledCard'),
+        ctCity.locBusy ? 1 : 0, ctCity.locFetchOk ? 1 : 0, ctCity.neighborsError || '',
+        qh('cityTravelBanner'), q('cityTravelTitle'), (tEl('cityTravelBar') || {}).style ? tEl('cityTravelBar').style.width : '',
+        q('cityTravelText'), q('cityLoreLine'), q('cityTopLoc'), q('cityTopNet'), q('cityTopGas'),
+        q('cityAccountBtn'), q('citySoundBtn'), (tEl('cityPvpBanner') || {}).className || '',
+        q('cityPvpTitle'), q('cityPvpSub'), q('cityEnterPvpBtn'), q('cityOtherCount'),
+        q('cityLeftNote'), (tEl('cityLeftNote') || {}).className || '',
+        q('cityLocNow'), qh('cityRightProgress'),
+        tEl('cityRightProgressFill') ? tEl('cityRightProgressFill').style.width : '',
+        qh('cityCompass'), domChildrenSig(tEl('cityCompassNodes')),
+        q('cityDestTitle'), domChildrenSig(tEl('cityDestList')), domChildrenSig(tEl('cityTeamList')),
+        ctCity.currentBgUrl || ''
+      ].join('¦');
+    }
+
+    function drawCityBackdrop(scene, W, H, leftW, rightW) {
+      // 由 Tt3kUiScene.updateCityVignette 处理
+    }
+
+    function renderCity(scene, layer, api) {
+      const W = scene.scale.gameSize.width, H = scene.scale.gameSize.height;
+      layer.setVisible(true);
+
+      // ---------- 顶栏 ----------
+      const topH = 70;
+      const tg = addTo(layer, scene.add.graphics());
+      tg.fillStyle(0x080b09, 0.96); tg.fillRect(0, 0, W, topH);
+      tg.lineStyle(1, C.bronze, 0.9); tg.lineBetween(0, topH - 0.5, W, topH - 0.5);
+      tg.lineStyle(1, C.gold, 0.16); tg.lineBetween(0, topH - 2.5, W, topH - 2.5);
+
+      uiText(layer, 22, 11, spaceChars('三国九州', ' '), { size: 26, color: STR.gold, serif: true, bold: true });
+      uiText(layer, 23, 45, '九州风土 · 城里主界面', { size: 10, color: STR.muted });
+      tg.lineStyle(1, C.goldDim, 0.3); tg.lineBetween(172, 14, 172, 56);
+
+      const facW = W < 1100 ? 126 : 156;
+      const drawFacility = (fx, iconChar, name, desc, isJade, domId) => {
+        const fc = addTo(layer, scene.add.container(fx, 10));
+        const fg = addTo(fc, scene.add.graphics());
+        const paint = (hover) => {
+          fg.clear();
+          fg.fillStyle(hover ? 0x262012 : 0x14170f, 0.96);
+          fg.fillRect(0, 0, facW, 50);
+          fg.lineStyle(1, hover ? C.gold : C.bronze, 0.95);
+          fg.strokeRect(0.5, 0.5, facW - 1, 49);
+          drawCorners(fg, 0, 0, facW, 50, C.gold, hover ? 1 : 0.7);
+          fg.fillStyle(isJade ? (hover ? 0x2b5e41 : 0x1d4730) : (hover ? 0xb8372c : 0x8e241b), 1);
+          fg.fillRect(10, 7, 36, 36);
+          fg.lineStyle(1, isJade ? 0x5fb384 : 0xd45143, 0.95);
+          fg.strokeRect(10.5, 7.5, 35, 35);
+        };
+        paint(false);
+        uiText(fc, 28, 25, iconChar, { size: 22, color: '#ffe9c4', serif: true, bold: true, ox: 0.5, oy: 0.5 });
+        uiText(fc, 56, 8, name, { size: 21, color: STR.gold, serif: true, bold: true });
+        if (facW > 130) uiText(fc, 56, 33, desc, { size: 10, color: STR.meta, shadow: false });
+        const z = addTo(fc, zoneHit(scene.add.zone(facW / 2, 25, facW, 50), facW, 50, true));
+        z.on('pointerover', () => paint(true));
+        z.on('pointerout', () => paint(false));
+        z.on('pointerup', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); clickDom(domId); scene.markDirty('city'); });
+      };
+      // drawFacility(186, '访', '寻访', '招募武将 · 铸造新卡', false, 'cityVisitBtn');
+      // drawFacility(186 + facW + 12, '升', '升级', '历练突破 · 队伍编成', true, 'cityUpgradeBtn');
+
+      // 顶栏右侧信息（右对齐依次排布）
+      let rx = W - 18;
+      const accLabel = (tEl('cityAccountBtn') || {}).textContent || '账号';
+      const accBtnW = Math.min(228, Math.max(88, accLabel.length * 12 + 24));
+      rx -= accBtnW;
+      uiBtn(layer, rx, 18, accBtnW, 34, accLabel, { fontSize: 12, serif: false, noSfx: true }, () => {
+        clickDom('cityAccountBtn'); scene.markDirty('auth');
+      }).t.setText(accLabel.length * 12 > accBtnW - 14 ? (accLabel.slice(0, 12) + '…') : accLabel);
+      rx -= 10;
+
+      const sndLabel = (tEl('citySoundBtn') || {}).textContent || '音效：开';
+      rx -= 88;
+      uiBtn(layer, rx, 18, 88, 34, sndLabel, { fontSize: 12, serif: false, noSfx: true }, () => {
+        clickDom('citySoundBtn'); scene.markDirty('city');
+      });
+      rx -= 10;
+
+      const drawPill = (label, w, color, dot) => {
+        rx -= w;
+        const g = addTo(layer, scene.add.graphics());
+        g.fillStyle(0x080c09, 0.85); g.fillRoundedRect(rx, 20, w, 30, 3);
+        g.lineStyle(1, C.bronze, 0.6); g.strokeRoundedRect(rx + 0.5, 20.5, w - 1, 29, 3);
+        if (dot) {
+          g.fillStyle(C.jade, 1); g.fillCircle(rx + 11, 35, 3);
+          uiText(layer, rx + 20, 35, label, { size: 12, color: color || '#cfc4a4', oy: 0.5 });
+        } else {
+          uiText(layer, rx + w / 2, 35, label, { size: 12, color: color || '#cfc4a4', ox: 0.5, oy: 0.5 });
+        }
+        rx -= 8;
+      };
+      const gasTxt = (tEl('cityTopGas') || {}).textContent || 'Gas -- ETH';
+      drawPill(gasTxt, Math.max(118, gasTxt.length * 7.2 + 18), STR.gold, false);
+      const netTxt = (tEl('cityTopNet') || {}).textContent || 'Local';
+      drawPill(netTxt, Math.max(86, netTxt.length * 8 + 30), '#d8cba6', true);
+      if (W >= 1180) {
+        const locTxt = (tEl('cityTopLoc') || {}).textContent || '';
+        drawPill(locTxt, Math.min(210, Math.max(96, locTxt.length * 12 + 20)), '#d8cba6', false);
+      }
+
+      // ---------- 三栏尺寸 ----------
+      const sideW = W < 1100 ? 232 : Math.max(250, Math.min(304, Math.round(W * 0.215)));
+      const padX = W < 1100 ? 12 : 20;
+      const gap = W < 1100 ? 10 : 16;
+      const topY = topH + 14, botY = H - 14, colH = Math.max(240, botY - topY);
+
+      const lx = padX, rx0 = W - padX - sideW;
+      // 左侧「切磋」面板已移除：中央区域直接从左侧边缘开始
+      const centerX0 = lx;
+      const centerW = Math.max(200, rx0 - gap - centerX0);
+
+      const drawPanelFrame = (px, py, pw, ph) => {
+        const g = addTo(layer, scene.add.graphics());
+        drawDoubleFrame(g, px, py, pw, ph, 0x0b120c, 0.9, C.bronze, 0.8, 0.22);
+        g.fillStyle(0x080d09, 0.7); g.fillRect(px + 1, py + 1, pw - 2, 70);
+        g.lineStyle(1, C.goldDim, 0.3); g.lineBetween(px + 14, py + 70.5, px + pw - 14, py + 70.5);
+        return g;
+      };
+
+      // （左侧「切磋」面板已按需求移除）
+
+      // ---------- 右栏：云游 ----------
+      drawPanelFrame(rx0, topY, sideW, colH);
+      uiText(layer, rx0 + sideW / 2, topY + 10, spaceChars('云游', '  '), { size: 26, color: STR.gold, serif: true, bold: true, ox: 0.5 });
+      uiText(layer, rx0 + sideW / 2, topY + 46, '行遍九州 · 拜访名山大川', { size: 11, color: STR.muted, ox: 0.5 });
+      uiBtn(layer, rx0 + sideW - 58, topY + 12, 48, 26, '刷新', { fontSize: 11, serif: false, noSfx: true }, () => {
+        clickDom('cityLocRefreshBtn'); scene.markDirty('city');
+      });
+
+      const padIn = 12, innerW = sideW - padIn * 2;
+      const rightBodyY = topY + 80, rightBodyH = colH - 80 - 56;
+      const rightBlocks = [];
+      rightBlocks.push({
+        h: 40, build: (b, bw) => {
+          const g = addTo(b, scene.add.graphics());
+          g.fillStyle(0x121811, 0.85); g.fillRoundedRect(0, 0, bw, 36, 3);
+          g.lineStyle(1, C.bronze, 0.5); g.strokeRoundedRect(0.5, 0.5, bw - 1, 35, 3);
+          uiText(b, 10, 18, '当前所在', { size: 12, color: '#d8cba6', oy: 0.5 });
+          uiText(b, bw - 10, 18, (tEl('cityLocNow') || {}).textContent || '', { size: 16, color: STR.gold, serif: true, bold: true, ox: 1, oy: 0.5 });
+        }
+      });
+
+      if (!tEl('cityRightProgress').hidden) {
+        const pw = tEl('cityRightProgressFill') ? (parseFloat(tEl('cityRightProgressFill').style.width) || 0) / 100 : 0;
+        rightBlocks.push({
+          h: 14, build: (b, bw) => { uiProgressBar(b, 0, 4, bw, 7, pw, 0x8c6b24, C.goldBright); }
+        });
+      }
+
+      if (!tEl('cityCompass').hidden) {
+        rightBlocks.push({
+          h: 182, build: (b, bw) => {
+            const D = 158, cx = bw / 2, cy = 86;
+            const g = addTo(b, scene.add.graphics());
+            g.fillStyle(0x0a0f0b, 0.95); g.fillCircle(cx, cy, D / 2);
+            g.fillStyle(0x121911, 0.9); g.fillCircle(cx, cy, D / 2 - 6);
+            g.lineStyle(1.4, C.goldDim, 0.85); g.strokeCircle(cx, cy, D / 2);
+            g.lineStyle(1, C.bronze, 0.5); g.strokeCircle(cx, cy, D / 2 - 14);
+            g.lineStyle(1, C.goldDim, 0.35); g.strokeCircle(cx, cy, D * 0.28);
+            uiText(b, cx, cy, '游', { size: 24, color: 'rgba(184,156,88,0.38)', serif: true, ox: 0.5, oy: 0.5, shadow: false });
+            uiText(b, cx, cy - D / 2 + 12, '北', { size: 12, color: STR.gold, serif: true, ox: 0.5, oy: 0.5 });
+            uiText(b, cx + D / 2 - 12, cy, '东', { size: 12, color: STR.gold, serif: true, ox: 0.5, oy: 0.5 });
+            uiText(b, cx, cy + D / 2 - 12, '南', { size: 12, color: STR.gold, serif: true, ox: 0.5, oy: 0.5 });
+            uiText(b, cx - D / 2 + 12, cy, '西', { size: 12, color: STR.gold, serif: true, ox: 0.5, oy: 0.5 });
+
+            Array.from(tEl('cityCompassNodes').children).forEach(node => {
+              const px = parseFloat(node.style.left) || 84;
+              const py = parseFloat(node.style.top) || 84;
+              const nx = cx + (px - 84) * (D / 168);
+              const ny = cy + (py - 84) * (D / 168);
+              const label = (node.textContent || '').trim();
+              const nw = Math.max(36, label.length * 11 + 12);
+              const destKey = node.dataset.destPlace || '';
+              const dis = !!node.disabled;
+              const nc = addTo(b, scene.add.container(nx - nw / 2, ny - 11));
+              const ng = addTo(nc, scene.add.graphics());
+              const drawN = (hov) => {
+                ng.clear();
+                ng.fillStyle(hov && !dis ? 0x2a2412 : 0x10160f, 0.95);
+                ng.fillRoundedRect(0, 0, nw, 22, 3);
+                ng.lineStyle(1, hov && !dis ? C.goldBright : C.goldDim, dis ? 0.5 : 0.85);
+                ng.strokeRoundedRect(0.5, 0.5, nw - 1, 21, 3);
+              };
+              drawN(false);
+              uiText(nc, nw / 2, 11, label, { size: 11, color: STR.bright, ox: 0.5, oy: 0.5 });
+              nc.setAlpha(dis ? 0.5 : 1);
+              const z = addTo(nc, zoneHit(scene.add.zone(nw / 2, 11, nw, 22), nw, 22, !dis));
+              z.on('pointerover', () => drawN(true));
+              z.on('pointerout', () => drawN(false));
+              z.on('pointerup', (p, lx, ly, ev) => {
+                if (ev) ev.stopPropagation();
+                if (!dis && destKey && !ctCity.locBusy) {
+                  try { ctMoveToPlace(destKey); } catch (e) {}
+                  scene.markDirty('city');
+                }
+              });
+              if (activeBlockZones) activeBlockZones.push(z);
+            });
+          }
+        });
+      }
+
+      rightBlocks.push({
+        h: 30, build: (b, bw) => {
+          uiText(b, 0, 8, (tEl('cityDestTitle') || {}).textContent || '可去之地', { size: 12, color: '#c7b68a' });
+          const g = addTo(b, scene.add.graphics());
+          const tw = ((tEl('cityDestTitle') || {}).textContent || '可去之地').length * 13 + 14;
+          g.lineStyle(1, C.goldDim, 0.3); g.lineBetween(Math.min(bw - 10, tw), 15, bw, 15);
+        }
+      });
+
+      const destKids = Array.from(tEl('cityDestList').children);
+      if (!destKids.length) {
+        rightBlocks.push({
+          h: 40, build: (b, bw) => { uiText(b, bw / 2, 10, '正在读取邻城…', { size: 12, color: STR.meta, ox: 0.5 }); }
+        });
+      }
+      destKids.forEach(el => {
+        const destKey = el.dataset.destPlace || '';
+        if (destKey) {
+          const dir = (el.querySelector('.ct-dest-dir') || {}).textContent || '';
+          const nm = (el.querySelector('.ct-dest-name') || {}).textContent || '';
+          const sub = (el.querySelector('.ct-dest-sub') || {}).textContent || '';
+          const dis = !!el.disabled || !!ctCity.locBusy;
+          rightBlocks.push({
+            h: 56, build: (b, bw) => {
+              const c = addTo(b, scene.add.container(0, 0));
+              const g = addTo(c, scene.add.graphics());
+              const paint = (hov) => {
+                g.clear();
+                g.fillStyle(hov && !dis ? 0x2e2614 : 0x161a11, 0.92); g.fillRoundedRect(0, 0, bw, 50, 3);
+                g.lineStyle(1, hov && !dis ? C.gold : C.bronze, dis ? 0.4 : 0.7); g.strokeRoundedRect(0.5, 0.5, bw - 1, 49, 3);
+              };
+              paint(false);
+              g.fillStyle(0x0a0e0a, 0.85); g.fillRoundedRect(8, 10, 36, 30, 2);
+              g.lineStyle(1, C.goldDim, 0.6); g.strokeRoundedRect(8.5, 10.5, 35, 29, 2);
+              uiText(c, 26, 25, dir, { size: 14, color: STR.gold, serif: true, ox: 0.5, oy: 0.5 });
+              uiText(c, 54, 6, nm, { size: 18, color: '#f4ead0', serif: true, bold: true });
+              uiText(c, 54, 30, sub, { size: 10, color: STR.meta });
+              uiText(c, bw - 14, 25, '›', { size: 20, color: STR.goldDim, serif: true, ox: 0.5, oy: 0.5 });
+              c.setAlpha(dis ? 0.55 : 1);
+              const z = addTo(c, zoneHit(scene.add.zone(bw / 2, 25, bw, 50), bw, 50, !dis));
+              z.on('pointerover', () => paint(true));
+              z.on('pointerout', () => paint(false));
+              z.on('pointerup', (p, lx, ly, ev) => {
+                if (ev) ev.stopPropagation();
+                if (!el.disabled && destKey && !ctCity.locBusy) {
+                  try { ctMoveToPlace(destKey); } catch (e) {}
+                  scene.markDirty('city');
+                }
+              });
+              if (activeBlockZones) activeBlockZones.push(z);
+            }
+          });
+        } else {
+          const txt = (el.textContent || '').trim();
+          if (txt) {
+            rightBlocks.push({
+              h: 76, build: (b, bw) => {
+                const g = addTo(b, scene.add.graphics());
+                g.lineStyle(1, C.bronze, 0.4); g.strokeRect(0.5, 0.5, bw - 1, 70);
+                uiText(b, bw / 2, 8, txt, { size: 11, color: '#b4a783', align: 'center', ox: 0.5, wrap: bw - 16, lineSpacing: 3 });
+              }
+            });
+          }
+        }
+      });
+
+      uiScrollArea(scene, layer, {
+        x: rx0 + padIn, y: rightBodyY, w: innerW, h: Math.max(80, rightBodyH),
+        blocks: rightBlocks, memKey: 'cityRight', layerKey: 'city', zRank: 10, layer
+      });
+
+      uiText(layer, rx0 + sideW / 2, topY + colH - 46, (tEl('cityRightStatus') || {}).textContent || '', {
+        size: 10, color: (tEl('cityRightStatus') && tEl('cityRightStatus').classList.contains('bad')) ? STR.bad : STR.meta,
+        align: 'center', ox: 0.5, oy: 0.5, wrap: sideW - 20, lineSpacing: 2
+      });
+
+      // ---------- 中央：牌匾 / 定居 / 行程 / 场景快捷签 / 风物 ----------
+      const sealTxt = ((tEl('citySeal') || {}).textContent || '九州').trim();
+      const cityTitleTxt = (tEl('cityTitle') || {}).textContent || '';
+      const citySubTxt = (tEl('citySubTitle') || {}).textContent || '';
+      const nameW = cityTitleTxt.length * 48 + 12;
+      const plaqueW = Math.min(centerW, Math.max(240, nameW + 116));
+      const plaqueH = 84, plaqueX = Math.round(W / 2 - plaqueW / 2), plaqueY = topY + 4;
+
+      const pg = addTo(layer, scene.add.graphics());
+      drawDoubleFrame(pg, plaqueX, plaqueY, plaqueW, plaqueH, 0x0a0e0a, 0.86, C.goldDim, 0.85, 0.28);
+      drawCorners(pg, plaqueX, plaqueY, plaqueW, plaqueH, C.gold, 0.6);
+      uiSeal(layer, plaqueX + 20, plaqueY + 19, 46, sealTxt, sealTxt.length > 2 ? 13 : 16);
+      uiText(layer, plaqueX + 82, plaqueY + 10, cityTitleTxt, {
+        size: 40, color: STR.bright, serif: true, bold: true, shadowBlur: 8,
+        stroke: '#060a07', strokeThickness: 4
+      });
+      uiText(layer, plaqueX + 84, plaqueY + 59, citySubTxt, { size: 12, color: '#d2c39b' });
+
+      // 未定居三城卡
+      if (!tEl('cityUnsettledCard').hidden) {
+        const ucW = Math.min(620, centerW);
+        const ucH = 254;
+        const ucX = Math.round(W / 2 - ucW / 2);
+        const ucY = Math.round(plaqueY + plaqueH + Math.max(16, (botY - 190 - (plaqueY + plaqueH)) * 0.45));
+        const ug = addTo(layer, scene.add.graphics());
+        drawDoubleFrame(ug, ucX, ucY, ucW, ucH, 0x090e0a, 0.9, C.goldDim, 0.8, 0.25);
+        drawCorners(ug, ucX, ucY, ucW, ucH, C.gold, 0.65);
+        uiText(layer, ucX + ucW / 2, ucY + 14, '择一城而定居', { size: 24, color: STR.gold, serif: true, bold: true, ox: 0.5 });
+        uiText(layer, ucX + ucW / 2, ucY + 48, '新客初至九州，尚无落足之地。请选择一座初始城市开启云游（链上记录，仅可设定一次）。', {
+          size: 11, color: STR.sub, align: 'center', ox: 0.5, wrap: ucW - 32
+        });
+
+        const cardGap = 12, innerPad = 18;
+        const cw3 = (ucW - innerPad * 2 - cardGap * 2) / 3;
+        const ch3 = Math.max(120, ucY + ucH - (ucY + 88) - 16);
+        CT_INIT_PLACES.forEach((pk, idx) => {
+          const cx = ucX + innerPad + idx * (cw3 + cardGap), cy = ucY + 88;
+          const cc = addTo(layer, scene.add.container(cx, cy));
+          const bgKey = BG_TEX_MAP[ctBgUrlForPlace(pk)] || 'ct_bg_wujun';
+          uiCoverImage(scene, cc, bgKey, 0, 0, cw3, ch3);
+          const og = addTo(cc, scene.add.graphics());
+          const paintOverlay = (hov) => {
+            og.clear();
+            og.fillStyle(0x050806, 0.32); og.fillRect(0, 0, cw3, ch3);
+            og.fillStyle(0x060a07, 0.78); og.fillRect(0, ch3 - 58, cw3, 58);
+            og.lineStyle(1, hov ? C.gold : C.bronze, hov ? 1 : 0.85); og.strokeRect(0.5, 0.5, cw3 - 1, ch3 - 1);
+            if (hov) { og.lineStyle(2, C.gold, 0.35); og.strokeRect(-2, -2, cw3 + 4, ch3 + 4); }
+          };
+          paintOverlay(false);
+          uiText(cc, cw3 / 2, ch3 - 54, ctPlaceLabel(pk), { size: 25, color: STR.bright, serif: true, bold: true, ox: 0.5, stroke: '#000', strokeThickness: 3 });
+          const meta = CT_INIT_META[pk] || { sub: '' };
+          uiText(cc, cw3 / 2, ch3 - 21, meta.sub, { size: 10, color: '#d8cba6', ox: 0.5, stroke: '#000', strokeThickness: 2 });
+          cc.setAlpha(ctCity.locBusy ? 0.6 : 1);
+          const z = addTo(cc, zoneHit(scene.add.zone(cw3 / 2, ch3 / 2, cw3, ch3), cw3, ch3, !ctCity.locBusy));
+          z.on('pointerover', () => paintOverlay(true));
+          z.on('pointerout', () => paintOverlay(false));
+          z.on('pointerup', (p, lx, ly, ev) => {
+            if (ev) ev.stopPropagation();
+            if (!ctCity.locBusy) { try { ctInitLocation(pk); } catch (e) {} scene.markDirty('city'); }
+          });
+        });
+      }
+
+      // 底部中央：行程 + 场景签 + 风物句
+      let by = botY - 12;
+      const loreTxt = (tEl('cityLoreLine') || {}).textContent || '';
+      const loreW = Math.min(680, centerW);
+      const loreMeasure = scene.add.text(0, 0, loreTxt, { fontFamily: SANS, fontSize: '12px', wordWrap: { width: loreW - 32, useAdvancedWrap: true } });
+      const loreH = Math.max(30, loreMeasure.height + 14);
+      loreMeasure.destroy();
+
+      const loreY = by - loreH;
+      const lg = addTo(layer, scene.add.graphics());
+      lg.fillStyle(0x060a08, 0.8); lg.fillRoundedRect(W / 2 - loreW / 2, loreY, loreW, loreH, 3);
+      lg.lineStyle(1, C.bronze, 0.45); lg.strokeRoundedRect(W / 2 - loreW / 2 + 0.5, loreY + 0.5, loreW - 1, loreH - 1, 3);
+      uiText(layer, W / 2, loreY + loreH / 2, loreTxt, { size: 12, color: '#d6c9a3', align: 'center', ox: 0.5, oy: 0.5, wrap: loreW - 30 });
+      by = loreY - 10;
+
+      // 场景三签
+      const spots = [
+        ['酒馆 · 寻访', '寻访四方豪杰', 'citySpotVisit'],
+        ['校场 · 切磋', '发起或加入对战', 'citySpotPvp'],
+        ['演武 · 升级', '历练突破与编队', 'citySpotUpgrade']
+      ];
+      const spotW = Math.min(176, (centerW - 24) / 3), spotH = 54, spotGap = 12;
+      const spotsTotalW = spotW * 3 + spotGap * 2;
+      spots.forEach(([label, sub, id], i) => {
+        const sx = Math.round(W / 2 - spotsTotalW / 2) + i * (spotW + spotGap);
+        uiBtn(layer, sx, by - spotH, spotW, spotH, label + '\n', {
+          fontSize: 17, noSfx: true, radius: 3
+        }, () => { clickDom(id); scene.markDirtyAllVisible(); });
+        // 两行文字精细排版：找到刚创建的按钮文本替换为主副标题
+        const btnCont = layer.list[layer.list.length - 1];
+        // 直接在上面按钮容器内叠加副标并调整主标位置
+        const mainT = btnCont.list.find(o => o.type === 'Text');
+        if (mainT) { mainT.setY(spotH / 2 - 8); mainT.setText(label); }
+        uiText(btnCont, spotW / 2, spotH - 15, sub, { size: 10, color: '#b5a680', ox: 0.5, oy: 0.5, shadow: false });
+      });
+      by -= (spotH + 10);
+
+      if (!tEl('cityTravelBanner').hidden) {
+        const tbW = Math.min(540, centerW), tbH = 94;
+        const tbX = Math.round(W / 2 - tbW / 2), tbY = by - tbH;
+        const tbg = addTo(layer, scene.add.graphics());
+        drawDoubleFrame(tbg, tbX, tbY, tbW, tbH, 0x1a160b, 0.94, C.gold, 0.8, 0.2);
+        uiText(layer, W / 2, tbY + 10, (tEl('cityTravelTitle') || {}).textContent || '', { size: 18, color: STR.gold, serif: true, ox: 0.5 });
+        const barX = tbX + 20, barW = tbW - 40, barY = tbY + 44;
+        const pct = tEl('cityTravelBar') ? (parseFloat(tEl('cityTravelBar').style.width) || 0) / 100 : 0;
+        uiProgressBar(layer, barX, barY, barW, 10, pct, 0x8c6b24, C.goldBright);
+        const mxPos = barX + Math.max(0, Math.min(1, pct)) * barW;
+        uiText(layer, mxPos, barY - 2, '⛵', { size: 18, ox: 0.5, oy: 1, shadow: false });
+        uiText(layer, W / 2, tbY + 64, (tEl('cityTravelText') || {}).textContent || '', { size: 11, color: '#d5c8a3', ox: 0.5 });
+      }
+    }
+
+    // ==================== C. 寻访弹窗 ====================
+    function visitSigString() {
+      return [
+        tEl('visitModal').hidden ? 0 : 1,
+        ctVisitState.filter, ctVisitState.search, ctVisitState.mintBusy ? 1 : 0,
+        ctCity.visitProbeRunning ? 1 : 0, ctCity.visitProbeDone, ctCity.visitProbeTotal,
+        ctCity.charCache.size, ctCity.locRaw ? (ctCity.locRaw.place || '') : '',
+        (tEl('visitCityLine') || {}).textContent || '',
+        (tEl('visitMintableTitle') || {}).textContent || '',
+        (tEl('visitStatus') || {}).textContent || '',
+        tEl('visitStatus') ? tEl('visitStatus').style.color : ''
+      ].join('¦');
+    }
+
+    function visitCardModel(m, isLore) {
+      const busy = !!ctVisitState.mintBusy;
+      let badgeText = '状态待确认', badgeKind = 'wait', btnText = busy ? '寻访中…' : '寻访', disabled = false;
+      if (isLore || m.loreOnly) {
+        badgeText = '链上未开放'; badgeKind = 'off'; btnText = '暂未开放寻访'; disabled = true;
+      } else if (m.status === 'mintable') {
+        badgeText = '可寻访'; badgeKind = 'ready'; btnText = busy ? '寻访中…' : '寻访（铸造）';
+      } else if (m.status === 'unavailable') {
+        badgeText = '未开放'; badgeKind = 'off'; btnText = '暂未开放'; disabled = true;
+      }
+      disabled = disabled || busy;
+      const meta = (isLore || m.loreOnly) ? '本城传闻豪杰 · 暂未列入铸造白名单' : (m.isLocal ? '本城风闻人物 · Lv1 铸造' : '四方豪杰 · Lv1 铸造');
+      return { m, isLore, badgeText, badgeKind, btnText, disabled, meta, locked: isLore || m.status === 'unavailable' };
+    }
+
+    function buildVisitCard(b, x, y, cw, ch, vm) {
+      const m = vm.m;
+      const scene = b.scene;
+      const c = addTo(b, scene.add.container(x, y));
+      const g = addTo(c, scene.add.graphics());
+      const hero = !!m.isLocal && !vm.isLore;
+      g.fillStyle(hero ? 0x1b2113 : 0x151c13, 0.96);
+      g.fillRoundedRect(0, 0, cw, ch, 4);
+      g.lineStyle(1, hero ? C.gold : C.bronze, hero ? 0.9 : 0.65);
+      g.strokeRoundedRect(0.5, 0.5, cw - 1, ch - 1, 4);
+
+      uiPortrait(c, m.key || m.cn, 10, 10, 50, { fallback: (m.cn || '将').slice(0, 1) });
+      const nameT = uiText(c, 68, 10, m.cn, { size: 18, color: '#f5e9c8', serif: true, bold: true });
+      if (nameT.width > cw - 78) nameT.setCrop(0, 0, cw - 78, 24);
+      uiBadge(c, 68, 33, vm.badgeText, vm.badgeKind);
+      uiText(c, 68, 56, vm.meta, { size: 10, color: STR.meta, shadow: false });
+      if (m.isLocal) {
+        const tag = uiBadge(c, 0, 0, '本城', 'tag');
+        tag.c.setPosition(cw - tag.w - 1, 1);
+      }
+
+      uiStatsRow(c, 10, 74, cw - 20, m.stats, 32);
+      uiBtn(c, 10, 113, cw - 20, 29, vm.btnText, {
+        variant: (m.status === 'mintable' && !vm.isLore) ? 'gold' : 'dark',
+        fontSize: 12, disabled: vm.disabled, noSfx: true
+      }, () => {
+        try { ctVisitMint(m.key); } catch (e) {}
+        scene.markDirty('visit');
+      });
+      c.setAlpha(vm.locked ? 0.65 : 1);
+    }
+
+    function renderVisit(scene, layer) {
+      const W = scene.scale.gameSize.width, H = scene.scale.gameSize.height;
+      layer.setVisible(true);
+      const close = () => { try { ctCloseVisitModal(); } catch (e) {} scene.markDirty('visit'); };
+      const sh = modalShell(scene, layer, {
+        w: 920, h: 740, title: '寻访',
+        sub: '四海寻访，广纳贤才 · 寻访即铸造武将卡（card3k_mint）',
+        onClose: close
+      });
+      const { mx, my, cw, ch, bodyBottom } = sh;
+
+      // 工具条 1
+      const tb1 = addTo(layer, scene.add.graphics());
+      tb1.fillStyle(0x080c08, 0.6); tb1.fillRect(mx + 1, my + 65, cw - 2, 44);
+      tb1.lineStyle(1, C.bronze, 0.4); tb1.lineBetween(mx + 1, my + 109, mx + cw - 1, my + 109);
+      const cityLine = uiText(layer, mx + 22, my + 76, (tEl('visitCityLine') || {}).textContent || '', {
+        size: 12, color: '#cfc2a0', wrap: cw - 360
+      });
+      cityLine.setCrop(0, 0, cw - 360, 34);
+
+      uiBtn(layer, mx + cw - 296, my + 74, 102, 30, (tEl('visitRefreshBtn') || {}).textContent || '刷新可寻访', {
+        fontSize: 12, serif: false, noSfx: true
+      }, () => { clickDom('visitRefreshBtn'); scene.markDirty('visit'); });
+      uiBtn(layer, mx + cw - 186, my + 74, 168, 30, (tEl('visitOpenMint5Btn') || {}).textContent || '五连招募（选 5 张入队）', {
+        fontSize: 12, serif: false, variant: 'gold', noSfx: true
+      }, () => { clickDom('visitOpenMint5Btn'); scene.markDirtyAllVisible(); });
+
+      // 工具条 2：标签 + 搜索框
+      const tb2 = addTo(layer, scene.add.graphics());
+      tb2.fillStyle(0x080c08, 0.45); tb2.fillRect(mx + 1, my + 110, cw - 2, 46);
+      tb2.lineStyle(1, C.bronze, 0.4); tb2.lineBetween(mx + 1, my + 156, mx + cw - 1, my + 156);
+      const tabs = [['priority', '推荐寻访'], ['mintable', '可寻访'], ['local', '本城人物'], ['all', '全部名录']];
+      tabs.forEach(([id, label], i) => {
+        uiBtn(layer, mx + 22 + i * 100, my + 117, 92, 32, label, {
+          fontSize: 13, on: ctVisitState.filter === id, noSfx: true
+        }, () => {
+          ctVisitState.filter = id;
+          safeSfx('click');
+          try { ctRenderVisitModal(); } catch (e) {}
+          scene.markDirty('visit');
+        });
+      });
+      const searchW = Math.min(224, Math.max(140, cw - 22 * 2 - 420));
+      uiInputBox(scene, layer, mx + cw - 22 - searchW, my + 117, searchW, 32, 'visit', '搜索武将名 / 拼音…');
+
+      // 节标题
+      uiText(layer, mx + 22, my + 166, (tEl('visitMintableTitle') || {}).textContent || '', {
+        size: 17, color: STR.gold, serif: true, bold: true
+      });
+      const lg = addTo(layer, scene.add.graphics());
+      lg.lineStyle(1, C.goldDim, 0.3); lg.lineBetween(mx + 22, my + 194, mx + cw - 22, my + 194);
+
+      // 列表数据
+      const { main, loreItems } = ctFilteredVisitItems();
+      const bodyX = mx + 20, bodyY = my + 200, bodyW = cw - 40, bodyH = Math.max(120, bodyBottom - 8 - bodyY);
+      const padX = 4, colGap = 12;
+      const availW = bodyW - padX * 2 - 6;
+      const cols = Math.max(1, Math.floor((availW + colGap) / 206));
+      const colW = (availW - (cols - 1) * colGap) / cols;
+
+      const blocks = [];
+      const pushGrid = (list, isLore) => {
+        for (let i = 0; i < list.length; i += cols) {
+          const slice = list.slice(i, i + cols).map(m => visitCardModel(m, isLore));
+          blocks.push({
+            h: 152,
+            build: (b, bw) => {
+              const wEach = (bw - (cols - 1) * colGap) / cols;
+              slice.forEach((vm, k) => buildVisitCard(b, k * (wEach + colGap), 0, wEach, 144, vm));
+            }
+          });
+        }
+      };
+
+      if (!main.length) {
+        blocks.push({
+          h: 70, build: (b, bw) => {
+            const g = addTo(b, scene.add.graphics());
+            g.lineStyle(1, C.bronze, 0.4); g.strokeRect(0.5, 0.5, bw - 1, 62);
+            const msg = ctVisitState.filter === 'mintable' && ctCity.visitProbeRunning
+              ? '正在向链上核验可铸造武将，请稍候…'
+              : '没有匹配的武将。可切换上方标签「全部名录」查看全部角色。';
+            uiText(b, bw / 2, 31, msg, { size: 12, color: '#b4a783', ox: 0.5, oy: 0.5, wrap: bw - 20 });
+          }
+        });
+      } else {
+        pushGrid(main, false);
+      }
+
+      const showLore = loreItems.length > 0 && (ctVisitState.filter === 'priority' || ctVisitState.filter === 'local');
+      if (showLore) {
+        blocks.push({
+          h: 38, build: (b, bw) => {
+            uiText(b, 0, 8, '本城传闻人物（链上暂未开放寻访）', { size: 16, color: STR.dim, serif: true });
+            const g = addTo(b, scene.add.graphics());
+            g.lineStyle(1, C.bronze, 0.3); g.lineBetween(Math.min(bw - 10, 290), 18, bw, 18);
+          }
+        });
+        pushGrid(loreItems, true);
+      }
+
+      uiScrollArea(scene, layer, {
+        x: bodyX, y: bodyY, w: bodyW, h: bodyH, blocks, memKey: 'visitBody', layerKey: 'visit', zRank: 30, layer, padX
+      });
+
+      // 底部状态 + 离开按钮
+      const stEl = tEl('visitStatus');
+      const stT = uiText(layer, mx + 22, my + ch - 46, (stEl || {}).textContent || '', {
+        size: 12, color: (stEl && stEl.style.color) || STR.ok, wrap: cw - 170
+      });
+      stT.setCrop(0, 0, cw - 170, 38);
+      uiBtn(layer, mx + cw - 136, my + ch - 46, 114, 34, '离开酒馆', { fontSize: 14, noSfx: true }, close);
+    }
+
+    // ==================== D. 升级弹窗 ====================
+    function upgradeSigString() {
+      let cardsPart = '';
+      try {
+        cardsPart = ctUpgradeCardsList().map(x => {
+          const c = x.card;
+          return x.id + ':' + (c ? (c.level + ',' + (c.exp || 0) + ',' + (c.pow_exp || 0)) : 'null');
+        }).join(';');
+      } catch (e) {}
+      return [
+        tEl('upgradeModal').hidden ? 0 : 1,
+        ctCity.upgradeTeamSel.join(','), ctCity.upgradeTeamDirty ? 1 : 0, ctCity.upgradeTxBusy ? 1 : 0,
+        ctCity.charCache.size, Array.from(ctCity.upgradeFlashIds || []).join(','),
+        (tEl('upgradeTeamLine') || {}).textContent || '',
+        (tEl('upgradeStatus') || {}).textContent || '', tEl('upgradeStatus') ? tEl('upgradeStatus').style.color : '',
+        tEl('upgradeEmpty') && !tEl('upgradeEmpty').hidden ? tEl('upgradeEmpty').textContent : '',
+        tEl('upgradeSaveTeamBtn') && tEl('upgradeSaveTeamBtn').disabled ? 1 : 0,
+        cardsPart
+      ].join('¦');
+    }
+
+    function uiToggleUpgradeTeam(id) {
+      id = String(id);
+      const st = window.tt3kPvpState;
+      if (st && st.activePvpId) {
+        ctSetUpgradeStatus('对局进行中，暂不能调整出战队伍。', true);
+        return;
+      }
+      const idx = ctCity.upgradeTeamSel.indexOf(id);
+      if (idx >= 0) {
+        ctCity.upgradeTeamSel.splice(idx, 1);
+      } else {
+        if (ctCity.upgradeTeamSel.length >= 5) {
+          ctSetUpgradeStatus('出战队伍最多 5 张。请先点击已入队卡片的「队伍」按钮将其移出，再加入新卡。', true);
+          safeSfx('error');
+          return;
+        }
+        const item = ctUpgradeCardsList().find(x => x.id === id);
+        if (item && item.card && ctIsCardLocked(item.card)) {
+          ctSetUpgradeStatus('该卡牌正处于对局锁定状态，请选择未锁定的卡牌。', true);
+          return;
+        }
+        ctCity.upgradeTeamSel.push(id);
+      }
+      ctCity.upgradeTeamDirty = true;
+      safeSfx('click');
+      ctRenderUpgradeModal();
+    }
+
+    function buildUpgradeCard(b, x, y, cw, ch, item, selArr) {
+      const scene = b.scene;
+      const c = addTo(b, scene.add.container(x, y));
+      const id = item.id;
+      const card = item.card;
+      const inTeam = selArr.indexOf(id) !== -1;
+
+      if (!card) {
+        const g = addTo(c, scene.add.graphics());
+        g.fillStyle(0x141a12, 0.9); g.fillRoundedRect(0, 0, cw, ch - 8, 4);
+        g.lineStyle(1, C.bronze, 0.6); g.strokeRoundedRect(0.5, 0.5, cw - 1, ch - 9, 4);
+        uiText(c, 12, 12, '卡牌 #' + id, { size: 16, color: STR.val, serif: true });
+        uiText(c, 12, 38, '链上卡牌详情读取中（或节点未连接）…', { size: 11, color: STR.meta, wrap: cw - 24 });
+        return;
+      }
+
+      const lv = Number(card.level) || 1;
+      const exp = Number(card.exp) || 0;
+      const powExp = Number(card.pow_exp) || 0;
+      const curMeta = ctCity.charCache.get(String(card.name) + '#' + lv);
+      const nextMeta = ctCity.charCache.get(String(card.name) + '#' + (lv + 1));
+      const need = (curMeta && curMeta.ok && curMeta.data && Number(curMeta.data.exp_to_next) > 0) ? Number(curMeta.data.exp_to_next) : null;
+      const locked = ctIsCardLocked(card);
+      const ratio = need ? Math.min(100, Math.round((powExp / need) * 100)) : 0;
+      const willLevel = need !== null && (powExp + 1 >= need);
+      const st = window.tt3kPvpState;
+      const inPvp = !!(st && st.activePvpId);
+      const canUp = !inPvp && !locked && !ctCity.upgradeTxBusy && exp >= 1 && (nextMeta === undefined || !nextMeta.ok || nextMeta.data !== null);
+
+      const nextChar = (nextMeta && nextMeta.ok && nextMeta.data) ? nextMeta.data : null;
+      const ns = nextChar && nextChar.stats;
+      const nextLine = ns
+        ? ('下级 Lv' + (lv + 1) + '：上' + ns.u + ' 右' + ns.r + ' 下' + ns.d + ' 左' + ns.l)
+        : (nextMeta && nextMeta.ok && nextMeta.data === null ? '下一等级链上未配置，暂无法继续突破'
+          : (nextMeta && !nextMeta.ok ? '下一级数值暂未读取（点击刷新重试）' : '正在读取下一级数值…'));
+
+      let upLabel = '历练 +1';
+      if (inPvp) upLabel = '对局中不可升';
+      else if (locked) upLabel = '对局锁定中';
+      else if (exp < 1) upLabel = '经验不足';
+      else if (willLevel) upLabel = '突破升级！';
+      if (ctCity.upgradeTxBusy) upLabel = '链上处理中…';
+
+      const groupTag = item.group === 'team' ? '出战' : (item.group === 'others' ? '候补' : '对局');
+      const flash = ctCity.upgradeFlashIds && ctCity.upgradeFlashIds.has(id);
+
+      const g = addTo(c, scene.add.graphics());
+      g.fillStyle(inTeam ? 0x1d2415 : 0x151c13, 0.97); g.fillRoundedRect(0, 0, cw, ch - 8, 4);
+      g.lineStyle(flash ? 2 : 1, flash ? C.goldBright : (inTeam ? C.gold : C.bronze), inTeam ? 0.95 : 0.65);
+      g.strokeRoundedRect(0.5, 0.5, cw - 1, ch - 9, 4);
+
+      uiPortrait(c, card.name, 10, 9, 48);
+      const nameStr = ctCardNameCn(card) + '  Lv' + lv;
+      const nt = uiText(c, 66, 10, nameStr, { size: 16, color: '#f5e9c8', serif: true, bold: true });
+      if (nt.width > cw - 76) nt.setCrop(0, 0, cw - 76, 22);
+      uiText(c, 66, 33, '#' + id + ' · ' + groupTag + (locked ? ' · 锁定中' : ''), { size: 10, color: STR.meta, shadow: false });
+      if (inTeam) {
+        const tag = uiBadge(c, 0, 0, '出战', 'tag');
+        tag.c.setPosition(cw - tag.w - 1, 1);
+      }
+
+      uiStatsRow(c, 10, 60, cw - 20, card.stats, 31);
+
+      uiText(c, 10, 95, 'PoW ' + powExp + ' / ' + (need !== null ? need : '?'), { size: 10, color: STR.sub, shadow: false });
+      uiText(c, cw - 10, 95, '经验 ' + exp, { size: 11, color: STR.gold, bold: true, ox: 1, shadow: false });
+      uiProgressBar(c, 10, 110, cw - 20, 6, ratio / 100, 0x2c6b45, 0x8fd3a8);
+
+      const nl = uiText(c, 10, 120, nextLine, { size: 10, color: STR.ok, shadow: false });
+      if (nl.width > cw - 20) nl.setCrop(0, 0, cw - 20, 16);
+
+      uiBtn(c, 10, 142, 62, 30, '队伍', {
+        fontSize: 12, on: inTeam, noSfx: true
+      }, () => { uiToggleUpgradeTeam(id); scene.markDirty('upgrade'); });
+      uiBtn(c, 78, 142, cw - 88, 30, upLabel, {
+        fontSize: 12, variant: 'gold', disabled: !canUp, noSfx: true
+      }, () => { try { ctUpgradeCardById(id); } catch (e) {} scene.markDirty('upgrade'); });
+    }
+
+    function renderUpgrade(scene, layer) {
+      const W = scene.scale.gameSize.width, H = scene.scale.gameSize.height;
+      layer.setVisible(true);
+      const close = () => { try { ctCloseUpgradeModal(); } catch (e) {} scene.markDirty('upgrade'); };
+      const sh = modalShell(scene, layer, {
+        w: 980, h: 760, title: '升级',
+        sub: '历练突破 · 凝练 PoW 经验（每次消耗 1 点卡牌经验，凝满即升一级）',
+        onClose: close
+      });
+      const { mx, my, cw, ch, bodyBottom } = sh;
+
+      const tb = addTo(layer, scene.add.graphics());
+      tb.fillStyle(0x080c08, 0.6); tb.fillRect(mx + 1, my + 65, cw - 2, 46);
+      tb.lineStyle(1, C.bronze, 0.4); tb.lineBetween(mx + 1, my + 111, mx + cw - 1, my + 111);
+      const lineT = uiText(layer, mx + 22, my + 76, (tEl('upgradeTeamLine') || {}).textContent || '', {
+        size: 12, color: '#cfc2a0', wrap: cw - 360
+      });
+      lineT.setCrop(0, 0, cw - 360, 36);
+
+      uiBtn(layer, mx + cw - 330, my + 75, 92, 30, '刷新卡牌', { fontSize: 12, serif: false, noSfx: true }, () => { clickDom('upgradeRefreshBtn'); scene.markDirty('upgrade'); });
+      uiBtn(layer, mx + cw - 230, my + 75, 108, 30, '战场拖拽编队', { fontSize: 12, serif: false, noSfx: true }, () => { clickDom('upgradeDragTeamBtn'); scene.markDirtyAllVisible(); });
+      const saveBtn = tEl('upgradeSaveTeamBtn');
+      uiBtn(layer, mx + cw - 114, my + 75, 92, 30, '保存队伍', {
+        fontSize: 12, serif: false, variant: 'gold', disabled: !!(saveBtn && saveBtn.disabled), noSfx: true
+      }, () => { clickDom('upgradeSaveTeamBtn'); scene.markDirty('upgrade'); });
+
+      const bodyX = mx + 20, bodyY = my + 120, bodyW = cw - 40, bodyH = Math.max(120, bodyBottom - 10 - bodyY);
+      const blocks = [];
+      if (!tEl('upgradeEmpty').hidden) {
+        blocks.push({
+          h: 110, build: (b, bw) => {
+            const g = addTo(b, scene.add.graphics());
+            g.lineStyle(1, C.bronze, 0.45); g.strokeRect(0.5, 0.5, bw - 1, 98);
+            uiText(b, bw / 2, 50, (tEl('upgradeEmpty') || {}).textContent || '', { size: 13, color: '#b4a783', ox: 0.5, oy: 0.5, align: 'center', wrap: bw - 32 });
+          }
+        });
+      } else {
+        const list = ctUpgradeCardsList();
+        const selArr = ctCity.upgradeTeamSel || [];
+        const padX = 4, colGap = 12;
+        const availW = bodyW - padX * 2 - 6;
+        const cols = Math.max(1, Math.floor((availW + colGap) / 236));
+        for (let i = 0; i < list.length; i += cols) {
+          const slice = list.slice(i, i + cols);
+          blocks.push({
+            h: 184,
+            build: (b, bw) => {
+              const wEach = (bw - (cols - 1) * colGap) / cols;
+              slice.forEach((item, k) => buildUpgradeCard(b, k * (wEach + colGap), 0, wEach, 180, item, selArr));
+            }
+          });
+        }
+      }
+
+      uiScrollArea(scene, layer, {
+        x: bodyX, y: bodyY, w: bodyW, h: bodyH, blocks, memKey: 'upgradeBody', layerKey: 'upgrade', zRank: 40, layer, padX: 4
+      });
+
+      const stEl = tEl('upgradeStatus');
+      const stT = uiText(layer, mx + 22, my + ch - 46, (stEl || {}).textContent || '', {
+        size: 12, color: (stEl && stEl.style.color) || STR.ok, wrap: cw - 250
+      });
+      stT.setCrop(0, 0, cw - 250, 38);
+      uiBtn(layer, mx + cw - 232, my + ch - 46, 96, 34, '前往寻访', { fontSize: 13, noSfx: true }, () => { clickDom('upgradeGoVisitBtn'); scene.markDirtyAllVisible(); });
+      uiBtn(layer, mx + cw - 128, my + ch - 46, 106, 34, '离开校场', { fontSize: 13, noSfx: true }, close);
+    }
+
+
+    // ==================== E. PVP 挑战 / 加入弹窗 ====================
+    function pvpSigString() {
+      const qh = (id) => tEl(id) ? (tEl(id).hidden ? 1 : 0) : 0;
+      const q = (id) => tEl(id) ? tEl(id).textContent : '';
+      const qc = (id) => tEl(id) ? tEl(id).style.color : '';
+      const qb = (id) => tEl(id) && tEl(id).disabled ? 1 : 0;
+      return [
+        qh('pvpModal'), qh('pvpChallengeFields'), qh('pvpJoinFields'),
+        q('pvpModalTitle'), qb('pvpChallengeSubmitBtn'), qb('pvpJoinSubmitBtn'),
+        q('pvpModalStatus'), qc('pvpModalStatus'),
+        proxyState.active ? proxyState.field : ''
+      ].join('¦');
+    }
+
+    function renderPvpModal(scene, layer) {
+      const W = scene.scale.gameSize.width, H = scene.scale.gameSize.height;
+      layer.setVisible(true);
+      const close = () => { clickDom('pvpModalCloseBtn'); scene.markDirty('pvp'); };
+      const isChallenge = !tEl('pvpChallengeFields').hidden;
+
+      const cardW = 456;
+      buildCenteredCard(scene, layer, cardW, (c, cw) => {
+        const pad = 24, innerW = cw - pad * 2;
+        uiText(c, cw / 2, 20, (tEl('pvpModalTitle') || {}).textContent || (isChallenge ? '发起挑战' : '加入对战'), {
+          size: 26, color: STR.gold, serif: true, bold: true, ox: 0.5
+        });
+        uiBtn(c, cw - 46, 16, 30, 30, '×', { fontSize: 20, serif: true, noSfx: true }, close).t.setY(15);
+
+        let y = 72;
+        if (isChallenge) {
+          uiText(c, pad, y, '指定对手地址（留空 = 开放加入）', { size: 12, color: '#c7b68a' });
+          y += 24;
+          uiInputBox(scene, c, pad, y, innerW, 38, 'opponent', '0x...（可留空）');
+          y += 48;
+          uiText(c, pad, y, '自动选择 5 张未锁定卡牌（队伍优先，其次其他）。', { size: 11, color: STR.meta });
+          y += 28;
+          const sb = tEl('pvpChallengeSubmitBtn');
+          uiBtn(c, pad, y, innerW, 42, (sb || {}).textContent || '发起挑战', {
+            variant: 'gold', fontSize: 16, bold: true, disabled: !!(sb && sb.disabled), noSfx: true
+          }, () => { clickDom('pvpChallengeSubmitBtn'); scene.markDirty('pvp'); scene.markDirty('city'); });
+          y += 52;
+        } else if (!tEl('pvpJoinFields').hidden) {
+          uiText(c, pad, y, '对局编号（数字）', { size: 12, color: '#c7b68a' });
+          y += 24;
+          uiInputBox(scene, c, pad, y, innerW, 38, 'join', '例如 3');
+          y += 48;
+          const jb = tEl('pvpJoinSubmitBtn');
+          uiBtn(c, pad, y, innerW, 42, (jb || {}).textContent || '加入对战', {
+            variant: 'gold', fontSize: 16, bold: true, disabled: !!(jb && jb.disabled), noSfx: true
+          }, () => { clickDom('pvpJoinSubmitBtn'); scene.markDirty('pvp'); scene.markDirty('city'); });
+          y += 52;
+        }
+
+        const stEl = tEl('pvpModalStatus');
+        const stT = uiText(c, cw / 2, y, (stEl || {}).textContent || '', {
+          size: 12, color: (stEl && stEl.style.color) || STR.badSoft, align: 'center', ox: 0.5, wrap: innerW, lineSpacing: 3
+        });
+        y += Math.max(24, stT.height + 10);
+
+        uiBtn(c, pad, y, innerW, 38, (tEl('pvpModalCloseBtn') || {}).textContent || '关闭', {
+          fontSize: 14, noSfx: true
+        }, close);
+        y += 52;
+        uiText(c, cw / 2, y, 'Esc 关闭弹窗', { size: 10, color: STR.muted, ox: 0.5 });
+        return y + 22;
+      }, { backdropAlpha: 0.74, onBackdrop: close });
+    }
+
+    // ==================== F. PVP 邀请弹窗 ====================
+    function inviteSigString() {
+      const q = (id) => tEl(id) ? tEl(id).textContent : '';
+      const qc = (id) => tEl(id) ? tEl(id).style.color : '';
+      const qb = (id) => tEl(id) && tEl(id).disabled ? 1 : 0;
+      return [
+        tEl('pvpInviteModal').hidden ? 0 : 1,
+        q('pvpInviteTitle'), q('pvpInviteInfo'), q('pvpInviteStatus'), qc('pvpInviteStatus'),
+        qb('pvpInviteJoinBtn'), qb('pvpInviteCloseBtn')
+      ].join('¦');
+    }
+
+    function renderInvite(scene, layer) {
+      layer.setVisible(true);
+      const close = () => { clickDom('pvpInviteCloseBtn'); scene.markDirtyAllVisible(); };
+      buildCenteredCard(scene, layer, 424, (c, cw) => {
+        const pad = 24, innerW = cw - pad * 2;
+        uiSeal(c, cw / 2 - 21, 20, 42, '战书', 15);
+        uiText(c, cw / 2, 72, (tEl('pvpInviteTitle') || {}).textContent || '收到挑战邀请', {
+          size: 25, color: STR.gold, serif: true, bold: true, ox: 0.5
+        });
+        let y = 114;
+        const infoT = uiText(c, cw / 2, y, (tEl('pvpInviteInfo') || {}).textContent || '', {
+          size: 14, color: '#ece6d5', align: 'center', ox: 0.5, wrap: innerW, lineSpacing: 5
+        });
+        y += Math.max(32, infoT.height + 12);
+
+        const stEl = tEl('pvpInviteStatus');
+        const stTxt = (stEl || {}).textContent || '';
+        if (stTxt) {
+          const stT = uiText(c, cw / 2, y, stTxt, {
+            size: 12, color: (stEl && stEl.style.color) || STR.badSoft, align: 'center', ox: 0.5, wrap: innerW
+          });
+          y += stT.height + 12;
+        }
+
+        const jb = tEl('pvpInviteJoinBtn');
+        uiBtn(c, pad, y, innerW, 42, (jb || {}).textContent || '加入对战', {
+          variant: 'gold', fontSize: 16, bold: true, disabled: !!(jb && jb.disabled), noSfx: true
+        }, () => { clickDom('pvpInviteJoinBtn'); scene.markDirty('invite'); });
+        y += 50;
+
+        uiBtn(c, pad, y, innerW, 38, (tEl('pvpInviteCloseBtn') || {}).textContent || '关闭', {
+          fontSize: 14, noSfx: true
+        }, close);
+        y += 54;
+        return y;
+      }, { backdropAlpha: 0.76, onBackdrop: close });
+    }
+
+    // ==================== G. Mint 5 弹窗 ====================
+    function mintSigString() {
+      const q = (id) => tEl(id) ? tEl(id).textContent : '';
+      const qc = (id) => tEl(id) ? tEl(id).style.color : '';
+      return [
+        tEl('mintModal').hidden ? 0 : 1,
+        mintSelection.join(','), mintBusy ? 1 : 0,
+        q('mintTitle'), q('mintSub'), q('mintCount'), q('mintStatus'), qc('mintStatus'),
+        tEl('mintSubmitBtn') && tEl('mintSubmitBtn').disabled ? 1 : 0,
+        q('mintSubmitBtn')
+      ].join('¦');
+    }
+
+    function mintSlotPortrait(scene, parent, cx, y, size, key) {
+      const c = charByKey(key);
+      if (scene.textures.exists('ct_char_atlas')) {
+        const fr = atlasFrameForCell(c.ax, c.ay);
+        if (fr >= 0) {
+          const img = scene.add.image(cx, y, 'ct_char_atlas', fr).setOrigin(0.5, 0);
+          img.setDisplaySize(size, size);
+          parent.add(img);
+          return;
+        }
+      }
+      uiText(parent, cx, y + size / 2, (c.label || '将').slice(0, 1), { size: 20, color: STR.gold, serif: true, ox: 0.5, oy: 0.5 });
+    }
+
+    function uiMintSlotBox(parent, x, y, w, h, idx, key, onClick) {
+      const scene = parent.scene;
+      const c = addTo(parent, scene.add.container(x, y));
+      const g = addTo(c, scene.add.graphics());
+      const filled = !!key;
+      const paint = (hov) => {
+        g.clear();
+        g.fillStyle(filled ? (hov ? 0x2b2413 : 0x1e2014) : 0x0a0f0b, 0.96);
+        g.fillRoundedRect(0, 0, w, h, 4);
+        g.lineStyle(1, filled ? (hov ? C.goldBright : C.goldDim) : C.bronze, filled ? 0.95 : 0.65);
+        g.strokeRoundedRect(0.5, 0.5, w - 1, h - 1, 4);
+      };
+      paint(false);
+      if (filled) {
+        const label = charByKey(key).label;
+        mintSlotPortrait(scene, c, w / 2, 8, 48, key);
+        uiText(c, w / 2, 60, label, { size: 13, color: '#ffe9a8', serif: true, bold: true, ox: 0.5 });
+        uiText(c, w / 2, h - 20, '点击移除', { size: 9, color: '#b8ab88', ox: 0.5, shadow: false });
+      } else {
+        uiText(c, w / 2, h / 2 - 8, '卡位 ' + (idx + 1), { size: 12, color: '#8f8264', ox: 0.5 });
+        uiText(c, w / 2, h / 2 + 14, '空', { size: 11, color: '#5f5743', serif: true, ox: 0.5 });
+      }
+      const z = addTo(c, zoneHit(scene.add.zone(w / 2, h / 2, w, h), w, h, true));
+      z.on('pointerover', () => paint(true));
+      z.on('pointerout', () => paint(false));
+      z.on('pointerup', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); onClick(); });
+      return c;
+    }
+
+    function uiMintChoiceCard(parent, x, y, w, h, ch, count, onClick) {
+      const scene = parent.scene;
+      const c = addTo(parent, scene.add.container(x, y));
+      const g = addTo(c, scene.add.graphics());
+      const paint = (hov) => {
+        g.clear();
+        g.fillStyle(count > 0 ? 0x282412 : (hov ? 0x1f2818 : 0x131a12), 0.97);
+        g.fillRoundedRect(0, 0, w, h, 4);
+        g.lineStyle(count > 0 ? 1.6 : 1, count > 0 ? C.gold : (hov ? C.goldDim : C.bronze), count > 0 ? 0.95 : 0.65);
+        g.strokeRoundedRect(0.5, 0.5, w - 1, h - 1, 4);
+      };
+      paint(false);
+
+      if (scene.textures.exists('ct_char_atlas')) {
+        const fr = atlasFrameForCell(ch.ax, ch.ay);
+        if (fr >= 0) {
+          const img = scene.add.image(14, 10, 'ct_char_atlas', fr).setOrigin(0, 0);
+          img.setDisplaySize(50, 50);
+          c.add(img);
+        }
+      }
+      uiText(c, 74, 10, ch.label, { size: 17, color: '#f5e9c8', serif: true, bold: true });
+      uiText(c, 74, 34, '上' + ch.stats.u + ' 右' + ch.stats.r, { size: 11, color: '#cfc2a0', shadow: false });
+      uiText(c, 74, 50, '下' + ch.stats.d + ' 左' + ch.stats.l, { size: 11, color: '#cfc2a0', shadow: false });
+      uiText(c, 14, 68, count > 0 ? '已选 ' + count + ' 张 · 点击再选' : '点击加入卡位', { size: 10, color: count > 0 ? STR.gold : '#8f8264', shadow: false });
+
+      if (count > 0) {
+        const bg = addTo(c, scene.add.graphics());
+        bg.fillStyle(C.seal, 1); bg.fillRoundedRect(w - 40, 4, 34, 22, 4);
+        uiText(c, w - 23, 15, '×' + count, { size: 12, color: '#ffe9d2', bold: true, ox: 0.5, oy: 0.5 });
+      }
+
+      const z = addTo(c, zoneHit(scene.add.zone(w / 2, h / 2, w, h), w, h, true));
+      z.on('pointerover', () => paint(true));
+      z.on('pointerout', () => paint(false));
+      z.on('pointerup', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); onClick(); });
+      return c;
+    }
+
+    function renderMintModal(scene, layer) {
+      const W = scene.scale.gameSize.width, H = scene.scale.gameSize.height;
+      layer.setVisible(true);
+      const close = () => { try { closeMintModal(); } catch (e) {} scene.markDirtyAllVisible(); };
+      const cardW = Math.min(504, W - 24);
+      const cw = cardW;
+      const pad = 22, innerW = cw - pad * 2;
+
+      // 先估算总高以居中
+      const subTxt = (tEl('mintSub') || {}).textContent || '';
+      const measureSub = scene.add.text(0, 0, subTxt, { fontFamily: SANS, fontSize: '11px', wordWrap: { width: innerW, useAdvancedWrap: true } });
+      const subH = Math.max(28, measureSub.height);
+      measureSub.destroy();
+
+      const stTxt = (tEl('mintStatus') || {}).textContent || '';
+      const measureSt = scene.add.text(0, 0, stTxt || '　', { fontFamily: SANS, fontSize: '12px', wordWrap: { width: innerW, useAdvancedWrap: true } });
+      const stH = Math.max(22, measureSt.height);
+      measureSt.destroy();
+
+      const slotGap = 8, slotW = (innerW - slotGap * 4) / 5, slotH = 102;
+      const chGapX = 10, chGapY = 8, chW = (innerW - chGapX * 2) / 3, chH = 92;
+
+      buildCenteredCard(scene, layer, cardW, (c) => {
+        uiText(c, cw / 2, 16, (tEl('mintTitle') || {}).textContent || '铸造 5 张卡牌', {
+          size: 25, color: STR.gold, serif: true, bold: true, ox: 0.5
+        });
+        uiText(c, pad, 56, subTxt, { size: 11, color: STR.sub, wrap: innerW, lineSpacing: 2 });
+        uiText(c, cw / 2, 56 + subH + 6, (tEl('mintCount') || {}).textContent || ('已选 ' + mintSelection.length + ' / 5'), {
+          size: 15, color: STR.gold, serif: true, bold: true, ox: 0.5
+        });
+
+        // 5 个卡位
+        let y = 56 + subH + 34;
+        const slotY = y;
+        for (let i = 0; i < 5; i++) {
+          const key = mintSelection[i] || null;
+          uiMintSlotBox(c, pad + i * (slotW + slotGap), slotY, slotW, slotH, i, key, () => {
+            if (!mintBusy && mintSelection[i]) {
+              mintSelection.splice(i, 1);
+              setMintStatus('', false);
+              renderMintSelection();
+              safeSfx('click');
+              scene.markDirty('mint');
+            }
+          });
+        }
+
+        // 6 个候选（3列 × 2行）
+        y = slotY + slotH + 14;
+        const chY = y;
+        MINT_CHARS.forEach((mc, idx) => {
+          const col = idx % 3, row = Math.floor(idx / 3);
+          const count = mintSelection.filter(k => k === mc.key).length;
+          uiMintChoiceCard(c, pad + col * (chW + chGapX), chY + row * (chH + chGapY), chW, chH, mc, count, () => {
+            if (mintBusy) return;
+            if (mintSelection.length >= 5) {
+              setMintStatus('已选满 5 张，点击下方已选卡位可移除。', true);
+              safeSfx('error');
+            } else {
+              mintSelection.push(mc.key);
+              setMintStatus('', false);
+              renderMintSelection();
+              safeSfx('click');
+            }
+            scene.markDirty('mint');
+          });
+        });
+
+        y = chY + chH * 2 + chGapY + 12;
+        const stEl = tEl('mintStatus');
+        uiText(c, cw / 2, y, stTxt, {
+          size: 12, color: (stEl && stEl.style.color) || STR.ok, align: 'center', ox: 0.5, wrap: innerW, lineSpacing: 2
+        });
+        y += stH + 8;
+
+        const sb = tEl('mintSubmitBtn');
+        uiBtn(c, pad, y, innerW, 40, (sb || {}).textContent || '铸造 5 张卡牌', {
+          variant: 'gold', fontSize: 15, bold: true, disabled: !!(sb && sb.disabled), noSfx: true
+        }, () => { try { submitMint(); } catch (e) {} scene.markDirty('mint'); scene.markDirty('city'); });
+        y += 48;
+
+        uiBtn(c, cw - pad - 86, y, 86, 32, (tEl('mintCloseBtn') || {}).textContent || '关闭', {
+          fontSize: 13, noSfx: true
+        }, close);
+        uiText(c, pad, y + 16, '铸造后自动加入队伍 · 关闭仍可随时使用', { size: 10, color: STR.muted, shadow: false, oy: 0.5 });
+        return y + 42;
+      }, { backdropAlpha: 0.78, onBackdrop: close });
+    }
+
+    // ==================== H. Toast（置顶纯展示，不拦截任何点击） ====================
+    function toastSigString() {
+      const el = tEl('cityToast');
+      if (!el) return '0';
+      const show = el.classList.contains('show') && !!el.textContent;
+      return [show ? 1 : 0, el.classList.contains('bad') ? 1 : 0, el.textContent || ''].join('¦');
+    }
+
+    function walletSigString() {
+      const w = tEl('tt3kWalletFloat');
+      if (!w) return '';
+      const qr = w.querySelector('.tt3k-wallet-qr-canvas');
+      const hint = w.querySelector('.tt3k-wallet-qr-hint');
+      return [
+        isWalletFloatShown() ? 1 : 0,
+        (w.querySelector('.tt3k-wallet-addr') || {}).textContent || '',
+        (w.querySelector('.tt3k-wallet-gas') || {}).textContent || '',
+        hint ? (hint.textContent || '') : '',
+        qr ? (qr.dataset.qrAddr || '') : '',
+        qr ? (qr.hidden ? 0 : 1) : 0
+      ].join('¦');
+    }
+
+    function renderWallet(scene, layer) {
+      const w = tEl('tt3kWalletFloat');
+      if (!w || w.hidden) return;
+      const addr = ((w.querySelector('.tt3k-wallet-addr') || {}).textContent || '').trim();
+      const gas = ((w.querySelector('.tt3k-wallet-gas') || {}).textContent || '').trim();
+      const hint = ((w.querySelector('.tt3k-wallet-qr-hint') || {}).textContent || '').trim();
+      const canvas = w.querySelector('.tt3k-wallet-qr-canvas');
+      const showCanvas = !!(canvas && !canvas.hidden && canvas.dataset && canvas.dataset.qrAddr);
+
+      buildCenteredCard(scene, layer, 360, (c, cw) => {
+        const pad = 24, innerW = cw - pad * 2;
+        uiText(c, cw / 2, 20, '钱包二维码', { size: 24, color: STR.gold, serif: true, bold: true, ox: 0.5 });
+        let y = 62;
+
+        uiText(c, pad, y, addr || '钱包：--', { size: 12, color: STR.okBright, wrap: innerW });
+        y += 24;
+        uiText(c, pad, y, gas || 'Gas：-- ETH', { size: 12, color: STR.gold, wrap: innerW });
+        y += 28;
+
+        const qrSize = Math.min(216, innerW);
+        const qx = Math.round((cw - qrSize) / 2);
+        const qy = y;
+        const qg = scene.add.graphics();
+        qg.fillStyle(0xffffff, 1);
+        qg.fillRoundedRect(qx, qy, qrSize, qrSize, 4);
+        qg.lineStyle(1, C.bronze, 0.7);
+        qg.strokeRoundedRect(qx + 0.5, qy + 0.5, qrSize - 1, qrSize - 1, 4);
+        c.add(qg);
+
+        if (showCanvas) {
+          const texKey = '__tt3k_wallet_qr';
+          try {
+            if (scene.textures.exists(texKey)) scene.textures.remove(texKey);
+            scene.textures.addCanvas(texKey, canvas);
+            const img = scene.add.image(qx + 8, qy + 8, texKey).setOrigin(0, 0);
+            img.setDisplaySize(qrSize - 16, qrSize - 16);
+            c.add(img);
+          } catch (e) {
+            uiText(c, cw / 2, qy + qrSize / 2, '二维码渲染失败', { size: 13, color: STR.badSoft, ox: 0.5, oy: 0.5 });
+          }
+        } else {
+          uiText(c, cw / 2, qy + qrSize / 2, '二维码生成中…', { size: 13, color: STR.sub, ox: 0.5, oy: 0.5 });
+        }
+        y = qy + qrSize + 12;
+
+        const hintT = uiText(c, cw / 2, y, hint || '扫码获取钱包地址', { size: 11, color: STR.sub, align: 'center', ox: 0.5, wrap: innerW, lineSpacing: 3 });
+        y += Math.max(20, hintT.height) + 14;
+
+        uiBtn(c, pad, y, innerW, 40, '关闭', { fontSize: 15, noSfx: true }, () => {
+          closeWalletQrFloat(true);
+          scene.markDirtyAllVisible();
+        });
+        y += 52;
+        return y;
+      }, { backdropAlpha: 0.76, onBackdrop: () => { closeWalletQrFloat(true); scene.markDirtyAllVisible(); } });
+    }
+
+    function renderToast(scene, layer) {
+      const el = tEl('cityToast');
+      const show = el && el.classList.contains('show') && !!el.textContent;
+      layer.setVisible(!!show);
+      if (!show) return;
+      const W = scene.scale.gameSize.width;
+      const bad = el.classList.contains('bad');
+      const txt = el.textContent || '';
+      const measure = scene.add.text(0, 0, txt, { fontFamily: SERIF, fontSize: '17px', wordWrap: { width: 510, useAdvancedWrap: true } });
+      const mw = Math.min(540, Math.max(160, measure.width + 44), W - 32);
+      const mh = Math.max(42, measure.height + 20);
+      measure.destroy();
+
+      const x = Math.round(W / 2 - mw / 2), y = 80;
+      const g = addTo(layer, scene.add.graphics());
+      g.fillStyle(bad ? 0x2a100c : 0x1e190c, 0.96);
+      g.fillRoundedRect(x, y, mw, mh, 4);
+      g.fillStyle(0x0c100a, 0.45);
+      g.fillRect(x + 1, y + mh * 0.5, mw - 2, mh * 0.5 - 1);
+      g.lineStyle(1.4, bad ? 0xff826e : 0xe8c766, 0.88);
+      g.strokeRoundedRect(x + 0.5, y + 0.5, mw - 1, mh - 1, 4);
+
+      uiText(layer, W / 2, y + mh / 2, txt, {
+        size: 17, color: bad ? STR.badSoft : STR.bright, serif: true, align: 'center', ox: 0.5, oy: 0.5, wrap: mw - 32, lineSpacing: 3
+      });
+    }
+
+    // ==================== 城内背景立绘 / 暗角 / 漂浮金尘 ====================
+    function drawCityBgLayer(scene, layer, W, H) {
+      scene.__dust = [];
+      const url = ctCity.currentBgUrl || 'intro.png';
+      const texKey = BG_TEX_MAP[url] || BG_TEX_MAP['bg/' + url] || 'ct_bg_intro';
+      uiCoverImage(scene, layer, texKey, 0, 0, W, H);
+
+      // 全屏轻压暗 + 上下渐变压暗，保留中央立绘通透感
+      const g = addTo(layer, scene.add.graphics());
+      g.fillStyle(0x050806, 0.16); g.fillRect(0, 0, W, H);
+      const steps = 24, bandH = Math.round(Math.min(210, H * 0.28));
+      for (let i = 0; i < steps; i++) {
+        const t = 1 - i / steps;
+        const sh = Math.ceil(bandH / steps) + 1;
+        g.fillStyle(0x030604, 0.55 * t * t);
+        g.fillRect(0, i * (bandH / steps), W, sh);
+        g.fillStyle(0x030604, 0.72 * t * t);
+        g.fillRect(0, H - (i + 1) * (bandH / steps) - 1, W, sh);
+      }
+
+      // 金色浮尘
+      for (let i = 0; i < 26; i++) {
+        const r = 1 + Math.random() * 1.8;
+        const x = Math.random() * W, y = Math.random() * H;
+        const c = scene.add.circle(x, y, r, 0xf0d27a, 0.12 + Math.random() * 0.25);
+        layer.add(c);
+        scene.__dust.push({
+          c, speed: 8 + Math.random() * 14, phase: Math.random() * Math.PI * 2,
+          amp: 10 + Math.random() * 18, baseX: x
+        });
+      }
+    }
+
+    // ==================== 战场内嵌「返回城内」「账号」按钮 ====================
+    function syncPvpSceneButtons(uiScene) {
+      let pvpGame = window.__tt3kPvpPhaserGame || window.__tt3kPvpGameInst || null;
+      if (pvpGame && pvpGame.__tt3kUiLayer) pvpGame = null;
+      if (!pvpGame || !pvpGame.scene) return;
+      let pvpScene = null;
+      try { pvpScene = pvpGame.scene.getScene('PvpScene'); } catch (e) { pvpScene = null; }
+      if (!pvpScene || !pvpScene.sys) return;
+      const active = (typeof pvpScene.sys.isActive === 'function') ? pvpScene.sys.isActive() : true;
+
+      let mount = uiScene.__pvpBtnMount;
+      const rootDead = mount && (!mount.root || !mount.root.scene || mount.root.scene !== pvpScene);
+      if (!mount || rootDead) {
+        if (mount && mount.root && mount.root.scene) { try { mount.root.destroy(); } catch (e) {} }
+        uiScene.__pvpBtnMount = null;
+        if (!active) return;
+        try {
+          const gw = pvpScene.scale && pvpScene.scale.gameSize ? pvpScene.scale.gameSize.width : 1000;
+          const root = pvpScene.add.container(0, 0).setDepth(290);
+          const w1 = 112, w2 = 76, gap = 10, h = 32;
+          const groupX = Math.round(gw / 2 - (w1 + gap + w2) / 2);
+          const b1 = uiBtn(root, groupX, 12, w1, h, '返回城内', { variant: 'gold', fontSize: 14, bold: true }, () => {
+            clickDom('cityReturnBtn');
+            uiScene.markDirtyAllVisible();
+            setTimeout(() => { try { uiScene.syncDomChrome(); uiScene.syncAll(true); } catch (e) {} }, 20);
+          });
+          const b2 = uiBtn(root, groupX + w1 + gap, 12, w2, h, '账号', { fontSize: 14 }, () => {
+            clickDom('cityAccountBtn');
+            uiScene.markDirtyAllVisible();
+            setTimeout(() => { try { uiScene.syncDomChrome(); uiScene.syncAll(true); } catch (e) {} }, 20);
+          });
+          mount = { root, b1, b2, scene: pvpScene };
+          uiScene.__pvpBtnMount = mount;
+        } catch (e) { return; }
+      }
+
+      let show = false;
+      try {
+        show = !!(active && gameStarted && !ctIsCityVisible() && ctAuthAddr() && tEl('authOverlay').hidden);
+      } catch (e) { show = false; }
+      if (mount.root.visible !== show) mount.root.setVisible(show);
+    }
+
+    // ==================== 场景主控制器 ====================
+    function clearLayerContent(layer) {
+      const orphans = layer.__orphanGraphics || [];
+      layer.__orphanGraphics = [];
+      layer.__tt3kInputRecs = [];
+      layer.__tt3kCursors = [];
+      layer.__scrollAreas = [];
+      layer.__sigsTouched = 0;
+      try { layer.removeAll(true); } catch (e) {}
+      orphans.forEach(g => { try { if (g && g.scene) g.destroy(); } catch (e) {} });
+    }
+
+    class Tt3kUiScene extends Phaser.Scene {
+      constructor() { super('Tt3kUiScene'); }
+
+      preload() {
+        this.load.spritesheet('ct_char_atlas', 'char_atlas.png', { frameWidth: 128, frameHeight: 128 });
+        this.load.image('ct_bg_intro', 'intro.png');
+        this.load.image('ct_bg_wujun', 'bg/wujun.png');
+        this.load.image('ct_bg_luoyang', 'bg/luoyang.png');
+        this.load.image('ct_bg_chengdu', 'bg/chengdu.png');
+        this.load.image('ct_bg_xudu', 'bg/xudu.png');
+        this.load.on('loaderror', () => {});
+      }
+
+      create() {
+        uiSceneRef = this;
+        this.__sigs = {};
+        this.__force = {};
+        this.__tt3kScrollMem = {};
+        this.__qsMeasuredH = 0;
+        this.__qsSlot = null;
+        this.__dust = [];
+        this.__pvpBtnMount = null;
+        this.__tick = 0;
+
+        const mk = (key) => {
+          const l = this.add.container(0, 0);
+          l.__tt3kIsLayer = true;
+          l.__layerKey = key;
+          l.__scrollAreas = [];
+          l.__tt3kInputRecs = [];
+          l.__tt3kCursors = [];
+          l.__orphanGraphics = [];
+          return l;
+        };
+        // 顺序即层叠顺序（先创建在底）
+        this.layersMap = {
+          bg: mk('bg'),
+          city: mk('city'),
+          auth: mk('auth'),
+          visit: mk('visit'),
+          upgrade: mk('upgrade'),
+          pvp: mk('pvp'),
+          invite: mk('invite'),
+          mint: mk('mint'),
+          wallet: mk('wallet'),
+          toast: mk('toast')
+        };
+        this.bgLayer = this.layersMap.bg;
+        this.cityLayer = this.layersMap.city;
+        this.authLayer = this.layersMap.auth;
+        this.visitLayer = this.layersMap.visit;
+        this.upgradeLayer = this.layersMap.upgrade;
+        this.pvpLayer = this.layersMap.pvp;
+        this.inviteLayer = this.layersMap.invite;
+        this.mintLayer = this.layersMap.mint;
+        this.walletLayer = this.layersMap.wallet;
+        this.toastLayer = this.layersMap.toast;
+
+        this.scale.on('resize', () => {
+          this.markDirtyAllVisible();
+          this.syncAll(true);
+          this.syncDomChrome();
+        });
+
+        // 鼠标滚轮滚动列表：只在最高层可见且指针位于视口内的滚动区生效
+        this.input.on('wheel', (pointer, gameObjects, deltaX, deltaY) => {
+          const order = ['toast', 'wallet', 'mint', 'invite', 'pvp', 'upgrade', 'visit', 'auth', 'city'];
+          for (const key of order) {
+            const layer = this.layersMap[key];
+            if (!layer || !layer.visible) continue;
+            const areas = layer.__scrollAreas || [];
+            for (let i = 0; i < areas.length; i++) {
+              const a = areas[i];
+              if (!a || !a.cont || !a.cont.scene) continue;
+              const m = a.cont.getWorldTransformMatrix();
+              const ax = m.tx, ay = m.ty;
+              if (pointer.x >= ax && pointer.x <= ax + a.w && pointer.y >= ay && pointer.y <= ay + a.h) {
+                if (a.maxScroll > 0) {
+                  a.targetScroll = Math.max(0, Math.min(a.maxScroll, a.targetScroll + deltaY * 0.85));
+                  return;
+                }
+              }
+            }
+          }
+        });
+
+        this.syncAll(true);
+        this.syncDomChrome();
+        syncPvpSceneButtons(this);
+
+        // 暴露调试引用（便于浏览器自动化检查）
+        window.__tt3kUiScene = this;
+      }
+
+      markDirty(key) { this.__force[key] = true; }
+
+      markDirtyAllVisible() {
+        ['city', 'auth', 'visit', 'upgrade', 'pvp', 'invite', 'mint', 'wallet', 'toast'].forEach(k => { this.__force[k] = true; });
+      }
+
+      syncOne(key, layer, open, sig, renderFn) {
+        if (!open) {
+          this.__force[key] = false;
+          layer.setVisible(false);
+          if (layer.list.length) clearLayerContent(layer);
+          this.__sigs[key] = '';
+          return;
+        }
+        layer.setVisible(true);
+        const fullSig = sig + '¦' + this.scale.gameSize.width + 'x' + this.scale.gameSize.height;
+        if (!this.__force[key] && this.__sigs[key] === fullSig) return;
+        this.__force[key] = false;
+        this.__sigs[key] = fullSig;
+        clearLayerContent(layer);
+        try { renderFn(); } catch (err) { console.error('[TT3K UI] render ' + key + ' error:', err); }
+      }
+
+      syncAll(forceAll) {
+        const m = this.layersMap;
+        const cityOpen = !tEl('cityScreen').hidden;
+        const authOpen = !tEl('authOverlay').hidden;
+        const visitOpen = !tEl('visitModal').hidden;
+        const upgradeOpen = !tEl('upgradeModal').hidden;
+        const pvpOpen = !tEl('pvpModal').hidden;
+        const inviteOpen = !tEl('pvpInviteModal').hidden;
+        const mintOpen = !tEl('mintModal').hidden;
+
+        if (!cityOpen) {
+          m.bg.setVisible(false);
+          if (m.bg.list.length) clearLayerContent(m.bg);
+        }
+
+        this.syncOne('city', m.city, cityOpen, citySigString(), () => {
+          const W = this.scale.gameSize.width, H = this.scale.gameSize.height;
+          if (m.bg.list.length) clearLayerContent(m.bg);
+          m.bg.setVisible(true);
+          drawCityBgLayer(this, m.bg, W, H);
+          renderCity(this, m.city, this);
+        });
+        // 若城市背景变化（即使 city sig 未触发重建时也保持一致）
+        if (cityOpen && m.city.list.length && m.bg.list.length === 0) {
+          m.bg.setVisible(true);
+          drawCityBgLayer(this, m.bg, this.scale.gameSize.width, this.scale.gameSize.height);
+        }
+
+        this.syncOne('auth', m.auth, authOpen, authSigString(), () => {
+          renderAuth(this, m.auth, this.__qsMeasuredH || 0);
+        });
+        this.__qsSlot = null;
+
+        this.syncOne('visit', m.visit, visitOpen, visitOpen ? visitSigString() : '', () => renderVisit(this, m.visit));
+        this.syncOne('upgrade', m.upgrade, upgradeOpen, upgradeOpen ? upgradeSigString() : '', () => renderUpgrade(this, m.upgrade));
+        this.syncOne('pvp', m.pvp, pvpOpen, pvpSigString(), () => renderPvpModal(this, m.pvp));
+        this.syncOne('invite', m.invite, inviteOpen, inviteSigString(), () => renderInvite(this, m.invite));
+        this.syncOne('mint', m.mint, mintOpen, mintSigString(), () => renderMintModal(this, m.mint));
+        const walletOpen = isWalletFloatShown();
+        this.syncOne('wallet', m.wallet, walletOpen, walletSigString(), () => renderWallet(this, m.wallet));
+        this.syncOne('toast', m.toast, true, toastSigString(), () => renderToast(this, m.toast));
+
+        // 当输入框所在弹窗重建后，若仍处于聚焦态立即重新定位代理 input
+        if (proxyState.active) this.syncProxyPosition();
+      }
+
+      syncProxyPosition() {
+        if (!proxyState.active) return;
+        let rec = null;
+        for (const layer of [this.visitLayer, this.pvpLayer]) {
+          if (!layer || !layer.visible) continue;
+          const list = layer.__tt3kInputRecs || [];
+          for (const r of list) {
+            if (r.field === proxyState.field && r.c && r.c.scene) { rec = r; break; }
+          }
+          if (rec) break;
+        }
+        if (!rec) return;
+        const mat = rec.c.getWorldTransformMatrix();
+        placeProxyBox({ x: mat.tx, y: mat.ty, width: rec.w, height: rec.h });
+      }
+
+      syncDomChrome() {
+        // 1) #quickSwitchBox 固定在屏幕顶部居中（登录 / 切换账号视图时显示）
+        const qsShouldShow = !!(tEl('authOverlay') && !tEl('authOverlay').hidden && tEl('loginView') && !tEl('loginView').hidden);
+        if (quickSwitchBox) {
+          if (qsShouldShow) {
+            if (quickSwitchBox.style.display !== 'block') quickSwitchBox.style.display = 'block';
+            const vw = window.innerWidth || this.scale.gameSize.width || 912;
+            const qw = Math.min(360, Math.max(220, vw - 24));
+            quickSwitchBox.style.width = Math.round(qw) + 'px';
+            quickSwitchBox.style.left = Math.round((vw - qw) / 2) + 'px';
+            quickSwitchBox.style.top = '14px';
+            quickSwitchBox.style.transform = 'none';
+            quickSwitchBox.style.margin = '0';
+            const mh = quickSwitchBox.offsetHeight || 0;
+            if (mh > 20 && Math.abs(mh - this.__qsMeasuredH) > 3) {
+              this.__qsMeasuredH = mh;
+              this.markDirty('auth');
+            }
+          } else if (quickSwitchBox.style.display !== 'none') {
+            quickSwitchBox.style.display = 'none';
+          }
+        }
+
+        // 1b) 已登录状态下从「切换账号」视图按 Esc 关闭 authOverlay 时，自动回到城内，避免空屏
+        if (!qsShouldShow && tEl('cityScreen') && tEl('cityScreen').hidden && !gameStarted) {
+          try {
+            const anyModalOpen = ['visitModal', 'upgradeModal', 'pvpModal', 'pvpInviteModal', 'mintModal']
+              .some(id => { const el = tEl(id); return el && !el.hidden; });
+            const wfEl = tEl('tt3kWalletFloat');
+            const wfOpen = wfEl && !wfEl.hidden;
+            if (!anyModalOpen && !wfOpen && typeof ctAuthAddr === 'function' && ctAuthAddr()) {
+              if (typeof ctShowCityHub === 'function') ctShowCityHub({ silentSound: true });
+            }
+          } catch (e) {}
+        }
+
+        // 2) 代理 input 生命周期与位置
+        if (proxyState.active) {
+          let ok = false;
+          if (proxyState.field === 'visit') ok = !tEl('visitModal').hidden;
+          else if (proxyState.field === 'opponent') ok = !tEl('pvpModal').hidden && !tEl('pvpChallengeFields').hidden;
+          else if (proxyState.field === 'join') ok = !tEl('pvpModal').hidden && !tEl('pvpJoinFields').hidden;
+          if (!ok || document.activeElement !== proxyInput) {
+            blurProxyField();
+          } else {
+            this.syncProxyPosition();
+          }
+        }
+
+        // 3) UI canvas pointer-events：无交互界面时完全不挡战场拖拽
+        const capture = !!(
+          !tEl('cityScreen').hidden || !tEl('authOverlay').hidden ||
+          !tEl('visitModal').hidden || !tEl('upgradeModal').hidden ||
+          !tEl('pvpModal').hidden || !tEl('pvpInviteModal').hidden || !tEl('mintModal').hidden ||
+          isWalletFloatShown()
+        );
+        const pe = capture ? 'auto' : 'none';
+        if (uiHost.style.pointerEvents !== pe) uiHost.style.pointerEvents = pe;
+      }
+
+      update(time, delta) {
+        this.__tick++;
+        const dt = Math.min(100, delta || 16);
+
+        // 光标闪烁
+        for (const key in this.layersMap) {
+          const layer = this.layersMap[key];
+          if (!layer || !layer.visible) continue;
+          const curs = layer.__tt3kCursors || [];
+          for (let i = 0; i < curs.length; i++) {
+            const item = curs[i];
+            if (item.cursor && item.cursor.scene) {
+              item.cursor.setVisible(item.focused && (Math.floor(time / 530) % 2 === 0));
+            }
+          }
+          // 平滑滚动
+          const areas = layer.__scrollAreas || [];
+          for (let i = 0; i < areas.length; i++) {
+            const a = areas[i];
+            if (!a || !a.cont || !a.cont.scene) continue;
+            if (Math.abs(a.targetScroll - a.scrollY) > 0.4) {
+              a.scrollY += (a.targetScroll - a.scrollY) * Math.min(1, dt / 45);
+              if (Math.abs(a.targetScroll - a.scrollY) <= 0.5) a.scrollY = a.targetScroll;
+              try { a.syncBlocks(); } catch (e) {}
+              this.__tt3kScrollMem[a.memKey] = a.scrollY;
+            }
+          }
+        }
+
+        // 金尘漂浮
+        if (this.bgLayer.visible && this.__dust.length) {
+          for (const d of this.__dust) {
+            if (!d.c || !d.c.scene) continue;
+            d.c.y -= (d.speed * dt / 1000);
+            if (d.c.y < -6) d.c.y = this.scale.gameSize.height + 6;
+            d.c.x = d.baseX + Math.sin(time / 1900 + d.phase) * d.amp;
+          }
+        }
+
+        if (this.__tick % 2 === 0 || Object.keys(this.__force).some(k => this.__force[k])) {
+          try { this.syncAll(false); } catch (e) { console.warn('[TT3K UI] syncAll guarded:', e); }
+        }
+        if (this.__tick % 3 === 0) {
+          try { this.syncDomChrome(); } catch (e) {}
+          try { syncPvpSceneButtons(this); } catch (e) {}
+        }
+      }
+    }
+
+    // ---------- 启动全画布 Phaser UI Game ----------
+    try {
+      if (!window.__tt3kUiGameInst) {
+        const cfg = {
+          __tt3kUiLayer: true,
+          type: Phaser.AUTO,
+          parent: 'tt3kUiGame',
+          transparent: true,
+          banner: false,
+          audio: { noAudio: true },
+          scale: {
+            mode: Phaser.Scale.RESIZE,
+            width: window.innerWidth,
+            height: window.innerHeight
+          },
+          input: { keyboard: false },
+          render: { antialias: true, roundPixels: false, powerPreference: 'high-performance' },
+          scene: [Tt3kUiScene]
+        };
+        window.__tt3kUiGameInst = new Phaser.Game(cfg);
+      }
+    } catch (err) {
+      console.error('[TT3K UI] 启动 Phaser UI 层失败：', err);
+    }
+  })();
 
   restoreSession();
 </script>

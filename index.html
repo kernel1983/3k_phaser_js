@@ -350,14 +350,14 @@ select.auth-input option{background:#050806;color:#fff;}
           <div id="cityPvpTitle" class="ct-pvp-state-title">演武空闲</div>
           <div id="cityPvpSub" class="ct-pvp-state-sub">厉兵秣马，静候一战。</div>
         </div>
-        <button id="cityChallengeBtn" class="ct-btn" type="button">发起挑战</button>
+        <button id="cityChallengeBtn" class="ct-btn" type="button">一键切磋</button>
         <button id="cityJoinBtn" class="ct-btn" type="button">加入对战</button>
-        <button id="cityEnterPvpBtn" class="ct-btn primary" type="button">进入战场</button>
-        <div class="ct-section-label"><span>出战队伍 · 拖拽编队在战场</span></div>
+        <button id="cityEnterPvpBtn" class="ct-btn primary" type="button">查看对局</button>
+        <div class="ct-section-label"><span>出战队伍</span></div>
         <div id="cityTeamList"></div>
         <div id="cityOtherCount" style="font-size:11px;color:#9b8f70;text-align:right;margin-top:6px;"></div>
       </div>
-      <div id="cityLeftNote" class="ct-left-note">点击「进入战场」可拖拽调整队伍与链上出牌</div>
+      <div id="cityLeftNote" class="ct-left-note">点击「一键切磋」会自动寻找可加入的对局，找不到则自动创建。</div>
     </aside>
 
     <section id="cityCenter">
@@ -571,6 +571,17 @@ select.auth-input option{background:#050806;color:#fff;}
     <div id="pvpInviteStatus" class="auth-status"></div>
     <button id="pvpInviteJoinBtn" class="auth-btn" type="button">加入对战</button>
     <button id="pvpInviteCloseBtn" class="auth-btn secondary" type="button">关闭</button>
+  </div>
+</div>
+
+<!-- 对局界面（Phaser 渲染；DOM 仅状态/操作） -->
+<div id="pvpBoardModal" class="ct-modal" hidden>
+  <div class="ct-modal-card">
+    <button id="pvpBoardCloseX" class="ct-modal-close" type="button" aria-label="关闭">×</button>
+    <div id="pvpBoardTitle" style="display:none;">对局</div>
+    <div id="pvpBoardSub" style="display:none;"></div>
+    <div id="pvpBoardStatus" style="display:none;"></div>
+    <button id="pvpBoardCloseBtn" type="button" style="display:none;">关闭</button>
   </div>
 </div>
 
@@ -933,7 +944,7 @@ select.auth-input option{background:#050806;color:#fff;}
     if (!r.width || !r.height) return;
     const sx = r.width / (Number(cv.getAttribute('width')) || 1000);
     const sy = r.height / (Number(cv.getAttribute('height')) || 760);
-    // Gear button in pvp.js sits at canvas (W-60, 40), 40x40 => spans [W-80, W-40] x [20, 60].
+    // 预留右上角按钮位置（画布内坐标换算）
     const rightPx = Math.max(8, Math.round(window.innerWidth - (r.right - 90 * sx)));
     const topPx = Math.max(8, Math.round(r.top + 20 * sy));
     vsAccountBtn.style.right = rightPx + 'px';
@@ -1112,6 +1123,112 @@ select.auth-input option{background:#050806;color:#fff;}
     }
     return el;
   }
+  // ---------- 设定面板状态（唯一统一面板：音效、音量、语言、全屏） ----------
+  let settingsModalOpen = false;
+  function isSettingsModalOpen() { return settingsModalOpen; }
+
+  function ctGetLang() {
+    try {
+      if (typeof lang !== 'undefined' && (lang === 'en' || lang === 'zh')) return lang;
+    } catch (e) {}
+    try {
+      const v = localStorage.getItem('tt3k_lang');
+      if (v === 'en' || v === 'zh') return v;
+    } catch (e) {}
+    return 'zh';
+  }
+  function ctIsEnglish() { return ctGetLang() === 'en'; }
+  function ctT(zh, en) { return ctIsEnglish() ? en : zh; }
+
+  function ctSetLang(v) {
+    const val = v === 'en' ? 'en' : 'zh';
+    try {
+      if (typeof saveLang === 'function') saveLang(val);
+    } catch (e) {}
+    try { if (typeof lang !== 'undefined') lang = val; } catch (e) {}
+    try { localStorage.setItem('tt3k_lang', val); } catch (e) {}
+
+    try { if (uiSceneRef) uiSceneRef.markDirtyAllVisible(); } catch (e) {}
+  }
+
+  function ctIsFullscreen() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+  function ctToggleFullscreen() {
+    try {
+      if (ctIsFullscreen()) {
+        const p = document.exitFullscreen ? document.exitFullscreen()
+          : (document.webkitExitFullscreen ? document.webkitExitFullscreen() : null);
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } else {
+        const el = document.documentElement;
+        const p = el.requestFullscreen ? el.requestFullscreen()
+          : (el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null);
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      }
+    } catch (e) {}
+  }
+
+  // 兼容保留：旧 pvp.js 已移除
+  function ctSuppressLegacyPvpSettings() {}
+
+  document.addEventListener('fullscreenchange', () => {
+    try { if (uiSceneRef) uiSceneRef.markDirty('settings'); } catch (e) {}
+  });
+  document.addEventListener('webkitfullscreenchange', () => {
+    try { if (uiSceneRef) uiSceneRef.markDirty('settings'); } catch (e) {}
+  });
+  // 设定面板打开时，拦截除 Esc 外的键盘按键，避免触发战场 R 刷新等快捷键（不干扰 Esc LIFO 关闭）
+  document.addEventListener('keydown', (e) => {
+    if (!settingsModalOpen || e.key === 'Escape') return;
+    e.stopPropagation();
+    if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+  }, true);
+
+  function openSettingsModal() {
+    settingsModalOpen = true;
+    try { ctSuppressLegacyPvpSettings(null); } catch (e) {}
+    try { if (uiSceneRef) uiSceneRef.markDirtyAllVisible(); } catch (e) {}
+  }
+  function closeSettingsModal() {
+    if (!settingsModalOpen) return;
+    settingsModalOpen = false;
+    try { if (uiSceneRef) uiSceneRef.markDirtyAllVisible(); } catch (e) {}
+  }
+  window.tt3kOpenSettingsModal = openSettingsModal;
+  window.tt3kCloseSettingsModal = closeSettingsModal;
+
+  function ctSetSoundOn(on) {
+    ctCity.soundOn = !!on;
+    try { localStorage.setItem('tt3k_city_sound', ctCity.soundOn ? '1' : '0'); } catch (e) {}
+    ctRenderHeader();
+    if (ctCity.soundOn) ctPlaySound('open');
+  }
+  function ctGetMasterVolume() {
+    try {
+      if (typeof masterVolume !== 'undefined' && Number.isFinite(Number(masterVolume))) {
+        return Math.max(0, Math.min(1, Number(masterVolume)));
+      }
+    } catch (e) {}
+    try {
+      const raw = localStorage.getItem('tt3k_master_volume');
+      if (raw !== null && raw !== '') {
+        const v = Number(raw);
+        if (Number.isFinite(v)) return Math.max(0, Math.min(1, v));
+      }
+    } catch (e) {}
+    return 0.5;
+  }
+  function ctSetMasterVolume(v) {
+    const val = Math.max(0, Math.min(1, Math.round(Number(v) * 100) / 100));
+    try { localStorage.setItem('tt3k_master_volume', String(val)); } catch (e) {}
+    try {
+      [window.__tt3kUiPhaserGame].forEach(g => {
+        if (g && g.sound) g.sound.volume = val;
+      });
+    } catch (e) {}
+  }
+
   let walletQrFromOverlay = false;
   function isWalletFloatQrOpen(){
     const el = document.getElementById('tt3kWalletFloat');
@@ -1800,6 +1917,69 @@ select.auth-input option{background:#050806;color:#fff;}
     await enterActivePvp('已加入 PVP #ID#。');
     return res;
   }
+
+  async function ctFindJoinablePvp(st, base) {
+    const owner = String((st && st.owner) || '').toLowerCase();
+    let countRaw = null;
+    try { countRaw = await fetchLatestState('card3k-game_count', base); } catch (e) { countRaw = null; }
+    const maxId = Number(countRaw);
+    if (!Number.isFinite(maxId) || maxId < 1) return null;
+    const limit = 40; // 向前最多扫描 40 局，避免过慢
+    for (let id = Math.floor(maxId); id >= 1 && id > maxId - limit; id--) {
+      let game = null;
+      try { game = await fetchLatestState('card3k-pvp:' + id, base); } catch (e) { game = null; }
+      if (!game || String(game.status || '') !== 'waiting') continue;
+      const creator = String(game.creator || '').toLowerCase();
+      const opp = game.opponent ? String(game.opponent).toLowerCase() : '';
+      if (creator && creator === owner) continue;
+      if (opp && opp !== owner) continue;
+      return { id: String(id), game };
+    }
+    return null;
+  }
+
+  async function ctQuickMatchPvp() {
+    const base = indexerBase();
+    if (!base) {
+      ctToast('当前网络未配置索引器，无法自动匹配对战。', true, 3200);
+      return null;
+    }
+    await refreshOnchainStateForAuth({ silent: true }).catch(() => {});
+    const st = ensurePvpStateForModal();
+    if (st.activePvpId) {
+      ctToast('你已在对局 #' + st.activePvpId + ' 中。', false, 2600);
+      try { if (window.tt3kShowCityHub) window.tt3kShowCityHub({ silentSound: true }); } catch (e) {}
+      return { ok: true, activePvpId: st.activePvpId, joined: false, created: false };
+    }
+
+    const btnIds = ['citySpotPvp', 'cityChallengeBtn', 'cityJoinBtn'];
+    const btns = btnIds.map(id => ctEl(id)).filter(Boolean);
+    const oldTexts = btns.map(b => b.textContent);
+    btns.forEach(b => { b.disabled = true; b.textContent = '匹配中…'; });
+    ctToast('正在自动寻找可加入的对局…', false, 2200);
+    try {
+      const found = await ctFindJoinablePvp(st, base);
+      if (found) {
+        ctToast('找到可加入对局 #' + found.id + '，正在加入…', false, 2600);
+        await pvpJoin(found.id);
+        ctToast('已加入对局 #' + found.id + '，请等待对局同步。', false, 3200);
+        return { ok: true, joined: true, id: found.id };
+      }
+      ctToast('未找到可加入对局，正在创建新对局…', false, 2600);
+      await pvpNew('');
+      const st2 = window.tt3kPvpState || st;
+      const newId = st2 && st2.activePvpId ? String(st2.activePvpId) : '';
+      ctToast(newId ? ('已创建对局 #' + newId + '，等待其他玩家加入。') : '已创建对局，等待其他玩家加入。', false, 3600);
+      return { ok: true, created: true, id: newId || null };
+    } catch (err) {
+      const msg = formatError(err);
+      ctToast('自动切磋失败：' + ctFriendlyChainText(msg), true, 4200);
+      if (window.tt3kPvpSetMessage) window.tt3kPvpSetMessage('自动切磋失败：' + msg);
+      throw err;
+    } finally {
+      btns.forEach((b, i) => { b.disabled = false; b.textContent = oldTexts[i] || b.textContent; });
+    }
+  }
   async function reloadPvpState(){
     await refreshOnchainStateForAuth({ silent: true });
     if (window.tt3kPvpReload) window.tt3kPvpReload();
@@ -1867,6 +2047,51 @@ select.auth-input option{background:#050806;color:#fff;}
     pvpPollIntervalId = setInterval(()=>{ pollPvpState(); }, 1200);
   }
   window.tt3kIndexerBase = indexerBase;
+  let pvpBoardModalOpen = false;
+  let pvpBoardSelCard = null;
+  let pvpBoardBusy = false;
+  let pvpBoardAutoOpenedFor = '';
+  function ctOpenPvpBoard() { pvpBoardModalOpen = true; try { if (uiSceneRef) uiSceneRef.markDirtyAllVisible(); } catch (e) {} }
+  function ctClosePvpBoard() {
+    const st = window.tt3kPvpState;
+    const aid = st && st.activePvpId ? String(st.activePvpId) : '';
+    if (aid) pvpBoardAutoOpenedFor = aid; // 用户手动关闭当前对局时，本局不再强制弹回
+    pvpBoardModalOpen = false;
+    pvpBoardSelCard = null;
+    try { if (uiSceneRef) uiSceneRef.markDirtyAllVisible(); } catch (e) {}
+  }
+  function ctIsPvpBoardOpen() { return !!pvpBoardModalOpen; }
+  window.tt3kOpenPvpBoard = ctOpenPvpBoard;
+  window.tt3kClosePvpBoard = ctClosePvpBoard;
+
+  async function ctPvpBoardMove(gameId, cardId, cellIdx) {
+    if (pvpBoardBusy) return;
+    pvpBoardBusy = true;
+    try {
+      await window.tt3kPvpActions.pvpMove(gameId, cardId, cellIdx);
+      pvpBoardSelCard = null;
+      ctToast('已出牌。', false, 1200);
+    } catch (err) {
+      ctToast('出牌失败：' + ctFriendlyChainText(formatError(err)), true, 3600);
+    } finally {
+      pvpBoardBusy = false;
+      try { if (uiSceneRef) uiSceneRef.markDirtyAllVisible(); } catch (e) {}
+    }
+  }
+  async function ctPvpBoardClose(gameId) {
+    if (pvpBoardBusy) return;
+    pvpBoardBusy = true;
+    try {
+      await window.tt3kPvpActions.pvpClose(gameId);
+      ctToast('已提交强制结束对局请求。', false, 2600);
+    } catch (err) {
+      ctToast('结束对局失败：' + ctFriendlyChainText(formatError(err)), true, 3600);
+    } finally {
+      pvpBoardBusy = false;
+      try { if (uiSceneRef) uiSceneRef.markDirtyAllVisible(); } catch (e) {}
+    }
+  }
+
   window.tt3kPvpActions = {
     pvpNew,
     pvpJoin,
@@ -1967,54 +2192,29 @@ select.auth-input option{background:#050806;color:#fff;}
   }
 
   function startGame(){
+    // 旧战场（pvp.js）已移除：进入游戏即回到城内
     if (window.tt3kHideCityForAuth) window.tt3kHideCityForAuth();
     if (window.tt3kRefreshWalletHuds) window.tt3kRefreshWalletHuds();
     overlay.hidden = true;
     updateAccountBtn();
-    if (gameStarted) {
-      if (window.tt3kSyncCityReturnBtn) window.tt3kSyncCityReturnBtn();
-      if (window.tt3kPvpActions && window.tt3kPvpActions.refresh) {
-        Promise.resolve(window.tt3kPvpActions.refresh()).then(() => maybeAutoOpenMint()).catch(()=>{});
-      } else {
-        refreshOnchainStateForAuth({ silent: true }).then(() => maybeAutoOpenMint()).catch(()=>{});
-      }
-      maybeAutoOpenMint();
-      return;
-    }
-    gameStarted = true;
-    syncEnterGameBtn();
     startPvpPolling();
     positionAccountBtn();
-    if (window.tt3kSyncCityReturnBtn) window.tt3kSyncCityReturnBtn();
-    const kickoffAutoMint = () => {
-      maybeAutoOpenMint();
-      refreshOnchainStateForAuth({ silent: true }).then(() => maybeAutoOpenMint()).catch(()=>{});
-    };
-    if (!document.querySelector('script[src="pvp.js"]')) {
-      const s = document.createElement('script');
-      s.src = 'pvp.js';
-      s.onload = () => {
-        updateAccountBtn(); positionAccountBtn();
-        if (window.tt3kSyncCityReturnBtn) window.tt3kSyncCityReturnBtn();
-        kickoffAutoMint();
-      };
-      s.onerror = () => {
-        gameStarted = false;
-        if (window.tt3kShowCityHub && window.tt3kAuth && (window.tt3kAuth.address || window.tt3kAuth.wallet)) {
-          window.tt3kShowCityHub({ silentSound: true });
-          if (window.tt3kCityToast) window.tt3kCityToast('游戏脚本 pvp.js 加载失败，请检查网络后重试。', true, 5000);
-          return;
-        }
-        overlay.hidden = false;
-        showLoggedInView(userEmailEl.textContent, userWalletEl.textContent, '游戏脚本 pvp.js 加载失败。');
-        setStatus('游戏脚本 pvp.js 加载失败。', true);
-        updateAccountBtn();
-      };
-      document.body.appendChild(s);
-    } else {
-      if (window.tt3kPvpActions && window.tt3kPvpActions.refresh) window.tt3kPvpActions.refresh();
-      kickoffAutoMint();
+    if (window.tt3kShowCityHub && window.tt3kAuth && (window.tt3kAuth.address || window.tt3kAuth.wallet)) {
+      gameStarted = true;
+      syncEnterGameBtn();
+      window.tt3kShowCityHub({ silentSound: true });
+      return;
     }
+    if (!gameStarted) {
+      gameStarted = true;
+      syncEnterGameBtn();
+    }
+    if (window.tt3kPvpActions && window.tt3kPvpActions.refresh) {
+      Promise.resolve(window.tt3kPvpActions.refresh()).then(() => maybeAutoOpenMint()).catch(()=>{});
+    } else {
+      refreshOnchainStateForAuth({ silent: true }).then(() => maybeAutoOpenMint()).catch(()=>{});
+    }
+    maybeAutoOpenMint();
   }
 
   async function getUserInfo(m, fallback){
@@ -2342,6 +2542,8 @@ select.auth-input option{background:#050806;color:#fff;}
   pvpModal.addEventListener('click', (e)=>{ if (e.target === pvpModal) closePvpModal(); });
   document.addEventListener('keydown', (e)=>{
     if (e.key !== 'Escape') return;
+    if (typeof ctIsPvpBoardOpen === 'function' && ctIsPvpBoardOpen()) { ctClosePvpBoard(); return; }
+    if (settingsModalOpen) { closeSettingsModal(); return; }
     if (isWalletFloatShown()) { closeWalletQrFloat(true); return; }
     if (!mintModal.hidden) { closeMintModal(); return; }
     const vm = document.getElementById('visitModal');
@@ -3249,7 +3451,7 @@ select.auth-input option{background:#050806;color:#fff;}
     if (netEl) netEl.textContent = net.id === 'local' ? 'Local 8545' : (net.id === 'testnet' ? 'Base Sepolia' : (net.label || '网络'));
     const lidx = auth.mode === 'local' ? localIndexForAddress(ctAuthAddr()) : -1;
     const accBtn = ctEl('cityAccountBtn');
-    if (accBtn) accBtn.textContent = lidx >= 0 ? ('账号 #' + lidx + ' · ' + shortAddrText(ctAuthAddr())) : '账号';
+    if (accBtn) accBtn.textContent = '账号';
     const sndBtn = ctEl('citySoundBtn');
     if (sndBtn) sndBtn.textContent = ctCity.soundOn ? '音效：开' : '音效：关';
   }
@@ -3682,44 +3884,54 @@ select.auth-input option{background:#050806;color:#fff;}
     };
   }
 
+  // 兵士等兵种单位（非具名武将）
+  const CT_TROOP_KEYS = {
+    bingshi: 1, bubing: 1, qibing: 1, shuijun: 1, daozei: 1,
+    shanzei: 1, daofushou: 1, gongshou: 1, nushou: 1, huwei: 1
+  };
+  const CT_TROOP_CNS = ['兵士', '步兵', '骑兵', '水军', '盗贼', '山贼', '刀斧手', '弓手', '弩手', '护卫'];
+  function ctIsTroopChar(key, cn) {
+    const k = String(key || '');
+    const c = String(cn || CT_PINYIN_TO_CN_MAP[k] || '');
+    return !!CT_TROOP_KEYS[k] || CT_TROOP_CNS.indexOf(c) !== -1;
+  }
+
   function ctFilteredVisitItems() {
     ctEnsureNetScope();
-    const { ordered, localKeys, lore } = ctCandidateKeysForCity();
-    const q = ctVisitState.search.trim().toLowerCase();
+    const { ordered, localKeys } = ctCandidateKeysForCity();
     const allModels = ordered.map(k => ctVisitItemModel(k, localKeys, localKeys));
-    const matches = m => {
-      if (!q) return true;
-      return m.cn.toLowerCase().includes(q) || m.key.toLowerCase().includes(q);
-    };
-    const f = ctVisitState.filter;
+    let f = ctVisitState.filter;
+    if (f === 'mintable' || !f) { f = 'priority'; ctVisitState.filter = f; }
+    ctVisitState.search = '';
+    const si = ctEl('visitSearchInput');
+    if (si && si.value) si.value = '';
+
     let main = [];
     let loreItems = [];
-    if (f === 'mintable') {
-      main = allModels.filter(m => m.status === 'mintable' && matches(m));
-      main.sort((a, b) => (b.isLocal ? 1 : 0) - (a.isLocal ? 1 : 0) || b.scoreSum - a.scoreSum);
-    } else if (f === 'local') {
-      main = allModels.filter(m => m.isLocal && m.status !== 'unavailable' && matches(m));
-      loreItems = allModels.filter(m => m.isLocal && m.status === 'unavailable').filter(matches);
+    if (f === 'local') {
+      main = allModels.filter(m => m.isLocal && m.status !== 'unavailable');
+      loreItems = allModels.filter(m => m.isLocal && m.status === 'unavailable');
     } else if (f === 'all') {
-      main = allModels.filter(matches);
+      // 全部名录：去掉招募兵种（兵士/盗贼/弓手/刀斧手等），只列武将角色
+      main = allModels.filter(m => !ctIsTroopChar(m.key, m.cn));
       main.sort((a, b) => {
         const rank = m => (m.isLocal ? 0 : 10) + (m.status === 'mintable' ? 0 : (m.status === 'unknown' ? 1 : 2));
         return rank(a) - rank(b) || b.scoreSum - a.scoreSum;
       });
     } else {
-      // priority：本城优先 + 已确认可寻访 + 基础兵种与名将候选；已确认未开放的本城人物放传闻区
-      main = allModels.filter(m =>
-        (m.status !== 'unavailable' && (m.isLocal || m.status === 'mintable' || MINT_CHARS.some(c => c.key === m.key) || CT_FEATURED_UNKNOWN.indexOf(m.key) !== -1))
-      ).filter(matches);
-      if (q) {
-        // 搜索时放宽到全部角色
-        main = allModels.filter(m => m.status !== 'unavailable').filter(matches);
-      }
-      main.sort((a, b) => {
-        const rank = m => (m.isLocal ? 0 : 10) + (m.status === 'mintable' ? 0 : (m.status === 'unknown' ? 1 : 2));
-        return rank(a) - rank(b) || b.scoreSum - a.scoreSum;
-      });
-      loreItems = allModels.filter(m => m.isLocal && m.status === 'unavailable').filter(matches);
+      // priority（界面标签「招募」）：只放兵士等兵种（含刀斧手），不放武将；也不附加传闻武将区
+      main = allModels.filter(m => ctIsTroopChar(m.key, m.cn));
+      const statusRank = (m) => (m.status === 'mintable' ? 0 : (m.status === 'unknown' ? 1 : 2));
+      const mintOrder = (m) => {
+        const idx = MINT_CHARS.findIndex(c => c.key === m.key);
+        return idx >= 0 ? idx : 100;
+      };
+      main.sort((a, b) =>
+        statusRank(a) - statusRank(b) ||
+        mintOrder(a) - mintOrder(b) ||
+        b.scoreSum - a.scoreSum
+      );
+      loreItems = [];
     }
     return { main, loreItems, localKeys };
   }
@@ -3784,8 +3996,8 @@ select.auth-input option{background:#050806;color:#fff;}
     const title = ctEl('visitMintableTitle');
     const grid = ctEl('visitMintableGrid');
     if (title) {
-      const label = ctVisitState.filter === 'mintable' ? '已确认可寻访武将'
-        : (ctVisitState.filter === 'local' ? '本城可寻访人物' : (ctVisitState.filter === 'all' ? '武将名录（全部立绘角色）' : '酒馆寻访名录'));
+      const label = ctVisitState.filter === 'local' ? '本城可寻访人物'
+        : (ctVisitState.filter === 'all' ? '武将名录（不含招募兵种）' : '招募兵种');
       const prog = ctCity.visitProbeRunning ? (' · 正在核验链上白名单 ' + ctCity.visitProbeDone + '/' + ctCity.visitProbeTotal) : '';
       title.textContent = label + '（' + main.length + '）' + prog;
     }
@@ -3800,7 +4012,7 @@ select.auth-input option{background:#050806;color:#fff;}
     }
     const loreSec = ctEl('visitLoreSection');
     const loreGrid = ctEl('visitLoreGrid');
-    const showLore = loreItems.length > 0 && (ctVisitState.filter === 'priority' || ctVisitState.filter === 'local');
+    const showLore = loreItems.length > 0 && ctVisitState.filter === 'local';
     if (loreSec) loreSec.hidden = !showLore;
     if (loreGrid && showLore) loreGrid.innerHTML = loreItems.map(m => ctVisitCardHtml(m, true)).join('');
   }
@@ -3862,13 +4074,11 @@ select.auth-input option{background:#050806;color:#fff;}
     const m = ctEl('visitModal');
     if (!m) return;
     const owner = addr.toLowerCase();
-    if (ctCity.visitOwner !== owner) {
-      ctCity.visitOwner = owner;
-      ctVisitState.search = '';
-      const si = ctEl('visitSearchInput');
-      if (si) si.value = '';
-      ctVisitState.filter = 'priority';
-    }
+    ctCity.visitOwner = owner;
+    ctVisitState.search = '';
+    const si = ctEl('visitSearchInput');
+    if (si) si.value = '';
+    ctVisitState.filter = 'priority';
     m.hidden = false;
     ctSetVisitStatus('', false);
     ctPlaySound('open');
@@ -3995,6 +4205,7 @@ select.auth-input option{background:#050806;color:#fff;}
     ctEnsureUpgradeMeta(false).catch(() => {});
   }
   function ctCloseUpgradeModal() {
+    try { if (typeof window.__tt3kCancelUpgradeDrag === 'function') window.__tt3kCancelUpgradeDrag(); } catch (e) {}
     const m = ctEl('upgradeModal');
     if (m) m.hidden = true;
     ctCity.upgradeTeamDirty = false;
@@ -4038,7 +4249,7 @@ select.auth-input option{background:#050806;color:#fff;}
     if (lineEl) {
       lineEl.innerHTML = '出战队伍：<b id="upgradeTeamCount">' + sel.length + ' / 5</b> 张' +
         (ctCity.upgradeTeamDirty ? ' <span style="color:#ffe9a8;">（未保存，点击右侧「保存队伍」上链）</span>' : '') +
-        (inPvp ? ' · <span style="color:#ffb4a8;">对局 #' + ctEsc(st.activePvpId) + ' 进行中，不可调整队伍或升级</span>' : ' · 点亮卡片「队伍」编成出战阵容（1–5 张，PVP 需 5 张）');
+        (inPvp ? ' · <span style="color:#ffb4a8;">对局 #' + ctEsc(st.activePvpId) + ' 进行中，不可调整队伍或升级</span>' : ' · 拖拽卡牌到出战位编队（1–5 张，PVP 需 5 张），可直接历练升级');
     }
     const saveBtn = ctEl('upgradeSaveTeamBtn');
     if (saveBtn) saveBtn.disabled = ctCity.upgradeTxBusy || inPvp || sel.length < 1 || sel.length > 5;
@@ -4293,6 +4504,7 @@ select.auth-input option{background:#050806;color:#fff;}
   }
 
   function ctCloseAllCityModals() {
+    settingsModalOpen = false;
     ctCloseVisitModal();
     ctCloseUpgradeModal();
   }
@@ -4345,15 +4557,15 @@ select.auth-input option{background:#050806;color:#fff;}
 
   function ctEnterBattlefield() {
     const addr = ctAuthAddr();
-    if (!addr) { ctShowLoginFromCity('请先登录后再进入战场。'); return; }
-    ctCloseAllCityModals();
-    const cs = ctEl('cityScreen');
-    if (cs) cs.hidden = true;
-    closeMintModal();
-    startGame();
-    ctSyncReturnBtn();
-    updateAccountBtn();
+    if (!addr) { ctShowLoginFromCity('请先登录。'); return; }
     ctPlaySound('click');
+    ctShowCityHub({ silentSound: true });
+    const st = window.tt3kPvpState;
+    if (st && (st.activePvpId || (st.pvpGame && st.pvpGame.status === 'finished'))) {
+      ctOpenPvpBoard();
+    } else {
+      ctToast('当前没有进行中的对局。可点「一键切磋」自动匹配。', false, 2600);
+    }
   }
 
   window.tt3kShowCityHub = ctShowCityHub;
@@ -4380,6 +4592,22 @@ select.auth-input option{background:#050806;color:#fff;}
       }
       ctRenderUpgradeModal();
     }
+    const st = state || window.tt3kPvpState;
+    const activeId = st && st.activePvpId ? String(st.activePvpId) : '';
+    if (activeId) {
+      if (!ctIsPvpBoardOpen() && pvpBoardAutoOpenedFor !== activeId) {
+        ctOpenPvpBoard();
+        pvpBoardAutoOpenedFor = activeId;
+      }
+    } else {
+      // 无 activePvp 时，若有刚结束对局也自动弹一次（便于看到结果）
+      const finId = (st && st.pvpGame && st.pvpGame.status === 'finished' && st.pvpGame.id) ? String(st.pvpGame.id) : '';
+      if (finId && !ctIsPvpBoardOpen() && pvpBoardAutoOpenedFor !== ('fin:' + finId)) {
+        ctOpenPvpBoard();
+        pvpBoardAutoOpenedFor = 'fin:' + finId;
+      }
+    }
+    try { if (uiSceneRef) uiSceneRef.markDirty('pvpBoard'); uiSceneRef.markDirty('city'); } catch (e) {}
   };
 
   /* ---------- 事件绑定 ---------- */
@@ -4392,8 +4620,8 @@ select.auth-input option{background:#050806;color:#fff;}
     ctEl('citySpotVisit').addEventListener('click', ctOpenVisitModal);
     ctEl('cityUpgradeBtn').addEventListener('click', ctOpenUpgradeModal);
     ctEl('citySpotUpgrade').addEventListener('click', ctOpenUpgradeModal);
-    ctEl('citySpotPvp').addEventListener('click', () => { ctPlaySound('click'); openPvpModal('challenge'); });
-    ctEl('cityChallengeBtn').addEventListener('click', () => { ctPlaySound('click'); openPvpModal('challenge'); });
+    ctEl('citySpotPvp').addEventListener('click', () => { ctPlaySound('click'); ctQuickMatchPvp().catch(() => {}); });
+    ctEl('cityChallengeBtn').addEventListener('click', () => { ctPlaySound('click'); ctQuickMatchPvp().catch(() => {}); });
     ctEl('cityJoinBtn').addEventListener('click', () => { ctPlaySound('click'); openPvpModal('join'); });
     ctEl('cityEnterPvpBtn').addEventListener('click', ctEnterBattlefield);
     ctEl('cityReturnBtn').addEventListener('click', () => ctShowCityHub());
@@ -4411,12 +4639,7 @@ select.auth-input option{background:#050806;color:#fff;}
       syncEnterGameBtn();
       if (indexerBase()) await refreshOnchainStateForAuth({ silent: true }).catch(() => {});
     });
-    ctEl('citySoundBtn').addEventListener('click', () => {
-      ctCity.soundOn = !ctCity.soundOn;
-      try { localStorage.setItem('tt3k_city_sound', ctCity.soundOn ? '1' : '0'); } catch (e) {}
-      ctRenderHeader();
-      if (ctCity.soundOn) ctPlaySound('open');
-    });
+    ctEl('citySoundBtn').addEventListener('click', () => { ctSetSoundOn(!ctCity.soundOn); });
     const topNetPill = ctEl('cityTopNet');
     if (topNetPill && topNetPill.parentElement) {
       topNetPill.parentElement.style.cursor = 'pointer';
@@ -4607,16 +4830,13 @@ select.auth-input option{background:#050806;color:#fff;}
   (function initTt3kPhaserUiLayer() {
     'use strict';
 
-    // 捕获 pvp.js 动态创建的 Phaser.Game 实例（需在 pvp.js 脚本执行前装好）
+    // 捕获 Phaser.Game 实例（UI 层使用）
     try {
       if (window.Phaser && Phaser.Game && !Phaser.Game.__tt3kCaptureWrapped) {
         const OrigGame = Phaser.Game;
         const WrappedGame = function (config) {
           const inst = new OrigGame(config);
-          try {
-            if (config && config.__tt3kUiLayer) window.__tt3kUiPhaserGame = inst;
-            else window.__tt3kPvpPhaserGame = inst;
-          } catch (e) {}
+          try { if (config && config.__tt3kUiLayer) window.__tt3kUiPhaserGame = inst; } catch (e) {}
           return inst;
         };
         WrappedGame.prototype = OrigGame.prototype;
@@ -4653,7 +4873,7 @@ select.auth-input option{background:#050806;color:#fff;}
     const styleEl = document.createElement('style');
     styleEl.id = 'tt3kPhaserUiLayerCss';
     styleEl.textContent = [
-      '#authOverlay, #cityScreen, #visitModal, #upgradeModal, #pvpModal, #pvpInviteModal, #mintModal, #cityToast, #vsAccountBtn, #cityReturnBtn, #tt3kWalletFloat{display:none!important;pointer-events:none!important;}',
+      '#authOverlay, #cityScreen, #visitModal, #upgradeModal, #pvpModal, #pvpInviteModal, #pvpBoardModal, #mintModal, #cityToast, #vsAccountBtn, #cityReturnBtn, #tt3kWalletFloat{display:none!important;pointer-events:none!important;}',
       '#tt3kUiGame{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;margin:0!important;padding:0!important;z-index:10000!important;overflow:hidden;background:transparent!important;pointer-events:auto;}',
       '#tt3kUiGame canvas{display:block!important;margin:0!important;padding:0!important;position:absolute!important;left:0!important;top:0!important;touch-action:none;}',
       '#quickSwitchBox{position:fixed!important;left:50%;top:14px;transform:none!important;z-index:10001!important;margin:0!important;box-sizing:border-box;width:360px;max-width:calc(100vw - 24px);padding:11px 14px 12px;border:1px solid rgba(184,156,88,.85);border-radius:4px;background:linear-gradient(180deg,rgba(18,24,16,.98),rgba(8,13,9,.98));box-shadow:0 12px 34px rgba(0,0,0,.65),inset 0 0 0 3px rgba(8,12,9,.8),inset 0 0 0 4px rgba(184,156,88,.22);color:#efe2bc;font-family:' + SERIF.replace(/"/g, "'") + ';display:none;user-select:none;}',
@@ -4975,6 +5195,60 @@ select.auth-input option{background:#050806;color:#fff;}
         setLabel(v) { t.setText(v); },
         setDisabled(v) { opts.disabled = !!v; paint('normal'); }
       };
+    }
+
+    // 沿用 pvp.js 原有的 Setting 齿轮图标（drawGear 同款造型与配色）
+    function drawUiGear(g, cx, cy, r, holeColor) {
+      const teeth = 8;
+      const step = Math.PI * 2 / teeth;
+      const inner = r * 0.72;
+      const pts = [];
+      for (let i = 0; i < teeth; i++) {
+        const a = i * step;
+        pts.push({ x: cx + Math.cos(a - step * 0.42) * inner, y: cy + Math.sin(a - step * 0.42) * inner });
+        pts.push({ x: cx + Math.cos(a - step * 0.20) * r, y: cy + Math.sin(a - step * 0.20) * r });
+        pts.push({ x: cx + Math.cos(a + step * 0.20) * r, y: cy + Math.sin(a + step * 0.20) * r });
+        pts.push({ x: cx + Math.cos(a + step * 0.42) * inner, y: cy + Math.sin(a + step * 0.42) * inner });
+      }
+      g.fillStyle(0xffffff, 1);
+      g.fillPoints(pts, true);
+      g.fillStyle(holeColor === undefined ? 0x080808 : holeColor, 1);
+      g.fillCircle(cx, cy, r * 0.32);
+    }
+
+    function uiGearBtn(parent, x, y, size, r, onClick) {
+      const scene = parent.scene;
+      const c = addTo(parent, scene.add.container(x, y));
+      c.__isSettingsGear = true;
+      const bg = addTo(c, scene.add.rectangle(0, 0, size, size, 0x080808, 0.96).setOrigin(0, 0));
+      bg.setStrokeStyle(1, 0x7a807a, 1);
+      const gear = addTo(c, scene.add.graphics());
+      drawUiGear(gear, size / 2, size / 2, r);
+      const z = addTo(c, zoneHit(scene.add.zone(size / 2, size / 2, size, size), size, size, true));
+      z.__isSettingsGear = true;
+      const resetSkin = () => {
+        bg.setStrokeStyle(1, 0x7a807a, 1);
+        gear.clear();
+        drawUiGear(gear, size / 2, size / 2, r);
+      };
+      z.on('pointerover', () => {
+        bg.setStrokeStyle(2, 0xe8c766, 1);
+        gear.clear();
+        drawUiGear(gear, size / 2, size / 2, r, 0xe8c766);
+      });
+      z.on('pointerout', () => { down = false; resetSkin(); });
+      let down = false;
+      z.on('pointerdown', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); down = true; });
+      z.on('pointerup', (p, lx, ly, ev) => {
+        if (ev) ev.stopPropagation();
+        const wasDown = down;
+        down = false;
+        resetSkin();
+        if (!wasDown) return;
+        safeSfx('click');
+        if (typeof onClick === 'function') onClick();
+      });
+      return { c, z };
     }
 
     function clickDom(id) {
@@ -5661,22 +5935,21 @@ select.auth-input option{background:#050806;color:#fff;}
       // drawFacility(186, '访', '寻访', '招募武将 · 铸造新卡', false, 'cityVisitBtn');
       // drawFacility(186 + facW + 12, '升', '升级', '历练突破 · 队伍编成', true, 'cityUpgradeBtn');
 
-      // 顶栏右侧信息（右对齐依次排布）
+      // 顶栏右侧信息（右对齐依次排布）：小号「账号」+ 旁边 Setting 齿轮图标按钮；音效选项移入「设定」
       let rx = W - 18;
-      const accLabel = (tEl('cityAccountBtn') || {}).textContent || '账号';
-      const accBtnW = Math.min(228, Math.max(88, accLabel.length * 12 + 24));
+      const accBtnW = 68, topBtnH = 30, topBtnY = 20;
       rx -= accBtnW;
-      uiBtn(layer, rx, 18, accBtnW, 34, accLabel, { fontSize: 12, serif: false, noSfx: true }, () => {
+      uiBtn(layer, rx, topBtnY, accBtnW, topBtnH, '账号', { fontSize: 13, serif: true, noSfx: true }, () => {
         clickDom('cityAccountBtn'); scene.markDirty('auth');
-      }).t.setText(accLabel.length * 12 > accBtnW - 14 ? (accLabel.slice(0, 12) + '…') : accLabel);
-      rx -= 10;
-
-      const sndLabel = (tEl('citySoundBtn') || {}).textContent || '音效：开';
-      rx -= 88;
-      uiBtn(layer, rx, 18, 88, 34, sndLabel, { fontSize: 12, serif: false, noSfx: true }, () => {
-        clickDom('citySoundBtn'); scene.markDirty('city');
       });
-      rx -= 10;
+      rx -= 8;
+
+      const gearSize = 32;
+      rx -= gearSize;
+      uiGearBtn(layer, rx, topBtnY - 1, gearSize, 10, () => {
+        openSettingsModal();
+      });
+      rx -= 12;
 
       const drawPill = (label, w, color, dot) => {
         rx -= w;
@@ -6007,51 +6280,125 @@ select.auth-input option{background:#050806;color:#fff;}
       ].join('¦');
     }
 
+    function isVisitTroop(m) {
+      return ctIsTroopChar(m && m.key, m && m.cn);
+    }
+
     function visitCardModel(m, isLore) {
       const busy = !!ctVisitState.mintBusy;
-      let badgeText = '状态待确认', badgeKind = 'wait', btnText = busy ? '寻访中…' : '寻访', disabled = false;
+      const troop = isVisitTroop(m);
+      const actWord = troop ? '招募' : '寻访';
+      const readyWord = troop ? '可招募' : '可寻访';
+      let badgeText = '待确认', badgeKind = 'wait', btnText = busy ? (actWord + '中…') : actWord, disabled = false;
       if (isLore || m.loreOnly) {
-        badgeText = '链上未开放'; badgeKind = 'off'; btnText = '暂未开放寻访'; disabled = true;
+        badgeText = '未开放'; badgeKind = 'off'; btnText = '暂未开放'; disabled = true;
       } else if (m.status === 'mintable') {
-        badgeText = '可寻访'; badgeKind = 'ready'; btnText = busy ? '寻访中…' : '寻访（铸造）';
+        badgeText = readyWord; badgeKind = 'ready'; btnText = busy ? (actWord + '中…') : actWord;
       } else if (m.status === 'unavailable') {
         badgeText = '未开放'; badgeKind = 'off'; btnText = '暂未开放'; disabled = true;
       }
       disabled = disabled || busy;
-      const meta = (isLore || m.loreOnly) ? '本城传闻豪杰 · 暂未列入铸造白名单' : (m.isLocal ? '本城风闻人物 · Lv1 铸造' : '四方豪杰 · Lv1 铸造');
-      return { m, isLore, badgeText, badgeKind, btnText, disabled, meta, locked: isLore || m.status === 'unavailable' };
+      return { m, isLore, badgeText, badgeKind, btnText, disabled, locked: isLore || m.status === 'unavailable' };
     }
 
-    function buildVisitCard(b, x, y, cw, ch, vm) {
+    // 立绘 cover 裁切到指定面板矩形（用缓存 canvas 纹理，避免子 geometry mask 与滚动裁切冲突）
+    function visitPortraitCover(scene, parent, m, x, y, w, h) {
+      const frame = portraitFrameFor(m.key || m.cn || '');
+      if (frame >= 0 && scene.textures.exists('ct_char_atlas')) {
+        const srcImg = scene.textures.get('ct_char_atlas').getSourceImage();
+        const iw = Math.max(8, Math.round(w)), ih = Math.max(8, Math.round(h));
+        const cols = Math.max(1, Math.round(((srcImg && srcImg.width) || 1536) / 128));
+        const cellX = (frame % cols) * 128, cellY = Math.floor(frame / cols) * 128;
+        const texKey = '__tt3k_vc_' + frame + '_' + iw + 'x' + ih;
+        if (!scene.textures.exists(texKey)) {
+          const scale = Math.max(iw / 128, ih / 128);
+          const sw = iw / scale, sh = ih / scale;
+          const sx = cellX + (128 - sw) / 2, sy = cellY + (128 - sh) / 2;
+          const cv = document.createElement('canvas');
+          cv.width = iw; cv.height = ih;
+          const ctx = cv.getContext('2d');
+          ctx.drawImage(srcImg, sx, sy, sw, sh, 0, 0, iw, ih);
+          scene.textures.addCanvas(texKey, cv);
+        }
+        const img = scene.add.image(x, y, texKey).setOrigin(0, 0);
+        img.setAlpha(0.95);
+        img.setDisplaySize(w, h);
+        return addTo(parent, img);
+      }
+      return uiText(parent, x + w / 2, y + h / 2, (m.cn || '将').slice(0, 1), {
+        size: Math.round(Math.min(w, h) * 0.42), color: STR.gold, serif: true, ox: 0.5, oy: 0.5
+      });
+    }
+
+    // 参考战场/PVP 卡牌（pvp.js makeCard）：数字在上/右/下/左四边，立绘居中面板，左上名字、左下 Lv
+    function buildVisitCard(b, x, y, cellW, ch, vm, cardW) {
       const m = vm.m;
       const scene = b.scene;
+      const w = cardW || Math.min(cellW, 136);
+      const h = Math.round(w * 133 / 100);
+      const cardX = Math.round((cellW - w) / 2);
+      const cardY = 0;
       const c = addTo(b, scene.add.container(x, y));
-      const g = addTo(c, scene.add.graphics());
-      const hero = !!m.isLocal && !vm.isLore;
-      g.fillStyle(hero ? 0x1b2113 : 0x151c13, 0.96);
-      g.fillRoundedRect(0, 0, cw, ch, 4);
-      g.lineStyle(1, hero ? C.gold : C.bronze, hero ? 0.9 : 0.65);
-      g.strokeRoundedRect(0.5, 0.5, cw - 1, ch - 1, 4);
 
-      uiPortrait(c, m.key || m.cn, 10, 10, 50, { fallback: (m.cn || '将').slice(0, 1) });
-      const nameT = uiText(c, 68, 10, m.cn, { size: 18, color: '#f5e9c8', serif: true, bold: true });
-      if (nameT.width > cw - 78) nameT.setCrop(0, 0, cw - 78, 24);
-      uiBadge(c, 68, 33, vm.badgeText, vm.badgeKind);
-      uiText(c, 68, 56, vm.meta, { size: 10, color: STR.meta, shadow: false });
+      const col = m.isLocal
+        ? { border: 0x4a8fe7, panel: 0x14243a }
+        : { border: 0xc99b43, panel: 0x332913 };
+
+      const body = addTo(c, scene.add.rectangle(cardX, cardY, w, h, 0x050608, 1).setOrigin(0, 0));
+      const inner = addTo(c, scene.add.rectangle(cardX + 4, cardY + 4, w - 8, h - 8, col.border, 1).setOrigin(0, 0));
+      const panelX = cardX + 9, panelY = cardY + Math.floor(h * 0.24);
+      const panelW = w - 18, panelH = Math.floor(h * 0.55);
+      addTo(c, scene.add.rectangle(panelX, panelY, panelW, panelH, col.panel, 1).setOrigin(0, 0));
+
+      visitPortraitCover(scene, c, m, panelX, panelY, panelW, panelH);
+
+      const nameSize = Math.max(10, Math.round(w * 0.115));
+      const numSize = Math.max(12, Math.round(w * 0.19));
+      const lvlSize = Math.max(9, Math.round(w * 0.11));
+
+      const nameT = scene.add.text(cardX + 5, cardY + 3, m.cn || '?', {
+        fontFamily: SANS, fontSize: nameSize + 'px', color: '#ffffff', stroke: '#000000', strokeThickness: 3
+      }).setOrigin(0, 0);
+      c.add(nameT);
+
+      const s = m.stats || {};
+      const numText = (v) => {
+        if (v === undefined || v === null || v === '' || !Number.isFinite(Number(v))) return '?';
+        const n = Number(v);
+        return n >= 10 ? 'A' : String(v);
+      };
+      const numStyle = { fontFamily: SANS, fontSize: numSize + 'px', color: '#fff399', stroke: '#000000', strokeThickness: 3 };
+      const topT = scene.add.text(cardX + Math.floor(w / 2), cardY, numText(s.u), numStyle).setOrigin(0.5, 0);
+      const leftT = scene.add.text(cardX, cardY + Math.floor(h / 2), numText(s.l), numStyle).setOrigin(0, 0.5);
+      const rightT = scene.add.text(cardX + w, cardY + Math.floor(h / 2), numText(s.r), numStyle).setOrigin(1, 0.5);
+      const bottomT = scene.add.text(cardX + Math.floor(w / 2), cardY + h, numText(s.d), numStyle).setOrigin(0.5, 1);
+      c.add([topT, leftT, rightT, bottomT]);
+
+      const lvlT = scene.add.text(cardX + 5, cardY + h - Math.round(h * 0.16), 'Lv1', {
+        fontSize: lvlSize + 'px', color: '#b0bcb0', fontFamily: SANS
+      }).setOrigin(0, 0);
+      c.add(lvlT);
+
+      // 本城角标（右上角，避开四边数字）
       if (m.isLocal) {
         const tag = uiBadge(c, 0, 0, '本城', 'tag');
-        tag.c.setPosition(cw - tag.w - 1, 1);
+        tag.c.setPosition(Math.round(cardX + w - tag.w - 5), cardY + 5);
       }
 
-      uiStatsRow(c, 10, 74, cw - 20, m.stats, 32);
-      uiBtn(c, 10, 113, cw - 20, 29, vm.btnText, {
+      // 卡牌下方：状态徽标 + 动作按钮（武将：可寻访/寻访；兵士等：可招募/招募）
+      const badge = uiBadge(c, 0, cardY + h + 8, vm.badgeText, vm.badgeKind);
+      badge.c.setPosition(Math.round(cardX + (w - badge.w) / 2), cardY + h + 8);
+
+      uiBtn(c, cardX, cardY + h + 34, w, 30, vm.btnText, {
         variant: (m.status === 'mintable' && !vm.isLore) ? 'gold' : 'dark',
-        fontSize: 12, disabled: vm.disabled, noSfx: true
+        fontSize: 13, disabled: vm.disabled, noSfx: true
       }, () => {
         try { ctVisitMint(m.key); } catch (e) {}
         scene.markDirty('visit');
       });
-      c.setAlpha(vm.locked ? 0.65 : 1);
+
+      c.setAlpha(vm.locked ? 0.72 : 1);
+      return h + 68;
     }
 
     function renderVisit(scene, layer) {
@@ -6081,11 +6428,13 @@ select.auth-input option{background:#050806;color:#fff;}
         fontSize: 12, serif: false, variant: 'gold', noSfx: true
       }, () => { clickDom('visitOpenMint5Btn'); scene.markDirtyAllVisible(); });
 
-      // 工具条 2：标签 + 搜索框
+      // 工具条 2：标签（招募 / 本城人物 / 全部名录；已去掉「可寻访」标签与搜索框）
+      if (ctVisitState.filter === 'mintable' || !ctVisitState.filter) ctVisitState.filter = 'priority';
+      if (proxyState.active && proxyState.field === 'visit') blurProxyField();
       const tb2 = addTo(layer, scene.add.graphics());
       tb2.fillStyle(0x080c08, 0.45); tb2.fillRect(mx + 1, my + 110, cw - 2, 46);
       tb2.lineStyle(1, C.bronze, 0.4); tb2.lineBetween(mx + 1, my + 156, mx + cw - 1, my + 156);
-      const tabs = [['priority', '推荐寻访'], ['mintable', '可寻访'], ['local', '本城人物'], ['all', '全部名录']];
+      const tabs = [['priority', '招募'], ['local', '本城人物'], ['all', '全部名录']];
       tabs.forEach(([id, label], i) => {
         uiBtn(layer, mx + 22 + i * 100, my + 117, 92, 32, label, {
           fontSize: 13, on: ctVisitState.filter === id, noSfx: true
@@ -6096,8 +6445,6 @@ select.auth-input option{background:#050806;color:#fff;}
           scene.markDirty('visit');
         });
       });
-      const searchW = Math.min(224, Math.max(140, cw - 22 * 2 - 420));
-      uiInputBox(scene, layer, mx + cw - 22 - searchW, my + 117, searchW, 32, 'visit', '搜索武将名 / 拼音…');
 
       // 节标题
       uiText(layer, mx + 22, my + 166, (tEl('visitMintableTitle') || {}).textContent || '', {
@@ -6109,20 +6456,24 @@ select.auth-input option{background:#050806;color:#fff;}
       // 列表数据
       const { main, loreItems } = ctFilteredVisitItems();
       const bodyX = mx + 20, bodyY = my + 200, bodyW = cw - 40, bodyH = Math.max(120, bodyBottom - 8 - bodyY);
-      const padX = 4, colGap = 12;
+      const padX = 4, colGap = 14;
       const availW = bodyW - padX * 2 - 6;
-      const cols = Math.max(1, Math.floor((availW + colGap) / 206));
-      const colW = (availW - (cols - 1) * colGap) / cols;
+      const minCellW = 132;
+      const cols = Math.max(1, Math.floor((availW + colGap) / (minCellW + colGap)));
+      const estCellW = (availW - (cols - 1) * colGap) / cols;
+      const cardW = Math.max(92, Math.min(136, Math.round(estCellW * 0.86)));
+      const cardH = Math.round(cardW * 133 / 100);
+      const rowH = cardH + 78;
 
       const blocks = [];
       const pushGrid = (list, isLore) => {
         for (let i = 0; i < list.length; i += cols) {
           const slice = list.slice(i, i + cols).map(m => visitCardModel(m, isLore));
           blocks.push({
-            h: 152,
+            h: rowH,
             build: (b, bw) => {
               const wEach = (bw - (cols - 1) * colGap) / cols;
-              slice.forEach((vm, k) => buildVisitCard(b, k * (wEach + colGap), 0, wEach, 144, vm));
+              slice.forEach((vm, k) => buildVisitCard(b, k * (wEach + colGap), 0, wEach, rowH, vm, cardW));
             }
           });
         }
@@ -6133,9 +6484,11 @@ select.auth-input option{background:#050806;color:#fff;}
           h: 70, build: (b, bw) => {
             const g = addTo(b, scene.add.graphics());
             g.lineStyle(1, C.bronze, 0.4); g.strokeRect(0.5, 0.5, bw - 1, 62);
-            const msg = ctVisitState.filter === 'mintable' && ctCity.visitProbeRunning
-              ? '正在向链上核验可铸造武将，请稍候…'
-              : '没有匹配的武将。可切换上方标签「全部名录」查看全部角色。';
+            const msg = ctCity.visitProbeRunning
+              ? '正在向链上核验可铸造名单，请稍候…'
+              : (ctVisitState.filter === 'priority'
+                ? '当前暂无可招募的兵种，可点击上方「刷新可寻访」重新核验，或切换「全部名录」查看。'
+                : '没有匹配的角色。可切换上方标签「全部名录」查看全部角色。');
             uiText(b, bw / 2, 31, msg, { size: 12, color: '#b4a783', ox: 0.5, oy: 0.5, wrap: bw - 20 });
           }
         });
@@ -6189,50 +6542,380 @@ select.auth-input option{background:#050806;color:#fff;}
       ].join('¦');
     }
 
-    function uiToggleUpgradeTeam(id) {
-      id = String(id);
-      const st = window.tt3kPvpState;
-      if (st && st.activePvpId) {
-        ctSetUpgradeStatus('对局进行中，暂不能调整出战队伍。', true);
-        return;
-      }
-      const idx = ctCity.upgradeTeamSel.indexOf(id);
-      if (idx >= 0) {
-        ctCity.upgradeTeamSel.splice(idx, 1);
-      } else {
-        if (ctCity.upgradeTeamSel.length >= 5) {
-          ctSetUpgradeStatus('出战队伍最多 5 张。请先点击已入队卡片的「队伍」按钮将其移出，再加入新卡。', true);
-          safeSfx('error');
-          return;
-        }
-        const item = ctUpgradeCardsList().find(x => x.id === id);
-        if (item && item.card && ctIsCardLocked(item.card)) {
-          ctSetUpgradeStatus('该卡牌正处于对局锁定状态，请选择未锁定的卡牌。', true);
-          return;
-        }
-        ctCity.upgradeTeamSel.push(id);
-      }
-      ctCity.upgradeTeamDirty = true;
-      safeSfx('click');
-      ctRenderUpgradeModal();
+    // ==================== 升级 + 战场拖拽编队 融合 ====================
+    // 出战草稿 ctCity.upgradeTeamSel（有序，对应 card3k_team 的 [ids] 顺序）；
+    // 拖拽仅改本地草稿并置 upgradeTeamDirty，点「保存队伍」后统一上链，不影响 PvpScene 现场草稿。
+    let upgDrag = null;
+    let upgStripLayout = null;
+
+    function upgTeamDraft() {
+      return (ctCity.upgradeTeamSel || []).map(String);
     }
 
-    function buildUpgradeCard(b, x, y, cw, ch, item, selArr) {
-      const scene = b.scene;
-      const c = addTo(b, scene.add.container(x, y));
-      const id = item.id;
-      const card = item.card;
-      const inTeam = selArr.indexOf(id) !== -1;
+    function uiUpgradeTeamGuard() {
+      if (ctCity.upgradeTxBusy) return '链上交易处理中，请稍候再调整队伍。';
+      const st = window.tt3kPvpState;
+      if (st && st.activePvpId) return '对局 #' + st.activePvpId + ' 进行中，不可调整出战队伍。';
+      return '';
+    }
 
-      if (!card) {
-        const g = addTo(c, scene.add.graphics());
-        g.fillStyle(0x141a12, 0.9); g.fillRoundedRect(0, 0, cw, ch - 8, 4);
-        g.lineStyle(1, C.bronze, 0.6); g.strokeRoundedRect(0.5, 0.5, cw - 1, ch - 9, 4);
-        uiText(c, 12, 12, '卡牌 #' + id, { size: 16, color: STR.val, serif: true });
-        uiText(c, 12, 38, '链上卡牌详情读取中（或节点未连接）…', { size: 11, color: STR.meta, wrap: cw - 24 });
+    function uiCommitUpgradeTeam(nextSel, msg) {
+      ctCity.upgradeTeamSel = nextSel.map(String).slice(0, 5);
+      ctCity.upgradeTeamDirty = true;
+      if (msg) ctSetUpgradeStatus(msg, false);
+      safeSfx('click');
+      try { ctRenderUpgradeModal(); } catch (e) {}
+      try { if (uiSceneRef) uiSceneRef.markDirty('upgrade'); } catch (e) {}
+    }
+
+    function uiRemoveUpgradeTeam(id) {
+      const g = uiUpgradeTeamGuard();
+      if (g) { ctSetUpgradeStatus(g, true); safeSfx('error'); return false; }
+      id = String(id);
+      const sel = upgTeamDraft();
+      const idx = sel.indexOf(id);
+      if (idx < 0) return false;
+      sel.splice(idx, 1);
+      uiCommitUpgradeTeam(sel, '已移出出战队伍（当前 ' + sel.length + '/5 张），点「保存队伍」上链生效。');
+      return true;
+    }
+
+    function uiToggleUpgradeTeam(id) {
+      id = String(id);
+      const sel = upgTeamDraft();
+      const idx = sel.indexOf(id);
+      if (idx >= 0) { uiRemoveUpgradeTeam(id); return; }
+      const g = uiUpgradeTeamGuard();
+      if (g) { ctSetUpgradeStatus(g, true); safeSfx('error'); return; }
+      if (sel.length >= 5) {
+        ctSetUpgradeStatus('出战队伍最多 5 张。可将候补卡拖到上方某位出战位直接替换，或先「下阵」一张。', true);
+        safeSfx('error');
+        return;
+      }
+      const item = ctUpgradeCardsList().find(x => x.id === id);
+      if (item && item.card && ctIsCardLocked(item.card)) {
+        ctSetUpgradeStatus('该卡牌正处于对局锁定状态，请选择未锁定的卡牌。', true);
+        safeSfx('error');
+        return;
+      }
+      sel.push(id);
+      uiCommitUpgradeTeam(sel, '已加入出战队伍（当前 ' + sel.length + '/5 张），点「保存队伍」上链生效。');
+    }
+
+    // ---------- 拖拽落点计算（沿用战场 pvp.js 拖拽互换/上阵/移出语义） ----------
+    function computeUpgradeDropTarget(scene, px, py) {
+      if (!upgStripLayout || !scene || !scene.upgradeLayer) return null;
+      const L = upgStripLayout;
+      if (L.slots) {
+        for (let i = 0; i < L.slots.length; i++) {
+          const r = L.slots[i];
+          if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) {
+            return { kind: 'teamSlot', index: i, x: r.x, y: r.y, w: r.w, h: r.h };
+          }
+        }
+      }
+      if (L.panel) {
+        const p = L.panel;
+        if (px >= p.x && px <= p.x + p.w && py >= p.y && py <= p.y + p.h) {
+          return { kind: 'teamArea', x: p.x, y: p.y, w: p.w, h: p.h };
+        }
+      }
+      // 候补标题栏也是「移入候补/移出队伍」的投放区
+      if (L.candHead) {
+        const chR = L.candHead;
+        if (px >= chR.x && px <= chR.x + chR.w && py >= chR.y && py <= chR.y + chR.h) {
+          return { kind: 'candArea', x: chR.x, y: chR.y, w: chR.w, h: chR.h };
+        }
+      }
+      // 候补滚动视口内：命中具体卡 → 与其互换；落在视口空白 → 移出队伍
+      const areas = scene.upgradeLayer.__scrollAreas || [];
+      for (let i = 0; i < areas.length; i++) {
+        const area = areas[i];
+        if (!area || !area.cont || !area.cont.scene) continue;
+        const m = area.cont.getWorldTransformMatrix();
+        const vx = m.tx, vy = m.ty, vw = area.w, vh = area.h;
+        if (px < vx || px > vx + vw || py < vy || py > vy + vh) continue;
+        if (area.live) {
+          for (const itemC of area.live.values()) {
+            if (!itemC || !itemC.list) continue;
+            for (const cardC of itemC.list) {
+              if (!cardC || cardC.__upgCardId === undefined) continue;
+              const cm = cardC.getWorldTransformMatrix();
+              const cw = cardC.__upgCardW || 200, chH = cardC.__upgCardH || 170;
+              if (px >= cm.tx && px <= cm.tx + cw && py >= cm.ty && py <= cm.ty + chH) {
+                return {
+                  kind: 'candCard', id: String(cardC.__upgCardId),
+                  name: cardC.__upgCardName || ('#' + cardC.__upgCardId),
+                  locked: !!cardC.__upgCardLocked,
+                  x: cm.tx, y: cm.ty, w: cw, h: chH
+                };
+              }
+            }
+          }
+        }
+        return { kind: 'candArea', x: vx, y: vy, w: vw, h: vh };
+      }
+      return null;
+    }
+
+    // 纯预览：返回 { valid, bad, label, next, hlRect }，绝不直接改状态
+    function previewUpgradeDrop(drag, target) {
+      const none = { valid: false, label: '' };
+      if (!drag || !target) return none;
+      const guard = uiUpgradeTeamGuard();
+      const sel = upgTeamDraft();
+      const id = String(drag.id);
+      const curIdx = sel.indexOf(id);
+
+      const mk = (valid, bad, label, next, hlRect) => ({
+        valid: !!valid, bad: !!bad, label: label || '', next: next || null, hlRect: hlRect || null
+      });
+
+      if (target.kind === 'teamSlot') {
+        const k = target.index;
+        if (curIdx === k) return none;
+        if (guard) return mk(false, true, guard, null, target);
+        if (curIdx >= 0) {
+          const next = sel.slice();
+          if (k < next.length) {
+            const t = next[curIdx]; next[curIdx] = next[k]; next[k] = t;
+            return mk(true, false, '交换出战位 ' + (curIdx + 1) + ' 与 ' + (k + 1), next, target);
+          }
+          next.splice(curIdx, 1);
+          next.splice(Math.min(k, next.length), 0, id);
+          return mk(true, false, '移到出战位 ' + (next.indexOf(id) + 1), next, target);
+        }
+        if (drag.locked) return mk(false, true, '该卡对局锁定中，不可上阵', null, target);
+        const next = sel.slice();
+        if (k < next.length) {
+          next[k] = id;
+          return mk(true, false, '替换出战位 ' + (k + 1) + '（换下原卡）', next, target);
+        }
+        if (next.length >= 5) return mk(false, true, '队伍已满 5 张，请拖到某位出战卡上替换', null, target);
+        next.push(id);
+        return mk(true, false, '加入出战队伍（' + next.length + '/5）', next, target);
+      }
+
+      if (target.kind === 'teamArea') {
+        if (curIdx >= 0) return none;
+        if (guard) return mk(false, true, guard, null, target);
+        if (drag.locked) return mk(false, true, '该卡对局锁定中，不可上阵', null, target);
+        if (sel.length >= 5) return mk(false, true, '队伍已满 5 张，请拖到某位出战卡上替换', null, target);
+        const next = sel.concat([id]);
+        return mk(true, false, '加入出战队伍（' + next.length + '/5）', next, target);
+      }
+
+      if (target.kind === 'candCard') {
+        if (String(target.id) === id) return none;
+        if (curIdx < 0) return none; // 两张都是候补，编队不变
+        if (guard) return mk(false, true, guard, null, target);
+        if (target.locked) return mk(false, true, '对方卡牌对局锁定中，无法换入', null, target);
+        const next = sel.slice();
+        next[curIdx] = String(target.id);
+        return mk(true, false, '与「' + target.name + '」互换（对方上阵）', next, target);
+      }
+
+      if (target.kind === 'candArea') {
+        if (curIdx < 0) return none;
+        if (guard) return mk(false, true, guard, null, target);
+        const next = sel.slice();
+        next.splice(curIdx, 1);
+        return mk(true, false, '移出出战队伍（剩余 ' + next.length + '/5）', next, target);
+      }
+      return none;
+    }
+
+    function beginUpgradeDrag(scene, cardModel, sx, sy) {
+      if (!cardModel || ctCity.upgradeTxBusy) return;
+      cancelUpgradeDrag();
+      upgDrag = {
+        id: String(cardModel.id),
+        portraitName: cardModel.cardName || '',
+        labelName: cardModel.labelName || ('#' + cardModel.id),
+        lv: cardModel.lv || 1,
+        stats: cardModel.stats || {},
+        locked: !!cardModel.locked,
+        startX: sx, startY: sy,
+        active: false,
+        ghost: null, hlG: null, hintBox: null, hintTxt: null
+      };
+    }
+
+    function destroyUpgradeDragVisuals(d) {
+      if (!d) return;
+      ['ghost', 'hlG', 'hintBox', 'hintTxt'].forEach(k => {
+        const o = d[k];
+        d[k] = null;
+        if (o) { try { o.destroy(); } catch (e) {} }
+      });
+    }
+
+    function cancelUpgradeDrag() {
+      if (!upgDrag) return;
+      const d = upgDrag;
+      upgDrag = null;
+      destroyUpgradeDragVisuals(d);
+    }
+    window.__tt3kCancelUpgradeDrag = cancelUpgradeDrag;
+
+    function ensureUpgradeDragVisuals(scene) {
+      if (!upgDrag || !upgDrag.active) return;
+      const layer = scene.upgradeLayer;
+      if (!layer || !layer.scene) return;
+      const d = upgDrag;
+      const track = (obj, key, depth) => {
+        obj.setDepth(depth);
+        obj.once('destroy', () => { if (upgDrag && upgDrag[key] === obj) upgDrag[key] = null; });
+        d[key] = obj;
+      };
+      if (!d.hlG || !d.hlG.scene) {
+        const hl = scene.add.graphics();
+        layer.add(hl);
+        track(hl, 'hlG', 880);
+      }
+      if (!d.ghost || !d.ghost.scene) {
+        const gw = 168, gh = 78;
+        const g = scene.add.container(0, 0);
+        layer.add(g);
+        const bg = scene.add.graphics();
+        bg.fillStyle(0x0e170e, 0.96); bg.fillRoundedRect(0, 0, gw, gh, 5);
+        bg.lineStyle(2, C.goldBright, 1); bg.strokeRoundedRect(1, 1, gw - 2, gh - 2, 5);
+        g.add(bg);
+        uiPortrait(g, d.portraitName || d.labelName, 8, 8, 40, { border: C.gold });
+        const nm = uiText(g, 56, 9, d.labelName + ' Lv' + d.lv, { size: 13, color: '#f5e9c8', serif: true, bold: true });
+        if (nm.width > gw - 64) nm.setCrop(0, 0, gw - 64, 20);
+        uiText(g, 56, 31, '拖拽编队中…', { size: 10, color: STR.sub, shadow: false });
+        const st = d.stats || {};
+        const v = (k) => (st[k] !== undefined && st[k] !== null) ? st[k] : '?';
+        uiText(g, gw / 2, 59, '上' + v('u') + '  右' + v('r') + '  下' + v('d') + '  左' + v('l'), {
+          size: 12, color: STR.gold, bold: true, ox: 0.5, oy: 0.5
+        });
+        track(g, 'ghost', 890);
+      }
+      if (!d.hintBox || !d.hintBox.scene) {
+        const hb = scene.add.graphics();
+        layer.add(hb);
+        track(hb, 'hintBox', 894);
+      }
+      if (!d.hintTxt || !d.hintTxt.scene) {
+        const ht = scene.add.text(0, 0, '', { fontFamily: SANS, fontSize: '12px', color: '#f0e4c2' });
+        layer.add(ht);
+        track(ht, 'hintTxt', 896);
+      }
+    }
+
+    function updateUpgradeDragFrame(scene) {
+      if (!upgDrag) return;
+      const um = tEl('upgradeModal');
+      if (!um || um.hidden || !scene.upgradeLayer || !scene.upgradeLayer.visible) {
+        cancelUpgradeDrag();
+        return;
+      }
+      const p = scene.input.activePointer;
+      if (!p) return;
+
+      if (!upgDrag.active) {
+        if (!p.isDown) { cancelUpgradeDrag(); return; }
+        const dx = p.x - upgDrag.startX, dy = p.y - upgDrag.startY;
+        if (Math.sqrt(dx * dx + dy * dy) >= 7) {
+          upgDrag.active = true;
+          safeSfx('click');
+        } else {
+          return;
+        }
+      }
+      // 若在外部松手导致未收到 pointerup，在下一帧兜底完成投放
+      if (!p.isDown) {
+        finishUpgradeDrag(scene, p.x, p.y);
         return;
       }
 
+      ensureUpgradeDragVisuals(scene);
+      const d = upgDrag;
+      if (!d.ghost) return;
+
+      const W = scene.scale.gameSize.width, H = scene.scale.gameSize.height;
+      const gw = 168, gh = 78;
+      d.ghost.setPosition(Math.max(4, Math.min(W - gw - 4, p.x - gw / 2)), Math.max(4, Math.min(H - gh - 4, p.y - gh / 2)));
+
+      const target = computeUpgradeDropTarget(scene, p.x, p.y);
+      const pr = previewUpgradeDrop(d, target);
+
+      // 高亮落点
+      const hl = d.hlG;
+      hl.clear();
+      if (target && (pr.label || pr.valid)) {
+        const r = pr.hlRect || target;
+        const col = pr.valid ? 0x8ef0a8 : (pr.bad ? 0xff9e91 : C.gold);
+        hl.fillStyle(col, pr.valid ? 0.14 : 0.08);
+        hl.fillRoundedRect(r.x + 2, r.y + 2, Math.max(2, r.w - 4), Math.max(2, r.h - 4), 4);
+        hl.lineStyle(2.5, col, 0.98);
+        hl.strokeRoundedRect(r.x + 1.5, r.y + 1.5, Math.max(2, r.w - 3), Math.max(2, r.h - 3), 4);
+      }
+
+      // 拖拽动作提示气泡（放在卡牌残影下方，不与残影重叠）
+      const label = pr.label || (d.locked ? '该卡已锁定' : '拖到出战位上阵，拖到候补区移出');
+      const ht = d.hintTxt;
+      ht.setText(label);
+      const bad = !pr.valid && pr.bad;
+      ht.setColor(bad ? '#ffb4a8' : (pr.valid ? '#b8f5c8' : '#f0e4c2'));
+      const hw = Math.ceil(ht.width) + 20, hh = 28;
+      const ghostX = Math.max(4, Math.min(W - gw - 4, p.x - gw / 2));
+      let hx = ghostX + gw / 2 - hw / 2, hy = p.y + gh / 2 + 8;
+      if (hy + hh > H - 8) hy = p.y - gh / 2 - hh - 8;
+      hx = Math.max(8, Math.min(W - hw - 8, hx));
+      hy = Math.max(8, Math.min(H - hh - 8, hy));
+      ht.setPosition(hx + 10, hy + hh / 2).setOrigin(0, 0.5);
+      const hb = d.hintBox;
+      hb.clear();
+      hb.fillStyle(0x060b07, 0.94); hb.fillRoundedRect(hx, hy, hw, hh, 4);
+      hb.lineStyle(1, bad ? 0xb8372c : (pr.valid ? 0x78dc96 : C.bronze), 0.95);
+      hb.strokeRoundedRect(hx + 0.5, hy + 0.5, hw - 1, hh - 1, 4);
+    }
+
+    function finishUpgradeDrag(scene, px, py) {
+      const d = upgDrag;
+      if (!d) return;
+      upgDrag = null;
+      destroyUpgradeDragVisuals(d);
+      if (!d.active) return;
+      const tx = (px !== undefined) ? px : scene.input.activePointer.x;
+      const ty = (py !== undefined) ? py : scene.input.activePointer.y;
+      const target = computeUpgradeDropTarget(scene, tx, ty);
+      const pr = previewUpgradeDrop(d, target);
+      if (pr.valid && pr.next) {
+        uiCommitUpgradeTeam(pr.next, pr.label + '。当前 ' + pr.next.length + '/5 张，点「保存队伍」上链生效。');
+      } else if (pr.bad && pr.label) {
+        ctSetUpgradeStatus(pr.label, true);
+        safeSfx('error');
+        try { if (uiSceneRef) uiSceneRef.markDirty('upgrade'); } catch (e) {}
+      }
+    }
+
+    function bindUpgradeDragZone(parent, x, y, w, h, buildModel, onRightClick) {
+      const scene = parent.scene;
+      const dz = addTo(parent, scene.add.zone(x + w / 2, y + h / 2, w, h));
+      zoneHit(dz, w, h, true);
+      dz.__upgDragZone = true;
+      if (activeBlockZones) activeBlockZones.push(dz);
+      dz.on('pointerdown', (p, lx, ly, ev) => {
+        if (ev) ev.stopPropagation();
+        const isRight = !!(p && p.event && p.event.button === 2);
+        if (isRight) {
+          if (typeof onRightClick === 'function') onRightClick();
+          return;
+        }
+        if (p && p.button !== undefined && p.button !== 0) return;
+        const model = buildModel();
+        if (model) beginUpgradeDrag(scene, model, p.x, p.y);
+      });
+      return dz;
+    }
+
+    function upgradeCardVm(item) {
+      const id = String(item.id);
+      const card = item.card || null;
+      if (!card) return { id, card: null };
       const lv = Number(card.level) || 1;
       const exp = Number(card.exp) || 0;
       const powExp = Number(card.pow_exp) || 0;
@@ -6253,75 +6936,307 @@ select.auth-input option{background:#050806;color:#fff;}
         : (nextMeta && nextMeta.ok && nextMeta.data === null ? '下一等级链上未配置，暂无法继续突破'
           : (nextMeta && !nextMeta.ok ? '下一级数值暂未读取（点击刷新重试）' : '正在读取下一级数值…'));
 
-      let upLabel = '历练 +1';
-      if (inPvp) upLabel = '对局中不可升';
-      else if (locked) upLabel = '对局锁定中';
-      else if (exp < 1) upLabel = '经验不足';
-      else if (willLevel) upLabel = '突破升级！';
-      if (ctCity.upgradeTxBusy) upLabel = '链上处理中…';
+      let upLabel = '历练 +1', shortUpLabel = '历练+1';
+      if (inPvp) { upLabel = '对局中不可升'; shortUpLabel = '对局锁定'; }
+      else if (locked) { upLabel = '对局锁定中'; shortUpLabel = '对局锁定'; }
+      else if (exp < 1) { upLabel = '经验不足'; shortUpLabel = '经验不足'; }
+      else if (willLevel) { upLabel = '突破升级！'; shortUpLabel = '突破升级'; }
+      if (ctCity.upgradeTxBusy) { upLabel = '链上处理中…'; shortUpLabel = '处理中…'; }
 
-      const groupTag = item.group === 'team' ? '出战' : (item.group === 'others' ? '候补' : '对局');
+      return {
+        id, card, lv, exp, powExp, need, locked, ratio, willLevel, inPvp, canUp,
+        upLabel, shortUpLabel, nextLine, cn: ctCardNameCn(card)
+      };
+    }
+
+    // 候补卡库里的卡牌：卡片形式（数字在四周），右侧保留升级信息，卡身可直接拖到上方出战位
+    function buildUpgradeCard(b, x, y, cw, ch, item) {
+      const scene = b.scene;
+      const c = addTo(b, scene.add.container(x, y));
+      const id = item.id;
+      const card = item.card;
+
+      if (!card) {
+        const g = addTo(c, scene.add.graphics());
+        g.fillStyle(0x141a12, 0.9); g.fillRoundedRect(0, 0, cw, ch - 8, 4);
+        g.lineStyle(1, C.bronze, 0.6); g.strokeRoundedRect(0.5, 0.5, cw - 1, ch - 9, 4);
+        uiText(c, 12, 12, '卡牌 #' + id, { size: 16, color: STR.val, serif: true });
+        uiText(c, 12, 38, '链上卡牌详情读取中（或节点未连接）…', { size: 11, color: STR.meta, wrap: cw - 24 });
+        return;
+      }
+
+      const vm = upgradeCardVm(item);
       const flash = ctCity.upgradeFlashIds && ctCity.upgradeFlashIds.has(id);
 
       const g = addTo(c, scene.add.graphics());
-      g.fillStyle(inTeam ? 0x1d2415 : 0x151c13, 0.97); g.fillRoundedRect(0, 0, cw, ch - 8, 4);
-      g.lineStyle(flash ? 2 : 1, flash ? C.goldBright : (inTeam ? C.gold : C.bronze), inTeam ? 0.95 : 0.65);
+      g.fillStyle(0x151c13, 0.97); g.fillRoundedRect(0, 0, cw, ch - 8, 4);
+      g.lineStyle(flash ? 2 : 1, flash ? C.goldBright : C.bronze, flash ? 1 : 0.65);
       g.strokeRoundedRect(0.5, 0.5, cw - 1, ch - 9, 4);
 
-      uiPortrait(c, card.name, 10, 9, 48);
-      const nameStr = ctCardNameCn(card) + '  Lv' + lv;
-      const nt = uiText(c, 66, 10, nameStr, { size: 16, color: '#f5e9c8', serif: true, bold: true });
-      if (nt.width > cw - 76) nt.setCrop(0, 0, cw - 76, 22);
-      uiText(c, 66, 33, '#' + id + ' · ' + groupTag + (locked ? ' · 锁定中' : ''), { size: 10, color: STR.meta, shadow: false });
-      if (inTeam) {
-        const tag = uiBadge(c, 0, 0, '出战', 'tag');
-        tag.c.setPosition(cw - tag.w - 1, 1);
+      const hoverG = addTo(c, scene.add.graphics());
+      hoverG.lineStyle(2, C.goldBright, 0.95);
+      hoverG.strokeRoundedRect(1, 1, cw - 2, ch - 10, 4);
+      hoverG.setVisible(false);
+
+      // 左侧：战场同款卡片（数字在上/右/下/左四边）
+      const cardW = 96, cardH = 128;
+      const cardX = 10, cardY = 8;
+      const col = vm.locked
+        ? { border: 0xb85a52, panel: 0x3a1d1a }
+        : { border: 0x4a8fe7, panel: 0x14243a };
+      addTo(c, scene.add.rectangle(cardX, cardY, cardW, cardH, 0x050608, 1).setOrigin(0, 0));
+      addTo(c, scene.add.rectangle(cardX + 4, cardY + 4, cardW - 8, cardH - 8, col.border, 1).setOrigin(0, 0));
+      const panelX = cardX + 8, panelY = cardY + Math.floor(cardH * 0.24);
+      const panelW = cardW - 16, panelH = Math.floor(cardH * 0.54);
+      addTo(c, scene.add.rectangle(panelX, panelY, panelW, panelH, col.panel, 1).setOrigin(0, 0));
+      visitPortraitCover(scene, c, { key: card.name, cn: vm.cn }, panelX, panelY, panelW, panelH);
+
+      const nameT = scene.add.text(cardX + 5, cardY + 3, vm.cn || '?', {
+        fontFamily: SANS, fontSize: '11px', color: '#ffffff', stroke: '#000000', strokeThickness: 3
+      }).setOrigin(0, 0);
+      c.add(nameT);
+      if (nameT.width > cardW - 10) nameT.setCrop(0, 0, cardW - 10, 16);
+
+      const s = card.stats || {};
+      const numText = (v) => {
+        if (v === undefined || v === null || v === '' || !Number.isFinite(Number(v))) return '?';
+        const n = Number(v);
+        return n >= 10 ? 'A' : String(n);
+      };
+      const numStyle = { fontFamily: SANS, fontSize: '18px', color: '#fff399', stroke: '#000000', strokeThickness: 3 };
+      c.add(scene.add.text(cardX + Math.floor(cardW / 2), cardY, numText(s.u), numStyle).setOrigin(0.5, 0));
+      c.add(scene.add.text(cardX, cardY + Math.floor(cardH / 2), numText(s.l), numStyle).setOrigin(0, 0.5));
+      c.add(scene.add.text(cardX + cardW, cardY + Math.floor(cardH / 2), numText(s.r), numStyle).setOrigin(1, 0.5));
+      c.add(scene.add.text(cardX + Math.floor(cardW / 2), cardY + cardH, numText(s.d), numStyle).setOrigin(0.5, 1));
+      c.add(scene.add.text(cardX + 5, cardY + cardH - 15, 'Lv' + vm.lv, {
+        fontSize: '10px', color: '#b0bcb0', fontFamily: SANS
+      }).setOrigin(0, 0));
+
+      // 右侧：升级信息
+      const infoX = cardX + cardW + 12;
+      const infoW = cw - infoX - 10;
+      const nameR = uiText(c, infoX, 10, vm.cn, { size: 16, color: '#f5e9c8', serif: true, bold: true });
+      if (nameR.width > infoW - 16) nameR.setCrop(0, 0, Math.max(30, infoW - 16), 22);
+      uiText(c, infoX, 34, '#' + id + ' · 候补' + (vm.locked ? ' · 锁定中' : ''), { size: 10, color: STR.meta, shadow: false });
+
+      // 右上角拖拽把手小圆点（6 点阵）
+      const grip = addTo(c, scene.add.graphics());
+      grip.fillStyle(0xb89c58, 0.75);
+      for (let r = 0; r < 3; r++) {
+        grip.fillCircle(cw - 20, 12 + r * 5, 1.4);
+        grip.fillCircle(cw - 14, 12 + r * 5, 1.4);
       }
 
-      uiStatsRow(c, 10, 60, cw - 20, card.stats, 31);
+      uiText(c, infoX, 56, 'PoW ' + vm.powExp + ' / ' + (vm.need !== null ? vm.need : '?'), { size: 10, color: STR.sub, shadow: false });
+      uiText(c, infoX + infoW, 56, '经验 ' + vm.exp, { size: 11, color: STR.gold, bold: true, ox: 1, shadow: false });
+      uiProgressBar(c, infoX, 74, infoW, 7, vm.ratio / 100, 0x2c6b45, 0x8fd3a8);
 
-      uiText(c, 10, 95, 'PoW ' + powExp + ' / ' + (need !== null ? need : '?'), { size: 10, color: STR.sub, shadow: false });
-      uiText(c, cw - 10, 95, '经验 ' + exp, { size: 11, color: STR.gold, bold: true, ox: 1, shadow: false });
-      uiProgressBar(c, 10, 110, cw - 20, 6, ratio / 100, 0x2c6b45, 0x8fd3a8);
+      const nl = uiText(c, infoX, 90, vm.nextLine, { size: 10, color: STR.ok, shadow: false, wrap: infoW, lineSpacing: 2 });
+      // 只显示前两行左右的空间
+      const maxNlH = 44;
+      if (nl.height > maxNlH) nl.setCrop(0, 0, infoW, maxNlH);
 
-      const nl = uiText(c, 10, 120, nextLine, { size: 10, color: STR.ok, shadow: false });
-      if (nl.width > cw - 20) nl.setCrop(0, 0, cw - 20, 16);
+      c.__upgCardId = id;
+      c.__upgCardName = vm.cn;
+      c.__upgCardW = cw;
+      c.__upgCardH = ch - 8;
+      c.__upgCardLocked = vm.locked;
 
-      uiBtn(c, 10, 142, 62, 30, '队伍', {
-        fontSize: 12, on: inTeam, noSfx: true
+      const dz = bindUpgradeDragZone(c, 0, 0, cw, 138, () => ({
+        id, cardName: card.name, labelName: vm.cn, lv: vm.lv, stats: card.stats, locked: vm.locked
+      }), null);
+      dz.on('pointerover', () => hoverG.setVisible(true));
+      dz.on('pointerout', () => hoverG.setVisible(false));
+
+      uiBtn(c, 10, 142, 66, 30, '入队', {
+        fontSize: 12, noSfx: true
       }, () => { uiToggleUpgradeTeam(id); scene.markDirty('upgrade'); });
-      uiBtn(c, 78, 142, cw - 88, 30, upLabel, {
-        fontSize: 12, variant: 'gold', disabled: !canUp, noSfx: true
+      uiBtn(c, 82, 142, cw - 92, 30, vm.upLabel, {
+        fontSize: 12, variant: 'gold', disabled: !vm.canUp, noSfx: true
+      }, () => { try { ctUpgradeCardById(id); } catch (e) {} scene.markDirty('upgrade'); });
+    }
+
+    // 顶部固定出战位：卡片形式（数字在四周），可拖拽编队/下阵，也可直接「历练」升级
+    function buildUpgradeTeamSlot(layer, sx, sy, slotW, slotH, idx, item) {
+      const scene = layer.scene;
+      const c = addTo(layer, scene.add.container(sx, sy));
+
+      if (!item) {
+        const g = addTo(c, scene.add.graphics());
+        g.fillStyle(0x0a100b, 0.92); g.fillRoundedRect(0, 0, slotW, slotH, 4);
+        g.lineStyle(1, 0x7c663c, 0.75); g.strokeRoundedRect(0.5, 0.5, slotW - 1, slotH - 1, 4);
+        uiText(c, slotW / 2, slotH / 2 - 14, '空位 ' + (idx + 1), { size: 14, color: STR.dim, serif: true, ox: 0.5, oy: 0.5 });
+        uiText(c, slotW / 2, slotH / 2 + 12, '拖候补卡到此', { size: 10, color: STR.muted, ox: 0.5, oy: 0.5 });
+        return;
+      }
+
+      const id = item.id;
+      if (!item.card) {
+        const g = addTo(c, scene.add.graphics());
+        g.fillStyle(0x1a2218, 0.96); g.fillRoundedRect(0, 0, slotW, slotH, 4);
+        g.lineStyle(1, C.gold, 0.8); g.strokeRoundedRect(0.5, 0.5, slotW - 1, slotH - 1, 4);
+        uiText(c, 8, 10, '卡牌 #' + id, { size: 13, color: STR.val, serif: true });
+        uiBtn(c, 7, slotH - 36, 52, 28, '下阵', { fontSize: 11, serif: false, noSfx: true }, () => uiRemoveUpgradeTeam(id));
+        return;
+      }
+
+      const vm = upgradeCardVm(item);
+      const card = vm.card;
+      const g = addTo(c, scene.add.graphics());
+      g.fillStyle(vm.locked ? 0x261814 : 0x1c2616, 0.98); g.fillRoundedRect(0, 0, slotW, slotH, 4);
+      g.lineStyle(1.2, vm.locked ? 0xb8372c : C.gold, 0.95); g.strokeRoundedRect(0.6, 0.6, slotW - 1.2, slotH - 1.2, 4);
+      g.fillStyle(C.gold, 0.9); g.fillRect(0, 8, 3, 30);
+
+      const hoverG = addTo(c, scene.add.graphics());
+      hoverG.lineStyle(2, C.goldBright, 1);
+      hoverG.strokeRoundedRect(1.5, 1.5, slotW - 3, slotH - 3, 4);
+      hoverG.setVisible(false);
+
+      // 小卡片：数字在上/右/下/左四边（固定比例，随出战位宽度自适应）
+      const cardW = Math.max(84, Math.min(108, Math.round(slotW - 18)));
+      const cardH = Math.round(cardW * 133 / 100);
+      const cardX = Math.round((slotW - cardW) / 2);
+      const cardY = 6;
+      const col = vm.locked
+        ? { border: 0xb85a52, panel: 0x3a1d1a }
+        : { border: 0x4a8fe7, panel: 0x14243a };
+      addTo(c, scene.add.rectangle(cardX, cardY, cardW, cardH, 0x050608, 1).setOrigin(0, 0));
+      addTo(c, scene.add.rectangle(cardX + 4, cardY + 4, cardW - 8, cardH - 8, col.border, 1).setOrigin(0, 0));
+      const panelX = cardX + 8, panelY = cardY + Math.floor(cardH * 0.24);
+      const panelW = cardW - 16, panelHh = Math.floor(cardH * 0.54);
+      addTo(c, scene.add.rectangle(panelX, panelY, panelW, panelHh, col.panel, 1).setOrigin(0, 0));
+      visitPortraitCover(scene, c, { key: card.name, cn: vm.cn }, panelX, panelY, panelW, panelHh);
+
+      uiText(c, cardX + 4, cardY + 2, String(idx + 1), { size: 10, color: STR.bright, bold: true, shadow: false });
+      const nt = scene.add.text(cardX + 14, cardY + 2, vm.cn, {
+        fontFamily: SANS, fontSize: '11px', color: '#ffffff', stroke: '#000000', strokeThickness: 3
+      }).setOrigin(0, 0);
+      c.add(nt);
+      if (nt.width > cardW - 18) nt.setCrop(0, 0, Math.max(20, cardW - 18), 16);
+
+      const s = card.stats || {};
+      const numText = (v) => {
+        if (v === undefined || v === null || v === '' || !Number.isFinite(Number(v))) return '?';
+        const n = Number(v);
+        return n >= 10 ? 'A' : String(n);
+      };
+      const numStyle = { fontFamily: SANS, fontSize: Math.max(14, Math.round(cardW * 0.18)) + 'px', color: '#fff399', stroke: '#000000', strokeThickness: 3 };
+      c.add(scene.add.text(cardX + Math.floor(cardW / 2), cardY, numText(s.u), numStyle).setOrigin(0.5, 0));
+      c.add(scene.add.text(cardX, cardY + Math.floor(cardH / 2), numText(s.l), numStyle).setOrigin(0, 0.5));
+      c.add(scene.add.text(cardX + cardW, cardY + Math.floor(cardH / 2), numText(s.r), numStyle).setOrigin(1, 0.5));
+      c.add(scene.add.text(cardX + Math.floor(cardW / 2), cardY + cardH, numText(s.d), numStyle).setOrigin(0.5, 1));
+      c.add(scene.add.text(cardX + 5, cardY + cardH - 14, 'Lv' + vm.lv, {
+        fontSize: '10px', color: '#b0bcb0', fontFamily: SANS
+      }).setOrigin(0, 0));
+
+      // 底部按钮紧贴卡下方（经验/PoW 在拖拽 ghost 与候补卡里可见）
+      const btnY = slotH - 34;
+      uiProgressBar(c, 8, btnY - 8, slotW - 16, 4, vm.ratio / 100, 0x2c6b45, 0x8fd3a8);
+
+      const dz = bindUpgradeDragZone(c, 0, 0, slotW, Math.max(40, btnY - 2), () => ({
+        id, cardName: card.name, labelName: vm.cn, lv: vm.lv, stats: card.stats, locked: vm.locked
+      }), () => uiRemoveUpgradeTeam(id));
+      dz.on('pointerover', () => hoverG.setVisible(true));
+      dz.on('pointerout', () => hoverG.setVisible(false));
+
+      uiBtn(c, 7, slotH - 34, 46, 28, '下阵', {
+        fontSize: 11, serif: false, disabled: !!vm.inPvp, noSfx: true
+      }, () => { uiRemoveUpgradeTeam(id); scene.markDirty('upgrade'); });
+      uiBtn(c, 58, slotH - 34, slotW - 65, 28, vm.shortUpLabel, {
+        fontSize: 10, serif: false, variant: 'gold', disabled: !vm.canUp, noSfx: true
       }, () => { try { ctUpgradeCardById(id); } catch (e) {} scene.markDirty('upgrade'); });
     }
 
     function renderUpgrade(scene, layer) {
-      const W = scene.scale.gameSize.width, H = scene.scale.gameSize.height;
       layer.setVisible(true);
       const close = () => { try { ctCloseUpgradeModal(); } catch (e) {} scene.markDirty('upgrade'); };
       const sh = modalShell(scene, layer, {
-        w: 980, h: 760, title: '升级',
-        sub: '历练突破 · 凝练 PoW 经验（每次消耗 1 点卡牌经验，凝满即升一级）',
+        w: 1060, h: 800, title: '升级',
+        sub: '拖拽编队 · 历练突破（拖卡上阵/换位，点「历练」升级）',
         onClose: close
       });
       const { mx, my, cw, ch, bodyBottom } = sh;
 
+      const selArr = upgTeamDraft();
+      const selSet = new Set(selArr);
+      const list = ctUpgradeCardsList();
+      const listById = new Map(list.map(it => [String(it.id), it]));
+      const candList = list.filter(it => !selSet.has(String(it.id)));
+      const st = window.tt3kPvpState;
+      const inPvp = !!(st && st.activePvpId);
+
+      // 1) 工具条（融合后不再需要跳转战场的「战场拖拽编队」按钮）
       const tb = addTo(layer, scene.add.graphics());
       tb.fillStyle(0x080c08, 0.6); tb.fillRect(mx + 1, my + 65, cw - 2, 46);
       tb.lineStyle(1, C.bronze, 0.4); tb.lineBetween(mx + 1, my + 111, mx + cw - 1, my + 111);
-      const lineT = uiText(layer, mx + 22, my + 76, (tEl('upgradeTeamLine') || {}).textContent || '', {
-        size: 12, color: '#cfc2a0', wrap: cw - 360
-      });
-      lineT.setCrop(0, 0, cw - 360, 36);
 
-      uiBtn(layer, mx + cw - 330, my + 75, 92, 30, '刷新卡牌', { fontSize: 12, serif: false, noSfx: true }, () => { clickDom('upgradeRefreshBtn'); scene.markDirty('upgrade'); });
-      uiBtn(layer, mx + cw - 230, my + 75, 108, 30, '战场拖拽编队', { fontSize: 12, serif: false, noSfx: true }, () => { clickDom('upgradeDragTeamBtn'); scene.markDirtyAllVisible(); });
+      const t1 = uiText(layer, mx + 22, my + 70, '出战队伍：' + selArr.length + ' / 5 张', {
+        size: 13, color: STR.cream, serif: true, bold: true
+      });
+      if (ctCity.upgradeTeamDirty) {
+        uiText(layer, mx + 22 + t1.width + 8, my + 71, '（未保存）', { size: 12, color: STR.gold, bold: true });
+      }
+      const subHint = inPvp
+        ? ('对局 #' + st.activePvpId + ' 进行中，不可调整队伍或升级')
+        : '拖卡到上方出战位上阵/替换 · 拖到候补区移出 · 点「历练」凝练升级';
+      const t2 = uiText(layer, mx + 22, my + 90, subHint, {
+        size: 11, color: inPvp ? STR.bad : STR.muted, shadow: false
+      });
+      const subMaxW = Math.max(160, cw - 275);
+      if (t2.width > subMaxW) t2.setCrop(0, 0, subMaxW, 16);
+
+      uiBtn(layer, mx + cw - 232, my + 73, 100, 32, '刷新卡牌', {
+        fontSize: 12, serif: false, noSfx: true
+      }, () => { clickDom('upgradeRefreshBtn'); scene.markDirty('upgrade'); });
       const saveBtn = tEl('upgradeSaveTeamBtn');
-      uiBtn(layer, mx + cw - 114, my + 75, 92, 30, '保存队伍', {
-        fontSize: 12, serif: false, variant: 'gold', disabled: !!(saveBtn && saveBtn.disabled), noSfx: true
+      uiBtn(layer, mx + cw - 124, my + 73, 110, 32, '保存队伍', {
+        fontSize: 13, variant: 'gold', disabled: !!(saveBtn && saveBtn.disabled), noSfx: true
       }, () => { clickDom('upgradeSaveTeamBtn'); scene.markDirty('upgrade'); });
 
-      const bodyX = mx + 20, bodyY = my + 120, bodyW = cw - 40, bodyH = Math.max(120, bodyBottom - 10 - bodyY);
+      // 2) 顶部固定 5 个出战位（不随下方列表滚动，拖卡上阵/换位目标始终在屏幕内）
+      const panelX = mx + 14, panelY = my + 116, panelW = cw - 28, panelH = 240;
+      const pg = addTo(layer, scene.add.graphics());
+      pg.fillStyle(0x080e09, 0.96); pg.fillRoundedRect(panelX, panelY, panelW, panelH, 5);
+      pg.lineStyle(1, C.bronze, 0.75); pg.strokeRoundedRect(panelX + 0.5, panelY + 0.5, panelW - 1, panelH - 1, 5);
+      pg.lineStyle(1, C.bronze, 0.3); pg.lineBetween(panelX + 10, panelY + 30, panelX + panelW - 10, panelY + 30);
+
+      uiText(layer, panelX + 12, panelY + 7, '出战阵容（拖拽编队）', { size: 13, color: STR.gold, serif: true, bold: true });
+      const pHint = uiText(layer, panelX + panelW - 12, panelY + 9, '拖到出战位上阵/替换 · 拖动换序 · 拖出至候补区下阵', {
+        size: 11, color: STR.muted, ox: 1, shadow: false
+      });
+      const pHintMaxW = Math.max(100, panelW - 170);
+      if (pHint.width > pHintMaxW) pHint.setCrop(0, 0, pHintMaxW, 16);
+
+      const slotGap = 8;
+      const slotsX = panelX + 10, slotsY = panelY + 38, slotsTotalW = panelW - 20;
+      const slotW = (slotsTotalW - 4 * slotGap) / 5, slotH = panelH - 46;
+      const slotRects = [];
+      for (let i = 0; i < 5; i++) {
+        const sx = slotsX + i * (slotW + slotGap);
+        slotRects.push({ x: sx, y: slotsY, w: slotW, h: slotH });
+        const cid = i < selArr.length ? String(selArr[i]) : null;
+        buildUpgradeTeamSlot(layer, sx, slotsY, slotW, slotH, i, cid ? listById.get(cid) || { id: cid, card: null } : null);
+      }
+
+      // 3) 候补卡库（滚动区）：只列未入队的卡牌；每张卡既能拖去上阵，也能直接历练升级
+      const bodyX = mx + 16, bodyW = cw - 32;
+      const candHeadY = panelY + panelH + 8;
+      const chg = addTo(layer, scene.add.graphics());
+      chg.fillStyle(0x0a110b, 0.88); chg.fillRect(bodyX, candHeadY, bodyW, 24);
+      uiText(layer, bodyX + 8, candHeadY + 4, '候补卡库（' + candList.length + '）', { size: 12, color: STR.gold, serif: true, bold: true });
+      const cHint = uiText(layer, bodyX + 132, candHeadY + 5, '拖到上方出战位上阵/替换 · 出战卡拖到此处移出或与候补卡互换', {
+        size: 11, color: STR.muted, shadow: false
+      });
+      if (cHint.width > bodyW - 140) cHint.setCrop(0, 0, Math.max(80, bodyW - 140), 16);
+
+      upgStripLayout = {
+        panel: { x: panelX, y: panelY, w: panelW, h: panelH },
+        slots: slotRects,
+        candHead: { x: bodyX, y: candHeadY, w: bodyW, h: 24 }
+      };
+
+      const bodyY = candHeadY + 28;
+      const bodyH = Math.max(90, bodyBottom - 6 - bodyY);
       const blocks = [];
       if (!tEl('upgradeEmpty').hidden) {
         blocks.push({
@@ -6331,19 +7246,27 @@ select.auth-input option{background:#050806;color:#fff;}
             uiText(b, bw / 2, 50, (tEl('upgradeEmpty') || {}).textContent || '', { size: 13, color: '#b4a783', ox: 0.5, oy: 0.5, align: 'center', wrap: bw - 32 });
           }
         });
+      } else if (!candList.length) {
+        blocks.push({
+          h: 64, build: (b, bw) => {
+            const g = addTo(b, scene.add.graphics());
+            g.lineStyle(1, C.bronze, 0.4); g.strokeRoundedRect(0.5, 0.5, bw - 1, 54, 4);
+            uiText(b, bw / 2, 27, '候补区暂无卡牌：全部卡牌均已编入出战队伍。可拖动上方出战卡交换位置。', {
+              size: 12, color: STR.sub, ox: 0.5, oy: 0.5, align: 'center', wrap: bw - 24
+            });
+          }
+        });
       } else {
-        const list = ctUpgradeCardsList();
-        const selArr = ctCity.upgradeTeamSel || [];
         const padX = 4, colGap = 12;
         const availW = bodyW - padX * 2 - 6;
         const cols = Math.max(1, Math.floor((availW + colGap) / 236));
-        for (let i = 0; i < list.length; i += cols) {
-          const slice = list.slice(i, i + cols);
+        for (let i = 0; i < candList.length; i += cols) {
+          const slice = candList.slice(i, i + cols);
           blocks.push({
             h: 184,
             build: (b, bw) => {
               const wEach = (bw - (cols - 1) * colGap) / cols;
-              slice.forEach((item, k) => buildUpgradeCard(b, k * (wEach + colGap), 0, wEach, 180, item, selArr));
+              slice.forEach((item, k) => buildUpgradeCard(b, k * (wEach + colGap), 0, wEach, 180, item));
             }
           });
         }
@@ -6355,9 +7278,9 @@ select.auth-input option{background:#050806;color:#fff;}
 
       const stEl = tEl('upgradeStatus');
       const stT = uiText(layer, mx + 22, my + ch - 46, (stEl || {}).textContent || '', {
-        size: 12, color: (stEl && stEl.style.color) || STR.ok, wrap: cw - 250
+        size: 12, color: (stEl && stEl.style.color) || STR.ok, wrap: cw - 270
       });
-      stT.setCrop(0, 0, cw - 250, 38);
+      stT.setCrop(0, 0, cw - 270, 38);
       uiBtn(layer, mx + cw - 232, my + ch - 46, 96, 34, '前往寻访', { fontSize: 13, noSfx: true }, () => { clickDom('upgradeGoVisitBtn'); scene.markDirtyAllVisible(); });
       uiBtn(layer, mx + cw - 128, my + ch - 46, 106, 34, '离开校场', { fontSize: 13, noSfx: true }, close);
     }
@@ -6479,6 +7402,185 @@ select.auth-input option{background:#050806;color:#fff;}
         y += 54;
         return y;
       }, { backdropAlpha: 0.76, onBackdrop: close });
+    }
+
+    // ==================== F2. PVP 对局（城内风格重做） ====================
+    function pvpBoardSigString() {
+      const st = window.tt3kPvpState || null;
+      const g = st && st.pvpGame ? st.pvpGame : null;
+      const hands = g && g.hands ? JSON.stringify(g.hands) : '';
+      const board = g && Array.isArray(g.board) ? g.board.join(',') : '';
+      return [
+        (typeof ctIsPvpBoardOpen === 'function' && ctIsPvpBoardOpen()) ? 1 : 0,
+        st ? st.activePvpId || '' : '',
+        g ? (g.id || '') : '',
+        g ? (g.status || '') : '',
+        g ? (g.turn || '') : '',
+        g ? (g.move_no || '') : '',
+        g ? (g.result || '') : '',
+        g ? (g.winner || '') : '',
+        hands,
+        board,
+        pvpBoardSelCard || '',
+        pvpBoardBusy ? 1 : 0,
+        st ? (st.owner || '') : ''
+      ].join('¦');
+    }
+
+    function renderPvpBoard(scene, layer) {
+      layer.setVisible(true);
+      const st = window.tt3kPvpState || {};
+      const g = st.pvpGame || null;
+      const owner = String(st.owner || '').toLowerCase();
+      const gameId = String((g && (g.id || g.game_id)) || st.activePvpId || '');
+      const status = String((g && g.status) || (st.activePvpId ? 'active' : 'none'));
+      const creator = String((g && g.creator) || '').toLowerCase();
+      const opponent = String((g && g.opponent) || '').toLowerCase();
+      const myRole = owner && owner === creator ? 'creator' : (owner && owner === opponent ? 'opponent' : '');
+      const turnRole = String((g && g.turn) || '');
+      const myTurn = !!(myRole && status === 'active' && turnRole === myRole);
+      const hands = (g && g.hands && typeof g.hands === 'object') ? g.hands : {};
+      const myHandIds = (myRole && Array.isArray(hands[myRole])) ? hands[myRole].map(String) : [];
+      const oppRole = myRole === 'creator' ? 'opponent' : (myRole === 'opponent' ? 'creator' : '');
+      const oppHandCount = (oppRole && Array.isArray(hands[oppRole])) ? hands[oppRole].length : 0;
+      const board = Array.isArray(g && g.board) ? g.board.slice(0, 9) : [null,null,null,null,null,null,null,null,null];
+      while (board.length < 9) board.push(null);
+
+      const cardMap = new Map();
+      (Array.isArray(st.cards) ? st.cards : []).forEach(c => { if (c && c.id != null) cardMap.set(String(c.id), c.card || c); });
+
+      const title = gameId ? ('对局 #' + gameId) : '对局';
+      const turnText = !g ? '未读取到对局数据'
+        : status === 'waiting' ? '等待对手加入…（可把对局编号发给对手）'
+        : status === 'finished' ? ('已结束 · ' + (g.result || '') + (g.winner ? (' · 胜者 ' + shortAddrText(g.winner)) : ''))
+        : (myTurn ? '你的回合：先选手牌，再点空格落子' : ('等待对手出牌（当前回合：' + (turnRole || '?') + '）'));
+
+      modalShell(scene, layer, {
+        w: 980, h: 700, title: title,
+        sub: turnText,
+        onClose: () => { ctClosePvpBoard(); }
+      });
+
+      const W = scene.scale.gameSize.width;
+      const H = scene.scale.gameSize.height;
+      const cardW = Math.min(980, W - 24);
+      const cardH = Math.min(700, H - 24);
+      const mx = Math.round((W - cardW) / 2);
+      const my = Math.round((H - cardH) / 2);
+
+      // 对手信息条
+      uiText(layer, mx + 24, my + 74, '对手手牌：' + oppHandCount + ' 张', { size: 13, color: STR.sub });
+      uiText(layer, mx + cardW - 24, my + 74, myRole ? ('你是 ' + (myRole === 'creator' ? '先手/创建者' : '后手/加入者')) : '旁观/未识别身份', {
+        size: 12, color: STR.meta, ox: 1
+      });
+
+      // 棋盘 3x3
+      const gridW = 336, gridH = 420;
+      const cellW = 104, cellH = 132, gap = 12;
+      const gridX = mx + Math.round((cardW - gridW) / 2);
+      const gridY = my + 112;
+      const bg = addTo(layer, scene.add.graphics());
+      bg.fillStyle(0x0a120d, 0.92);
+      bg.fillRoundedRect(gridX - 12, gridY - 12, gridW + 24, gridH + 24, 8);
+      bg.lineStyle(1, C.bronze, 0.7);
+      bg.strokeRoundedRect(gridX - 11.5, gridY - 11.5, gridW + 23, gridH + 23, 8);
+
+      for (let i = 0; i < 9; i++) {
+        const row = Math.floor(i / 3), col = i % 3;
+        const x = gridX + col * (cellW + gap);
+        const y = gridY + row * (cellH + gap);
+        const cell = board[i];
+        const gCell = addTo(layer, scene.add.graphics());
+        gCell.fillStyle(0x121a14, 0.95);
+        gCell.fillRoundedRect(x, y, cellW, cellH, 5);
+        gCell.lineStyle(1, 0x6f5a35, 0.8);
+        gCell.strokeRoundedRect(x + 0.5, y + 0.5, cellW - 1, cellH - 1, 5);
+
+        if (cell && (cell.card_id || cell.cardId)) {
+          const cid = String(cell.card_id || cell.cardId);
+          const card = cardMap.get(cid) || { id: cid, name: '?', level: 1, stats: { u:'?',r:'?',d:'?',l:'?' } };
+          const ownerRole = String(cell.owner || '').toLowerCase();
+          const mine = ownerRole && ownerRole === myRole;
+          const border = mine ? 0x4a8fe7 : 0xd06a5a;
+          const panel = mine ? 0x14243a : 0x3a1a18;
+          addTo(layer, scene.add.rectangle(x + 4, y + 4, cellW - 8, cellH - 8, border, 1).setOrigin(0, 0));
+          const panelY = y + Math.floor(cellH * 0.24);
+          const panelH = Math.floor(cellH * 0.54);
+          addTo(layer, scene.add.rectangle(x + 8, panelY, cellW - 16, panelH, panel, 1).setOrigin(0, 0));
+          visitPortraitCover(scene, layer, { key: card.name, cn: (ctCardNameCn(card.name || '')) }, x + 8, panelY, cellW - 16, panelH);
+          uiText(layer, x + 6, y + 4, (ctCardNameCn(card.name || '?') || '?').slice(0, 4), { size: 10, color: '#fff', stroke: '#000', strokeThickness: 3 });
+          const s = card.stats || {};
+          const num = (v) => (v === undefined || v === null || v === '') ? '?' : (Number(v) >= 10 ? 'A' : String(v));
+          const ns = { size: 16, color: '#fff399', stroke: '#000', strokeThickness: 3 };
+          uiText(layer, x + cellW / 2, y + 1, num(s.u), { ...ns, ox: 0.5 });
+          uiText(layer, x + 2, y + cellH / 2, num(s.l), { ...ns, oy: 0.5 });
+          uiText(layer, x + cellW - 2, y + cellH / 2, num(s.r), { ...ns, ox: 1, oy: 0.5 });
+          uiText(layer, x + cellW / 2, y + cellH - 2, num(s.d), { ...ns, ox: 0.5, oy: 1 });
+          uiText(layer, x + 6, y + cellH - 16, 'Lv' + (card.level || 1), { size: 9, color: '#b0bcb0' });
+        } else {
+          const canDrop = myTurn && !!pvpBoardSelCard && !pvpBoardBusy;
+          uiText(layer, x + cellW / 2, y + cellH / 2, canDrop ? '落子' : String(i + 1), {
+            size: canDrop ? 16 : 14, color: canDrop ? STR.gold : STR.dim, ox: 0.5, oy: 0.5, serif: true
+          });
+          if (canDrop) {
+            const z = zoneHit(scene.add.zone(x + cellW / 2, y + cellH / 2, cellW, cellH), cellW, cellH, true);
+            layer.add(z);
+            z.on('pointerup', () => { ctPvpBoardMove(gameId, pvpBoardSelCard, i); });
+          }
+        }
+      }
+
+      // 我的手牌
+      uiText(layer, mx + 24, my + cardH - 182, '我的手牌（点击选中，再点棋盘空格）', { size: 13, color: STR.cream, serif: true, bold: true });
+      const handY = my + cardH - 160;
+      const handCardW = 96, handCardH = 128, handGap = 10;
+      const handStartX = mx + 24;
+      if (!myHandIds.length) {
+        uiText(layer, handStartX, handY + 40, status === 'waiting' ? '等待对手加入后发牌/开局…' : '无可用手牌信息（可能是观战或数据未同步）', { size: 12, color: STR.meta });
+      } else {
+        myHandIds.slice(0, 5).forEach((cid, idx) => {
+          const card = cardMap.get(cid) || { id: cid, name: '?', level: 1, stats: { u:'?',r:'?',d:'?',l:'?' } };
+          const x = handStartX + idx * (handCardW + handGap);
+          const y = handY;
+          const selected = String(pvpBoardSelCard || '') === String(cid);
+          const canPick = myTurn && !pvpBoardBusy;
+          const border = selected ? 0xf0d27a : 0x4a8fe7;
+          const g2 = addTo(layer, scene.add.graphics());
+          g2.fillStyle(selected ? 0x2a2414 : 0x0f1822, 0.96);
+          g2.fillRoundedRect(x, y, handCardW, handCardH, 5);
+          g2.lineStyle(selected ? 2 : 1, border, 1);
+          g2.strokeRoundedRect(x + 0.5, y + 0.5, handCardW - 1, handCardH - 1, 5);
+          addTo(layer, scene.add.rectangle(x + 8, y + 28, handCardW - 16, 66, 0x14243a, 1).setOrigin(0, 0));
+          visitPortraitCover(scene, layer, { key: card.name, cn: (ctCardNameCn(card.name || '')) }, x + 8, y + 28, handCardW - 16, 66);
+          uiText(layer, x + 5, y + 4, (ctCardNameCn(card.name || '?') || '?').slice(0, 4), { size: 10, color: '#fff', stroke: '#000', strokeThickness: 3 });
+          const s = card.stats || {};
+          const num = (v) => (v === undefined || v === null || v === '') ? '?' : (Number(v) >= 10 ? 'A' : String(v));
+          const ns = { size: 15, color: '#fff399', stroke: '#000', strokeThickness: 3 };
+          uiText(layer, x + handCardW / 2, y + 1, num(s.u), { ...ns, ox: 0.5 });
+          uiText(layer, x + 2, y + handCardH / 2, num(s.l), { ...ns, oy: 0.5 });
+          uiText(layer, x + handCardW - 2, y + handCardH / 2, num(s.r), { ...ns, ox: 1, oy: 0.5 });
+          uiText(layer, x + handCardW / 2, y + handCardH - 2, num(s.d), { ...ns, ox: 0.5, oy: 1 });
+          uiText(layer, x + 5, y + handCardH - 15, 'Lv' + (card.level || 1), { size: 9, color: '#b0bcb0' });
+          const z = zoneHit(scene.add.zone(x + handCardW / 2, y + handCardH / 2, handCardW, handCardH), handCardW, handCardH, canPick);
+          layer.add(z);
+          if (canPick) {
+            z.on('pointerup', () => {
+              pvpBoardSelCard = (String(pvpBoardSelCard || '') === String(cid)) ? null : String(cid);
+              if (uiSceneRef) uiSceneRef.markDirty('pvpBoard');
+            });
+          }
+        });
+      }
+
+      // 底部按钮
+      const by = my + cardH - 44;
+      uiBtn(layer, mx + cardW - 360, by, 96, 34, '刷新', { fontSize: 13, disabled: !!pvpBoardBusy, noSfx: true }, () => {
+        if (window.tt3kPvpActions && window.tt3kPvpActions.refresh) window.tt3kPvpActions.refresh();
+      });
+      uiBtn(layer, mx + cardW - 252, by, 120, 34, '强制结束', { fontSize: 13, disabled: !!pvpBoardBusy || !gameId || status === 'finished', noSfx: true }, () => {
+        ctPvpBoardClose(gameId);
+      });
+      uiBtn(layer, mx + cardW - 124, by, 100, 34, '关闭', { fontSize: 13, noSfx: true }, () => { ctClosePvpBoard(); });
     }
 
     // ==================== G. Mint 5 弹窗 ====================
@@ -6745,6 +7847,129 @@ select.auth-input option{background:#050806;color:#fff;}
       }, { backdropAlpha: 0.76, onBackdrop: () => { closeWalletQrFloat(true); scene.markDirtyAllVisible(); } });
     }
 
+    // ==================== 设定（音效、音量、语言、全屏 —— 唯一统一面板） ====================
+    function settingsSigString() {
+      return [
+        settingsModalOpen ? 1 : 0,
+        ctCity.soundOn ? 1 : 0,
+        Math.round(ctGetMasterVolume() * 100),
+        ctGetLang(),
+        ctIsFullscreen() ? 1 : 0
+      ].join('¦');
+    }
+
+    function renderSettings(scene, layer) {
+      const isEn = ctIsEnglish();
+      buildCenteredCard(scene, layer, 420, (c, cw) => {
+        const pad = 20, innerW = cw - pad * 2;
+        uiText(c, cw / 2, 20, ctT('设定', 'Settings'), { size: 24, color: STR.gold, serif: true, bold: true, ox: 0.5 });
+        uiBtn(c, cw - 46, 16, 30, 30, '×', { fontSize: 20, serif: true, noSfx: true }, () => {
+          safeSfx('click');
+          closeSettingsModal();
+        }).t.setY(15);
+
+        const boxY = 62, boxH = 340, rowStride = 86;
+        const g = scene.add.graphics();
+        g.fillStyle(0x060a07, 0.92); g.fillRoundedRect(pad, boxY, innerW, boxH, 4);
+        g.lineStyle(1, C.bronze, 0.65); g.strokeRoundedRect(pad + 0.5, boxY + 0.5, innerW - 1, boxH - 1, 4);
+        g.lineStyle(1, C.bronze, 0.35);
+        for (let i = 1; i < 4; i++) {
+          const ly = boxY + 12 + i * rowStride - 7;
+          g.lineBetween(pad + 14, ly, pad + innerW - 14, ly);
+        }
+        c.add(g);
+
+        const leftX = pad + 16;
+        const rightEdge = cw - pad - 16;
+
+        // 1) 音效 开启 / 关闭
+        const r1y = boxY + 12 + 0 * rowStride;
+        uiText(c, leftX, r1y + 2, ctT('音效', 'Sound'), { size: 16, color: STR.cream, serif: true, bold: true });
+        uiText(c, leftX, r1y + 30, ctCity.soundOn
+          ? ctT('已开启 · 界面点击与提示音', 'On · UI click & city sounds')
+          : ctT('已关闭 · 静音模式', 'Off · Muted'), { size: 11, color: STR.muted });
+
+        const tglW = 72, tglH = 32, tglGap = 10;
+        const tglX2 = rightEdge - tglW;
+        const tglX1 = tglX2 - tglW - tglGap;
+        uiBtn(c, tglX1, r1y + 12, tglW, tglH, ctT('开启', 'On'), {
+          fontSize: 14, variant: ctCity.soundOn ? 'gold' : 'dark', on: ctCity.soundOn, noSfx: true
+        }, () => { ctSetSoundOn(true); scene.markDirty('settings'); });
+        uiBtn(c, tglX2, r1y + 12, tglW, tglH, ctT('关闭', 'Off'), {
+          fontSize: 14, variant: !ctCity.soundOn ? 'gold' : 'dark', on: !ctCity.soundOn, noSfx: true
+        }, () => { safeSfx('click'); ctSetSoundOn(false); scene.markDirty('settings'); });
+
+        // 2) 音量 － / ＋
+        const r2y = boxY + 12 + 1 * rowStride;
+        const vol = ctGetMasterVolume();
+        uiText(c, leftX, r2y + 2, ctT('音量', 'Volume'), { size: 16, color: STR.cream, serif: true, bold: true });
+        uiText(c, leftX, r2y + 30, ctT('游戏与战场音量大小', 'Game & battle volume'), { size: 11, color: STR.muted });
+
+        const bwMinus = 36, bwPlus = 36, barW = 84;
+        const groupW = bwMinus + 8 + barW + 8 + bwPlus;
+        const gx = rightEdge - groupW;
+        const gy = r2y + 6;
+        uiBtn(c, gx, gy + 4, bwMinus, 32, '－', {
+          fontSize: 16, serif: false, disabled: vol <= 0.001, noSfx: true
+        }, () => {
+          ctSetMasterVolume(ctGetMasterVolume() - 0.1);
+          safeSfx('click');
+          scene.markDirty('settings');
+        });
+        uiText(c, gx + bwMinus + 8 + barW / 2, gy + 12, Math.round(vol * 100) + '%', {
+          size: 14, color: STR.gold, bold: true, ox: 0.5, oy: 0.5
+        });
+        uiProgressBar(c, gx + bwMinus + 8, gy + 31, barW, 6, vol, 0x1c241b, C.gold);
+        uiBtn(c, gx + bwMinus + 8 + barW + 8, gy + 4, bwPlus, 32, '＋', {
+          fontSize: 15, serif: false, disabled: vol >= 0.999, noSfx: true
+        }, () => {
+          ctSetMasterVolume(ctGetMasterVolume() + 0.1);
+          safeSfx('click');
+          scene.markDirty('settings');
+        });
+
+        // 3) 语言 中文 / English（沿用 tt3k_lang / saveLang，并同步战场文案）
+        const r3y = boxY + 12 + 2 * rowStride;
+        uiText(c, leftX, r3y + 2, ctT('语言', 'Language'), { size: 16, color: STR.cream, serif: true, bold: true });
+        uiText(c, leftX, r3y + 30, ctT('界面与战场显示语言', 'UI & battle language'), { size: 11, color: STR.muted });
+
+        const enW = 86, zhW = 72;
+        const enX = rightEdge - enW, zhX = enX - tglGap - zhW;
+        uiBtn(c, zhX, r3y + 12, zhW, tglH, '中文', {
+          fontSize: 14, variant: !isEn ? 'gold' : 'dark', on: !isEn, noSfx: true
+        }, () => { safeSfx('click'); ctSetLang('zh'); scene.markDirty('settings'); });
+        uiBtn(c, enX, r3y + 12, enW, tglH, 'English', {
+          fontSize: 14, variant: isEn ? 'gold' : 'dark', on: isEn, noSfx: true
+        }, () => { safeSfx('click'); ctSetLang('en'); scene.markDirty('settings'); });
+
+        // 4) 全屏 进入全屏 / 退出全屏
+        const r4y = boxY + 12 + 3 * rowStride;
+        const fsOn = ctIsFullscreen();
+        uiText(c, leftX, r4y + 2, ctT('全屏', 'Fullscreen'), { size: 16, color: STR.cream, serif: true, bold: true });
+        uiText(c, leftX, r4y + 30, fsOn
+          ? ctT('当前：全屏模式', 'Mode: Fullscreen')
+          : ctT('当前：窗口模式', 'Mode: Windowed'), { size: 11, color: STR.muted });
+
+        const fsW = 132;
+        uiBtn(c, rightEdge - fsW, r4y + 12, fsW, tglH, fsOn ? ctT('退出全屏', 'Exit Fullscreen') : ctT('进入全屏', 'Enter Fullscreen'), {
+          fontSize: isEn ? 12 : 13, variant: fsOn ? 'gold' : 'dark', on: fsOn, noSfx: true
+        }, () => {
+          safeSfx('click');
+          ctToggleFullscreen();
+          closeSettingsModal();
+        });
+
+        uiBtn(c, pad, boxY + boxH + 16, innerW, 40, ctT('关闭', 'Close'), { fontSize: 15, noSfx: true }, () => {
+          safeSfx('click');
+          closeSettingsModal();
+        });
+        return boxY + boxH + 16 + 54;
+      }, {
+        backdropAlpha: 0.68,
+        onBackdrop: () => { closeSettingsModal(); }
+      });
+    }
+
     function renderToast(scene, layer) {
       const el = tEl('cityToast');
       const show = el && el.classList.contains('show') && !!el.textContent;
@@ -6805,48 +8030,8 @@ select.auth-input option{background:#050806;color:#fff;}
       }
     }
 
-    // ==================== 战场内嵌「返回城内」「账号」按钮 ====================
-    function syncPvpSceneButtons(uiScene) {
-      let pvpGame = window.__tt3kPvpPhaserGame || window.__tt3kPvpGameInst || null;
-      if (pvpGame && pvpGame.__tt3kUiLayer) pvpGame = null;
-      if (!pvpGame || !pvpGame.scene) return;
-      let pvpScene = null;
-      try { pvpScene = pvpGame.scene.getScene('PvpScene'); } catch (e) { pvpScene = null; }
-      if (!pvpScene || !pvpScene.sys) return;
-      const active = (typeof pvpScene.sys.isActive === 'function') ? pvpScene.sys.isActive() : true;
-
-      let mount = uiScene.__pvpBtnMount;
-      const rootDead = mount && (!mount.root || !mount.root.scene || mount.root.scene !== pvpScene);
-      if (!mount || rootDead) {
-        if (mount && mount.root && mount.root.scene) { try { mount.root.destroy(); } catch (e) {} }
-        uiScene.__pvpBtnMount = null;
-        if (!active) return;
-        try {
-          const gw = pvpScene.scale && pvpScene.scale.gameSize ? pvpScene.scale.gameSize.width : 1000;
-          const root = pvpScene.add.container(0, 0).setDepth(290);
-          const w1 = 112, w2 = 76, gap = 10, h = 32;
-          const groupX = Math.round(gw / 2 - (w1 + gap + w2) / 2);
-          const b1 = uiBtn(root, groupX, 12, w1, h, '返回城内', { variant: 'gold', fontSize: 14, bold: true }, () => {
-            clickDom('cityReturnBtn');
-            uiScene.markDirtyAllVisible();
-            setTimeout(() => { try { uiScene.syncDomChrome(); uiScene.syncAll(true); } catch (e) {} }, 20);
-          });
-          const b2 = uiBtn(root, groupX + w1 + gap, 12, w2, h, '账号', { fontSize: 14 }, () => {
-            clickDom('cityAccountBtn');
-            uiScene.markDirtyAllVisible();
-            setTimeout(() => { try { uiScene.syncDomChrome(); uiScene.syncAll(true); } catch (e) {} }, 20);
-          });
-          mount = { root, b1, b2, scene: pvpScene };
-          uiScene.__pvpBtnMount = mount;
-        } catch (e) { return; }
-      }
-
-      let show = false;
-      try {
-        show = !!(active && gameStarted && !ctIsCityVisible() && ctAuthAddr() && tEl('authOverlay').hidden);
-      } catch (e) { show = false; }
-      if (mount.root.visible !== show) mount.root.setVisible(show);
-    }
+    // 旧战场（pvp.js）已移除
+    function syncPvpSceneButtons() {}
 
     // ==================== 场景主控制器 ====================
     function clearLayerContent(layer) {
@@ -6905,6 +8090,8 @@ select.auth-input option{background:#050806;color:#fff;}
           invite: mk('invite'),
           mint: mk('mint'),
           wallet: mk('wallet'),
+          settings: mk('settings'),
+          pvpBoard: mk('pvpBoard'),
           toast: mk('toast')
         };
         this.bgLayer = this.layersMap.bg;
@@ -6916,6 +8103,8 @@ select.auth-input option{background:#050806;color:#fff;}
         this.inviteLayer = this.layersMap.invite;
         this.mintLayer = this.layersMap.mint;
         this.walletLayer = this.layersMap.wallet;
+        this.settingsLayer = this.layersMap.settings;
+        this.pvpBoardLayer = this.layersMap.pvpBoard;
         this.toastLayer = this.layersMap.toast;
 
         this.scale.on('resize', () => {
@@ -6926,7 +8115,7 @@ select.auth-input option{background:#050806;color:#fff;}
 
         // 鼠标滚轮滚动列表：只在最高层可见且指针位于视口内的滚动区生效
         this.input.on('wheel', (pointer, gameObjects, deltaX, deltaY) => {
-          const order = ['toast', 'wallet', 'mint', 'invite', 'pvp', 'upgrade', 'visit', 'auth', 'city'];
+          const order = ['toast', 'pvpBoard', 'settings', 'wallet', 'mint', 'invite', 'pvp', 'upgrade', 'visit', 'auth', 'city'];
           for (const key of order) {
             const layer = this.layersMap[key];
             if (!layer || !layer.visible) continue;
@@ -6946,6 +8135,12 @@ select.auth-input option{background:#050806;color:#fff;}
           }
         });
 
+        // 松开鼠标时完成升级窗口内的编队拖拽（兜底逻辑在 updateUpgradeDragFrame 中每帧检查 p.isDown）
+        this.input.on('pointerup', (p) => {
+          if (!upgDrag) return;
+          try { finishUpgradeDrag(this, p.x, p.y); } catch (e) {}
+        });
+
         this.syncAll(true);
         this.syncDomChrome();
         syncPvpSceneButtons(this);
@@ -6957,7 +8152,7 @@ select.auth-input option{background:#050806;color:#fff;}
       markDirty(key) { this.__force[key] = true; }
 
       markDirtyAllVisible() {
-        ['city', 'auth', 'visit', 'upgrade', 'pvp', 'invite', 'mint', 'wallet', 'toast'].forEach(k => { this.__force[k] = true; });
+        ['city', 'auth', 'visit', 'upgrade', 'pvp', 'invite', 'mint', 'wallet', 'settings', 'pvpBoard', 'toast'].forEach(k => { this.__force[k] = true; });
       }
 
       syncOne(key, layer, open, sig, renderFn) {
@@ -7017,6 +8212,9 @@ select.auth-input option{background:#050806;color:#fff;}
         this.syncOne('mint', m.mint, mintOpen, mintSigString(), () => renderMintModal(this, m.mint));
         const walletOpen = isWalletFloatShown();
         this.syncOne('wallet', m.wallet, walletOpen, walletSigString(), () => renderWallet(this, m.wallet));
+        this.syncOne('settings', m.settings, settingsModalOpen, settingsModalOpen ? settingsSigString() : '', () => renderSettings(this, m.settings));
+        const pvpBoardOpen = (typeof ctIsPvpBoardOpen === 'function' && ctIsPvpBoardOpen());
+        this.syncOne('pvpBoard', m.pvpBoard, pvpBoardOpen, pvpBoardOpen ? pvpBoardSigString() : '', () => renderPvpBoard(this, m.pvpBoard));
         this.syncOne('toast', m.toast, true, toastSigString(), () => renderToast(this, m.toast));
 
         // 当输入框所在弹窗重建后，若仍处于聚焦态立即重新定位代理 input
@@ -7093,7 +8291,7 @@ select.auth-input option{background:#050806;color:#fff;}
           !tEl('cityScreen').hidden || !tEl('authOverlay').hidden ||
           !tEl('visitModal').hidden || !tEl('upgradeModal').hidden ||
           !tEl('pvpModal').hidden || !tEl('pvpInviteModal').hidden || !tEl('mintModal').hidden ||
-          isWalletFloatShown()
+          isWalletFloatShown() || settingsModalOpen || (typeof ctIsPvpBoardOpen === 'function' && ctIsPvpBoardOpen())
         );
         const pe = capture ? 'auto' : 'none';
         if (uiHost.style.pointerEvents !== pe) uiHost.style.pointerEvents = pe;
@@ -7144,6 +8342,11 @@ select.auth-input option{background:#050806;color:#fff;}
         if (this.__tick % 3 === 0) {
           try { this.syncDomChrome(); } catch (e) {}
           try { syncPvpSceneButtons(this); } catch (e) {}
+        }
+
+        // 升级窗口拖拽编队：放在 syncAll 之后更新，避免重建层导致残影闪烁一帧
+        if (upgDrag || this.upgradeLayer.visible) {
+          try { updateUpgradeDragFrame(this); } catch (e) {}
         }
       }
     }

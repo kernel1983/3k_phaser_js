@@ -57,11 +57,440 @@ select.auth-input option{background:#050806;color:#fff;}
 .wallet-addr-actions{display:inline-flex;gap:6px;margin-left:8px;vertical-align:middle;}
 .wallet-mini-btn{padding:2px 9px;border:1px solid #5f6a5f;border-radius:4px;background:#080808;color:#d6ddd6;font-size:11px;line-height:1.6;cursor:pointer;white-space:nowrap;}
 .wallet-mini-btn:hover{border-color:#e8c766;color:#ffe9a8;}
+
+/* ===== 大航海4 风格 · 城市主界面 ===== */
+:root{
+  --ct-serif:"STKaiti","KaiTi","Kaiti SC","BiauKai","Songti SC","SimSun",serif;
+  --ct-sans:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+  --ct-gold:#f0d27a;
+  --ct-gold-bright:#ffe9a8;
+  --ct-gold-dim:#b89c58;
+  --ct-bronze:#7c663c;
+  --ct-bronze-dim:#4f4228;
+  --ct-ink:rgba(10,15,11,.88);
+  --ct-ink-deep:rgba(6,10,8,.94);
+  --ct-seal:#b8372c;
+  --ct-jade:#8fd3a8;
+}
+#cityScreen{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;color:#ece6d5;font-family:var(--ct-sans);background:#070b08;overflow:hidden;user-select:none;}
+#cityScreen[hidden]{display:none!important;}
+.city-bg-layer{position:absolute;inset:-2%;background-position:center center;background-size:cover;background-repeat:no-repeat;opacity:0;transition:opacity .75s ease;transform:scale(1.03);will-change:opacity,transform;}
+.city-bg-layer.show{opacity:1;transform:scale(1);}
+#cityVignette{position:absolute;inset:0;pointer-events:none;background:
+  radial-gradient(ellipse at 50% 42%, rgba(8,12,9,.08) 0%, rgba(8,12,9,.32) 52%, rgba(5,8,6,.78) 100%),
+  linear-gradient(180deg, rgba(5,8,6,.86) 0%, rgba(5,8,6,.18) 16%, rgba(5,8,6,.06) 42%, rgba(5,8,6,.36) 74%, rgba(5,8,6,.88) 100%);}
+#cityScreen > .city-top-bar,#cityScreen > .city-main{position:relative;z-index:2;}
+
+/* 顶部横栏 */
+.city-top-bar{display:flex;align-items:center;gap:14px;padding:10px 20px 9px;background:linear-gradient(180deg,rgba(8,11,9,.97) 0%,rgba(15,20,15,.92) 78%,rgba(26,22,12,.9) 100%);border-bottom:1px solid var(--ct-bronze);box-shadow:0 6px 24px rgba(0,0,0,.55), inset 0 -1px 0 rgba(240,210,122,.18);min-height:66px;box-sizing:border-box;flex-shrink:0;}
+.ct-brand{display:flex;flex-direction:column;line-height:1.05;margin-right:8px;padding-right:16px;border-right:1px solid rgba(184,156,88,.32);}
+.ct-brand-name{font-family:var(--ct-serif);font-size:27px;font-weight:700;letter-spacing:4px;color:var(--ct-gold);text-shadow:0 2px 10px rgba(0,0,0,.8),0 0 18px rgba(240,210,122,.22);}
+.ct-brand-sub{font-size:10px;letter-spacing:3px;color:#9d906d;margin-top:4px;}
+.ct-facilities{display:flex;align-items:center;gap:12px;}
+.ct-facility{position:relative;display:flex;align-items:center;gap:10px;min-width:132px;padding:8px 20px 8px 14px;border:1px solid var(--ct-bronze);border-radius:3px;background:linear-gradient(180deg,rgba(32,28,18,.95) 0%,rgba(12,16,12,.96) 100%);color:#efe3c0;cursor:pointer;font-family:var(--ct-serif);transition:transform .15s,border-color .2s,box-shadow .2s;text-align:left;box-shadow:inset 0 1px 0 rgba(255,232,160,.12),0 4px 12px rgba(0,0,0,.4);}
+.ct-facility::before,.ct-facility::after{content:"";position:absolute;width:5px;height:5px;border-color:var(--ct-gold);border-style:solid;pointer-events:none;}
+.ct-facility::before{top:2px;left:2px;border-width:1px 0 0 1px;}
+.ct-facility::after{bottom:2px;right:2px;border-width:0 1px 1px 0;}
+.ct-facility:hover{border-color:var(--ct-gold);transform:translateY(-1px);box-shadow:0 0 18px rgba(232,199,102,.28),0 6px 16px rgba(0,0,0,.5);}
+.ct-facility:active{transform:translateY(1px);}
+.ct-facility-icon{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:2px;border:1px solid rgba(184,55,44,.85);background:linear-gradient(145deg,#a82d23,#7c1d16);color:#ffe9c4;font-size:22px;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,.6);box-shadow:inset 0 0 0 2px rgba(255,210,160,.16);flex-shrink:0;}
+.ct-facility-icon.jade{border-color:#3f7d59;background:linear-gradient(145deg,#2b5e41,#173a27);}
+.ct-facility-text{display:flex;flex-direction:column;}
+.ct-facility-name{font-size:22px;letter-spacing:4px;color:var(--ct-gold);line-height:1.1;}
+.ct-facility-desc{font-family:var(--ct-sans);font-size:10px;letter-spacing:1px;color:#a99b78;margin-top:3px;}
+.ct-top-spacer{flex:1;}
+.ct-top-meta{display:flex;align-items:center;gap:10px;font-size:12px;color:#cfc4a4;}
+.ct-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid rgba(124,102,60,.6);border-radius:3px;background:rgba(8,12,9,.72);white-space:nowrap;}
+.ct-pill .dot{width:6px;height:6px;border-radius:50%;background:#8fd3a8;box-shadow:0 0 6px rgba(143,211,168,.8);}
+.ct-pill.gas{color:var(--ct-gold);font-variant-numeric:tabular-nums;}
+.ct-top-btn{padding:7px 13px;border:1px solid var(--ct-bronze);border-radius:3px;background:rgba(10,14,10,.9);color:#ece0be;font-size:12px;font-family:var(--ct-sans);cursor:pointer;white-space:nowrap;transition:border-color .15s,color .15s,background .15s;}
+.ct-top-btn:hover{border-color:var(--ct-gold);color:var(--ct-gold-bright);background:rgba(34,30,16,.92);}
+
+/* 主区域三栏 */
+.city-main{flex:1;min-height:0;display:grid;grid-template-columns:clamp(248px,21vw,308px) minmax(0,1fr) clamp(248px,21vw,308px);gap:16px;padding:16px 20px 16px;}
+.city-panel{position:relative;display:flex;flex-direction:column;min-height:0;padding:14px 14px 12px;border:1px solid rgba(124,102,60,.78);border-radius:3px;background:linear-gradient(180deg,rgba(12,18,13,.9) 0%,rgba(7,11,8,.88) 100%);box-shadow:0 12px 34px rgba(0,0,0,.55),inset 0 0 0 1px rgba(240,210,122,.06),inset 0 0 28px rgba(0,0,0,.35);backdrop-filter:blur(4px);overflow:hidden;}
+.city-panel::before{content:"";position:absolute;inset:4px;border:1px solid rgba(184,156,88,.18);pointer-events:none;}
+.ct-panel-head{position:relative;text-align:center;padding:2px 0 12px;margin-bottom:10px;border-bottom:1px solid rgba(184,156,88,.28);flex-shrink:0;}
+.ct-panel-title{font-family:var(--ct-serif);font-size:26px;font-weight:700;letter-spacing:10px;color:var(--ct-gold);text-shadow:0 2px 8px rgba(0,0,0,.8);margin-left:10px;}
+.ct-panel-sub{margin-top:4px;font-size:11px;letter-spacing:2px;color:#a39573;}
+.ct-panel-body{position:relative;flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#6b5a36 rgba(0,0,0,.25);padding-right:2px;}
+.ct-panel-body::-webkit-scrollbar{width:5px;}
+.ct-panel-body::-webkit-scrollbar-thumb{background:#6b5a36;border-radius:3px;}
+
+/* 左：切磋 */
+.ct-pvp-banner{padding:10px 11px;border:1px solid rgba(124,102,60,.55);border-radius:3px;background:linear-gradient(135deg,rgba(28,24,14,.8),rgba(12,16,12,.85));margin-bottom:12px;}
+.ct-pvp-banner.active{border-color:rgba(232,199,102,.75);background:linear-gradient(135deg,rgba(52,36,14,.85),rgba(18,20,12,.9));box-shadow:0 0 16px rgba(232,199,102,.14);}
+.ct-pvp-state-title{font-family:var(--ct-serif);font-size:17px;color:var(--ct-gold);letter-spacing:2px;}
+.ct-pvp-state-sub{font-size:11px;color:#bdb297;margin-top:4px;line-height:1.55;word-break:break-all;}
+.ct-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;box-sizing:border-box;margin-top:8px;padding:10px 12px;border:1px solid #6f603d;border-radius:3px;background:linear-gradient(180deg,#171b15 0%,#0a0d0a 100%);color:#f0e6c8;font-family:var(--ct-serif);font-size:17px;letter-spacing:4px;cursor:pointer;transition:border-color .15s,color .15s,box-shadow .15s,transform .1s;position:relative;}
+.ct-btn:hover:not(:disabled){border-color:var(--ct-gold);color:var(--ct-gold-bright);box-shadow:0 0 14px rgba(232,199,102,.2);}
+.ct-btn:active:not(:disabled){transform:translateY(1px);}
+.ct-btn:disabled{opacity:.45;cursor:not-allowed;}
+.ct-btn.primary{background:linear-gradient(180deg,#3b2c13 0%,#1e160a 100%);border-color:#b8933e;color:var(--ct-gold-bright);box-shadow:inset 0 1px 0 rgba(255,233,168,.2),0 4px 14px rgba(0,0,0,.4);}
+.ct-btn.primary:hover:not(:disabled){box-shadow:0 0 20px rgba(240,210,122,.35);}
+.ct-btn.danger{border-color:#7a352d;color:#f2b6a8;}
+.ct-btn.danger:hover:not(:disabled){border-color:#ff9d8f;color:#ffd2c8;box-shadow:0 0 14px rgba(255,100,80,.2);}
+.ct-btn.small{font-size:13px;letter-spacing:1px;padding:6px 9px;margin-top:0;width:auto;font-family:var(--ct-sans);}
+.ct-section-label{display:flex;align-items:center;justify-content:space-between;margin:14px 0 8px;font-size:12px;color:#c7b68a;letter-spacing:2px;}
+.ct-section-label::before{content:"";flex:0 0 10px;height:1px;background:rgba(184,156,88,.4);margin-right:6px;}
+.ct-section-label span{white-space:nowrap;}
+.ct-section-label::after{content:"";flex:1;height:1px;background:rgba(184,156,88,.25);margin-left:8px;}
+.ct-team-row{display:flex;align-items:center;gap:9px;padding:6px 7px;margin-bottom:5px;border:1px solid rgba(124,102,60,.35);border-radius:3px;background:rgba(16,22,16,.72);transition:border-color .15s,background .15s;}
+.ct-team-row:hover{border-color:rgba(232,199,102,.6);background:rgba(28,30,18,.8);}
+.ct-team-row.empty{justify-content:center;color:#776c50;font-size:12px;border-style:dashed;padding:9px 7px;background:rgba(10,14,10,.4);}
+.ct-mini-portrait{width:44px;height:44px;border:1px solid rgba(184,156,88,.55);border-radius:2px;background-color:#050806;background-image:url('char_atlas.png');background-repeat:no-repeat;flex-shrink:0;box-shadow:0 2px 6px rgba(0,0,0,.5);}
+.ct-team-info{flex:1;min-width:0;}
+.ct-team-name{font-size:13px;color:#f2e7c9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.ct-team-name em{font-style:normal;font-size:10px;color:var(--ct-gold);margin-left:5px;}
+.ct-team-stats{font-size:11px;color:#a9a08a;margin-top:3px;letter-spacing:.5px;font-variant-numeric:tabular-nums;}
+.ct-left-note{margin-top:auto;padding-top:10px;font-size:11px;color:#9b8f70;line-height:1.6;text-align:center;min-height:18px;}
+.ct-left-note.bad{color:#ff9e91;}
+
+/* 中：当前城市 */
+#cityCenter{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-width:0;min-height:0;pointer-events:none;padding:4px 0 0;}
+#cityCenter > *{pointer-events:auto;}
+.ct-city-plaque{position:relative;display:flex;align-items:center;gap:14px;padding:14px 30px 13px 24px;background:linear-gradient(180deg,rgba(10,14,10,.84) 0%,rgba(14,18,13,.74) 100%);border:1px solid rgba(184,156,88,.7);border-radius:2px;box-shadow:0 10px 32px rgba(0,0,0,.5),inset 0 0 0 3px rgba(8,12,9,.7),inset 0 0 0 4px rgba(184,156,88,.25);backdrop-filter:blur(3px);margin-top:4px;max-width:100%;}
+.ct-seal{display:flex;align-items:center;justify-content:center;width:46px;min-height:46px;padding:4px;box-sizing:border-box;border:2px solid #d45143;border-radius:3px;background:linear-gradient(145deg,rgba(168,45,35,.92),rgba(118,24,18,.94));color:#ffe8d2;font-family:var(--ct-serif);font-size:15px;font-weight:700;line-height:1.1;text-align:center;writing-mode:vertical-rl;letter-spacing:2px;text-shadow:0 1px 2px rgba(0,0,0,.5);box-shadow:inset 0 0 0 2px rgba(255,220,190,.14);flex-shrink:0;}
+.ct-city-name{font-family:var(--ct-serif);font-size:44px;font-weight:700;letter-spacing:12px;color:var(--ct-gold-bright);line-height:1.1;text-shadow:0 3px 14px rgba(0,0,0,.85),0 0 24px rgba(240,210,122,.25);margin-right:-12px;white-space:nowrap;}
+.ct-city-sub{margin-top:6px;font-size:12px;letter-spacing:2px;color:#d2c39b;text-shadow:0 1px 4px #000;}
+
+.ct-unsettled{width:min(640px,100%);box-sizing:border-box;padding:18px 20px;border:1px solid rgba(184,156,88,.72);border-radius:4px;background:rgba(9,14,10,.88);box-shadow:0 14px 40px rgba(0,0,0,.6);backdrop-filter:blur(5px);text-align:center;}
+.ct-unsettled-title{font-family:var(--ct-serif);font-size:24px;color:var(--ct-gold);letter-spacing:5px;margin-bottom:6px;}
+.ct-unsettled-sub{font-size:12px;color:#b8ab88;margin-bottom:14px;line-height:1.6;}
+.ct-init-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
+.ct-init-card{position:relative;height:150px;border:1px solid rgba(124,102,60,.85);border-radius:4px;overflow:hidden;cursor:pointer;background-size:cover;background-position:center;color:#fff;font-family:var(--ct-serif);transition:transform .2s,border-color .2s,box-shadow .2s;display:flex;flex-direction:column;justify-content:flex-end;padding:0;text-align:center;}
+.ct-init-card::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.08) 20%,rgba(6,10,8,.88) 85%);transition:background .2s;}
+.ct-init-card:hover{transform:translateY(-3px);border-color:var(--ct-gold);box-shadow:0 8px 24px rgba(0,0,0,.6),0 0 18px rgba(232,199,102,.3);}
+.ct-init-card:disabled{opacity:.55;cursor:not-allowed;transform:none;}
+.ct-init-card-name{position:relative;font-size:26px;letter-spacing:5px;color:var(--ct-gold-bright);text-shadow:0 2px 8px #000;padding-bottom:2px;}
+.ct-init-card-sub{position:relative;font-family:var(--ct-sans);font-size:11px;color:#d8cba6;letter-spacing:1px;padding-bottom:10px;text-shadow:0 1px 4px #000;}
+
+.ct-bottom-center{width:100%;display:flex;flex-direction:column;align-items:center;gap:10px;}
+.ct-travel-banner{width:min(560px,100%);box-sizing:border-box;padding:12px 18px 13px;border:1px solid rgba(232,199,102,.75);border-radius:4px;background:linear-gradient(180deg,rgba(26,22,11,.92),rgba(10,14,10,.93));box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 22px rgba(232,199,102,.14);}
+.ct-travel-title{font-family:var(--ct-serif);font-size:19px;color:var(--ct-gold);letter-spacing:2px;text-align:center;}
+.ct-travel-bar-wrap{position:relative;margin:12px 2px 8px;height:10px;border-radius:5px;background:#050806;border:1px solid #5d4d2b;}
+.ct-travel-bar{height:100%;width:0%;border-radius:4px;background:linear-gradient(90deg,#8c6b24,#f0d27a,#ffe9a8);background-size:200% 100%;animation:ctShimmer 2.4s linear infinite;transition:width .6s linear;}
+.ct-travel-marker{position:absolute;top:-15px;left:0%;transform:translateX(-50%);font-size:20px;line-height:1;filter:drop-shadow(0 2px 4px #000);transition:left .6s linear;pointer-events:none;}
+.ct-travel-text{font-size:11px;color:#d5c8a3;text-align:center;font-variant-numeric:tabular-nums;}
+@keyframes ctShimmer{0%{background-position:0% 0;}100%{background-position:200% 0;}}
+
+.ct-scene-spots{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;}
+.ct-scene-spot{position:relative;padding:9px 22px;border:1px solid rgba(184,156,88,.62);border-radius:3px;background:linear-gradient(180deg,rgba(18,22,16,.82),rgba(8,12,9,.88));color:#efe2bc;font-family:var(--ct-serif);font-size:18px;letter-spacing:3px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.45);backdrop-filter:blur(3px);transition:all .18s;}
+.ct-scene-spot small{display:block;font-family:var(--ct-sans);font-size:10px;letter-spacing:1px;color:#b5a680;margin-top:2px;text-align:center;}
+.ct-scene-spot:hover{border-color:var(--ct-gold);color:var(--ct-gold-bright);transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.55),0 0 20px rgba(232,199,102,.28);}
+.ct-city-lore{max-width:min(680px,100%);padding:7px 16px;border-radius:3px;background:rgba(6,10,8,.72);border:1px solid rgba(124,102,60,.35);font-size:12px;color:#d6c9a3;letter-spacing:1px;text-align:center;line-height:1.6;backdrop-filter:blur(2px);}
+
+/* 右：云游 */
+.ct-loc-now{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;margin-bottom:8px;border:1px solid rgba(124,102,60,.42);border-radius:3px;background:rgba(18,24,17,.75);font-size:12px;color:#d8cba6;}
+.ct-loc-now b{font-family:var(--ct-serif);font-size:16px;color:var(--ct-gold);letter-spacing:2px;font-weight:700;}
+.ct-compass{position:relative;width:168px;height:168px;margin:6px auto 10px;border-radius:50%;background:radial-gradient(circle,rgba(24,30,21,.92) 0%,rgba(10,15,11,.95) 70%,rgba(6,9,7,.98) 100%);border:1px solid rgba(184,156,88,.7);box-shadow:inset 0 0 0 4px rgba(8,12,9,.8),inset 0 0 0 5px rgba(124,102,60,.4),0 6px 18px rgba(0,0,0,.45);flex-shrink:0;}
+.ct-compass::before{content:"";position:absolute;inset:22px;border-radius:50%;border:1px dashed rgba(184,156,88,.25);pointer-events:none;}
+.ct-compass::after{content:"游";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-family:var(--ct-serif);font-size:22px;color:rgba(184,156,88,.45);pointer-events:none;}
+.ct-compass-cardinal{position:absolute;font-family:var(--ct-serif);font-size:13px;color:var(--ct-gold);opacity:.85;transform:translate(-50%,-50%);pointer-events:none;text-shadow:0 1px 3px #000;}
+.ct-compass-node{position:absolute;transform:translate(-50%,-50%);padding:3px 7px;border:1px solid rgba(184,156,88,.7);border-radius:3px;background:rgba(16,22,15,.94);color:#ffe9a8;font-size:11px;font-family:var(--ct-sans);cursor:pointer;white-space:nowrap;z-index:2;box-shadow:0 3px 8px rgba(0,0,0,.6);transition:background .15s,border-color .15s,box-shadow .15s;}
+.ct-compass-node:hover:not(:disabled){border-color:var(--ct-gold-bright);background:#2a2412;box-shadow:0 0 12px rgba(240,210,122,.45);z-index:5;}
+.ct-compass-node:disabled{opacity:.5;cursor:not-allowed;}
+.ct-dest-btn{display:flex;align-items:center;justify-content:space-between;width:100%;box-sizing:border-box;margin-bottom:7px;padding:10px 11px;border:1px solid rgba(124,102,60,.6);border-radius:3px;background:linear-gradient(90deg,rgba(24,26,17,.86),rgba(11,16,11,.86));color:#efe5c6;cursor:pointer;text-align:left;transition:border-color .15s,background .15s,transform .15s;}
+.ct-dest-btn:hover:not(:disabled){border-color:var(--ct-gold);background:linear-gradient(90deg,rgba(48,38,18,.9),rgba(20,24,14,.9));transform:translateX(-2px);}
+.ct-dest-btn:disabled{opacity:.5;cursor:not-allowed;}
+.ct-dest-left{display:flex;align-items:center;gap:9px;min-width:0;}
+.ct-dest-dir{display:inline-flex;align-items:center;justify-content:center;min-width:32px;height:28px;padding:0 5px;box-sizing:border-box;border:1px solid rgba(184,156,88,.55);border-radius:2px;background:rgba(10,14,10,.8);color:var(--ct-gold);font-family:var(--ct-serif);font-size:14px;letter-spacing:1px;flex-shrink:0;}
+.ct-dest-name{font-family:var(--ct-serif);font-size:19px;letter-spacing:2px;color:#f4ead0;white-space:nowrap;}
+.ct-dest-sub{display:block;font-size:10px;color:#a99c79;margin-top:2px;letter-spacing:.5px;}
+.ct-dest-arrow{font-family:var(--ct-serif);font-size:18px;color:var(--ct-gold-dim);}
+.ct-dest-btn:hover:not(:disabled) .ct-dest-arrow{color:var(--ct-gold-bright);}
+.ct-empty-note{padding:10px 8px;font-size:12px;color:#b4a783;line-height:1.7;text-align:center;border:1px dashed rgba(124,102,60,.35);border-radius:3px;margin-top:4px;}
+.ct-right-foot{margin-top:10px;font-size:11px;color:#a99c79;line-height:1.55;text-align:center;min-height:16px;word-break:break-word;}
+.ct-right-foot.bad{color:#ff9e91;}
+.ct-right-progress{height:5px;border-radius:3px;background:#050806;border:1px solid rgba(124,102,60,.5);overflow:hidden;margin-bottom:10px;}
+.ct-right-progress > div{height:100%;width:0%;background:linear-gradient(90deg,#8c6b24,#f0d27a);transition:width .6s linear;}
+
+/* 寻访 / 升级 游戏弹窗 */
+.city-modal{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:rgba(3,6,4,.76);backdrop-filter:blur(4px);color:#ece6d5;font-family:var(--ct-sans);}
+.city-modal[hidden]{display:none!important;}
+.city-modal-card{display:flex;flex-direction:column;width:min(900px,calc(100vw - 36px));max-height:calc(100vh - 48px);box-sizing:border-box;border:1px solid rgba(184,156,88,.85);border-radius:4px;background:linear-gradient(180deg,#101810 0%,#090e0a 100%);box-shadow:0 20px 60px rgba(0,0,0,.78),inset 0 0 0 4px rgba(8,12,9,.9),inset 0 0 0 5px rgba(124,102,60,.32);overflow:hidden;position:relative;}
+.cm-head{display:flex;align-items:center;justify-content:space-between;padding:16px 22px 13px;border-bottom:1px solid rgba(124,102,60,.5);background:linear-gradient(90deg,rgba(40,32,16,.45),rgba(14,20,14,.2),rgba(40,32,16,.45));flex-shrink:0;}
+.cm-title-wrap{display:flex;align-items:baseline;gap:14px;}
+.cm-title{font-family:var(--ct-serif);font-size:28px;font-weight:700;letter-spacing:6px;color:var(--ct-gold);text-shadow:0 2px 10px rgba(0,0,0,.7);margin:0;}
+.cm-sub{font-size:12px;color:#b9ac8a;letter-spacing:1px;}
+.cm-close-x{width:34px;height:34px;border:1px solid rgba(124,102,60,.7);border-radius:3px;background:rgba(8,12,9,.85);color:#d8caa2;font-size:20px;line-height:1;cursor:pointer;}
+.cm-close-x:hover{border-color:var(--ct-gold);color:var(--ct-gold-bright);}
+.cm-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 22px;border-bottom:1px solid rgba(124,102,60,.3);background:rgba(8,12,9,.55);flex-wrap:wrap;flex-shrink:0;}
+.cm-toolbar-info{font-size:12px;color:#cfc2a0;letter-spacing:.5px;line-height:1.5;}
+.cm-toolbar-info b{color:var(--ct-gold);font-weight:600;}
+.cm-toolbar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.cm-btn{padding:6px 13px;border:1px solid #6f5d37;border-radius:3px;background:linear-gradient(180deg,#1c1f17,#0c100c);color:#f0e4c2;font-size:12px;font-family:var(--ct-sans);cursor:pointer;transition:border-color .15s,color .15s,box-shadow .15s;white-space:nowrap;}
+.cm-btn:hover:not(:disabled){border-color:var(--ct-gold);color:var(--ct-gold-bright);box-shadow:0 0 10px rgba(232,199,102,.2);}
+.cm-btn:disabled{opacity:.45;cursor:not-allowed;}
+.cm-btn.gold{border-color:#b8933e;background:linear-gradient(180deg,#3d2e14,#1e160a);color:var(--ct-gold-bright);}
+.cm-body{flex:1;min-height:0;overflow-y:auto;padding:16px 22px 18px;scrollbar-width:thin;scrollbar-color:#6b5a36 rgba(0,0,0,.25);}
+.cm-body::-webkit-scrollbar{width:6px;}
+.cm-body::-webkit-scrollbar-thumb{background:#6b5a36;border-radius:3px;}
+.cm-foot{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 22px;border-top:1px solid rgba(124,102,60,.45);background:rgba(6,10,7,.85);flex-shrink:0;}
+.cm-status{flex:1;font-size:12px;line-height:1.55;color:#a8d8a8;word-break:break-word;}
+.cm-status.bad{color:#ff9e91;}
+.cm-foot-btns{display:flex;gap:8px;flex-shrink:0;}
+
+.cm-section-title{display:flex;align-items:center;gap:10px;margin:4px 0 12px;font-family:var(--ct-serif);font-size:18px;color:var(--ct-gold);letter-spacing:3px;}
+.cm-section-title::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(184,156,88,.5),transparent);}
+.cm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(192px,1fr));gap:12px;margin-bottom:18px;}
+.cm-card{position:relative;display:flex;flex-direction:column;padding:11px 11px 10px;border:1px solid rgba(124,102,60,.6);border-radius:4px;background:linear-gradient(180deg,rgba(24,30,20,.92),rgba(10,14,10,.95));transition:border-color .18s,box-shadow .18s,transform .18s;}
+.cm-card:hover{border-color:rgba(232,199,102,.8);box-shadow:0 6px 20px rgba(0,0,0,.45);}
+.cm-card.local-hero{border-color:rgba(232,199,102,.85);box-shadow:inset 0 0 0 1px rgba(232,199,102,.25);}
+.cm-card.locked{opacity:.62;filter:saturate(.55);}
+.cm-card.flash{animation:ctGoldFlash 1.3s ease;}
+@keyframes ctGoldFlash{0%{box-shadow:0 0 0 rgba(255,233,168,0);}25%{box-shadow:0 0 38px rgba(255,233,168,.95),inset 0 0 24px rgba(255,233,168,.45);border-color:#fff3c4;}100%{box-shadow:0 0 0 rgba(255,233,168,0);}}
+.cm-tag-local{position:absolute;top:-1px;right:-1px;padding:2px 7px;border-radius:0 4px 0 5px;background:linear-gradient(145deg,#b8372c,#84221a);color:#ffe9d2;font-size:10px;letter-spacing:1px;border-left:1px solid rgba(255,220,190,.4);border-bottom:1px solid rgba(255,220,190,.4);}
+.cm-card-top{display:flex;gap:10px;align-items:center;}
+.cm-portrait{width:58px;height:58px;border:1px solid rgba(184,156,88,.65);border-radius:3px;background-color:#060a07;background-image:url('char_atlas.png');background-repeat:no-repeat;flex-shrink:0;box-shadow:0 3px 10px rgba(0,0,0,.5);}
+.cm-card-name{font-family:var(--ct-serif);font-size:19px;color:#f5e9c8;letter-spacing:1px;}
+.cm-card-meta{font-size:11px;color:#a99c7c;margin-top:3px;}
+.cm-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:10px 0 8px;text-align:center;font-size:12px;color:#f0d27a;font-variant-numeric:tabular-nums;}
+.cm-stats div{padding:3px 0;background:rgba(6,10,7,.6);border:1px solid rgba(124,102,60,.25);border-radius:2px;}
+.cm-stats small{display:block;font-size:9px;color:#9c9072;margin-bottom:1px;}
+.cm-next-stats{font-size:11px;color:#8fd3a8;text-align:center;margin:-2px 0 8px;min-height:15px;}
+.cm-exp-line{display:flex;justify-content:space-between;font-size:11px;color:#c9bc9a;font-variant-numeric:tabular-nums;margin-bottom:4px;}
+.cm-exp-bar{height:5px;border-radius:3px;background:#050806;border:1px solid rgba(124,102,60,.4);overflow:hidden;margin-bottom:10px;}
+.cm-exp-bar > div{height:100%;width:0%;background:linear-gradient(90deg,#2c6b45,#8fd3a8);transition:width .3s;}
+.cm-card-actions{display:flex;gap:6px;margin-top:auto;}
+.cm-card-actions .cm-btn{flex:1;text-align:center;padding:7px 6px;}
+.cm-card-actions .cm-btn.team-toggle{flex:0 0 auto;padding:7px 9px;}
+.cm-card-actions .cm-btn.team-toggle.on{border-color:var(--ct-gold);background:#332814;color:var(--ct-gold-bright);}
+
+/* 回城按钮 & 城市 Toast */
+#cityReturnBtn{position:fixed;z-index:60;padding:8px 13px;border:1px solid rgba(184,156,88,.9);border-radius:4px;background:rgba(12,16,11,.9);color:#f0d27a;font:14px "STKaiti","KaiTi","Microsoft YaHei",serif;letter-spacing:2px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.5);white-space:nowrap;}
+#cityReturnBtn:hover{border-color:#ffe9a8;color:#ffe9a8;}
+#cityReturnBtn[hidden]{display:none;}
+#cityToast{position:fixed;top:82px;left:50%;transform:translate(-50%,-12px);z-index:10003;max-width:min(560px,calc(100vw - 32px));box-sizing:border-box;padding:10px 20px;border:1px solid rgba(232,199,102,.85);border-radius:4px;background:linear-gradient(180deg,rgba(30,25,12,.96),rgba(12,16,10,.96));color:#ffe9a8;font-family:var(--ct-serif);font-size:17px;letter-spacing:2px;text-align:center;box-shadow:0 10px 32px rgba(0,0,0,.65),0 0 20px rgba(232,199,102,.2);opacity:0;pointer-events:none;transition:opacity .25s ease,transform .25s ease;}
+#cityToast.show{opacity:1;transform:translate(-50%,0);}
+#cityToast.bad{border-color:rgba(255,130,110,.85);color:#ffb4a8;background:linear-gradient(180deg,rgba(42,16,12,.96),rgba(16,8,6,.96));}
+
+@media (max-width:1080px){
+  .city-main{grid-template-columns:228px minmax(0,1fr) 228px;gap:10px;padding:10px;}
+  .ct-facility{min-width:108px;padding:7px 12px 7px 9px;}
+  .ct-facility-desc{display:none;}
+  .ct-brand-sub{display:none;}
+  .ct-pill.gas{display:none;}
+  .ct-city-name{font-size:36px;}
+}
+@media (max-width:820px){
+  .city-main{grid-template-columns:190px minmax(0,1fr) 190px;}
+  .ct-brand{display:none;}
+  .ct-top-pill-loc{display:none;}
+  .ct-compass{display:none;}
+  .ct-city-sub{display:none;}
+}
+
+[hidden]{display:none!important;}
+#cityAmbience{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1;}
+.ct-mote{position:absolute;border-radius:50%;background:radial-gradient(circle,rgba(255,230,150,.85) 0%,rgba(255,210,110,.25) 55%,rgba(255,210,110,0) 100%);pointer-events:none;animation:ctMoteFloat linear infinite;opacity:0;}
+@keyframes ctMoteFloat{0%{transform:translate3d(0,0,0) scale(.7);opacity:0;}15%{opacity:.65;}75%{opacity:.45;}100%{transform:translate3d(28px,-110px,0) scale(1.15);opacity:0;}}
+
+.cm-filter-tab.active{border-color:var(--ct-gold);background:linear-gradient(180deg,#3d2e14,#1e160a);color:var(--ct-gold-bright);box-shadow:0 0 10px rgba(232,199,102,.25);}
+.cm-search-input{width:220px;max-width:100%;padding:6px 10px;font-size:12px;background:#060a07;border-color:#6f5d37;color:#f2e7c9;}
+.cm-badge-ready,.cm-badge-off,.cm-badge-wait{display:inline-block;padding:1px 7px;border-radius:10px;font-size:10px;line-height:1.6;border:1px solid transparent;}
+.cm-badge-ready{color:#9ef0b8;background:rgba(34,88,52,.38);border-color:rgba(120,220,150,.5);}
+.cm-badge-off{color:#9a947f;background:rgba(30,30,26,.6);border-color:rgba(120,112,90,.4);}
+.cm-badge-wait{color:#ffe09a;background:rgba(92,68,18,.35);border-color:rgba(210,170,70,.45);}
+.cm-btn.breakthrough{border-color:#ffe9a8;box-shadow:0 0 14px rgba(255,233,168,.5);animation:ctBreakPulse 1.4s ease-in-out infinite;}
+@keyframes ctBreakPulse{0%,100%{box-shadow:0 0 8px rgba(255,233,168,.35);}50%{box-shadow:0 0 22px rgba(255,233,168,.8);}}
+.ct-team-row.clickable{cursor:pointer;}
 </style>
 </head>
 <body>
 <div id="game"></div>
 <button id="vsAccountBtn" type="button" hidden>登录/账号</button>
+<button id="cityReturnBtn" type="button" hidden>返回城内</button>
+
+<div id="cityScreen" hidden>
+  <div id="cityBgA" class="city-bg-layer"></div>
+  <div id="cityBgB" class="city-bg-layer"></div>
+  <div id="cityVignette"></div>
+  <div id="cityAmbience"></div>
+
+  <header class="city-top-bar">
+    <div class="ct-brand">
+      <div class="ct-brand-name">三国九州</div>
+      <div class="ct-brand-sub">九州风土 · 城里主界面</div>
+    </div>
+    <div class="ct-facilities">
+      <button id="cityVisitBtn" class="ct-facility" type="button" title="寻访本城及四方武将（铸造链上卡牌）">
+        <span class="ct-facility-icon">访</span>
+        <span class="ct-facility-text">
+          <span class="ct-facility-name">寻访</span>
+          <span class="ct-facility-desc">招募武将 · 铸造新卡</span>
+        </span>
+      </button>
+      <button id="cityUpgradeBtn" class="ct-facility" type="button" title="历练升级与队伍编成">
+        <span class="ct-facility-icon jade">升</span>
+        <span class="ct-facility-text">
+          <span class="ct-facility-name">升级</span>
+          <span class="ct-facility-desc">历练突破 · 队伍编成</span>
+        </span>
+      </button>
+    </div>
+    <div class="ct-top-spacer"></div>
+    <div class="ct-top-meta">
+      <span class="ct-pill ct-top-pill-loc" id="cityTopLoc">所在：--</span>
+      <span class="ct-pill"><span class="dot"></span><span id="cityTopNet">Local</span></span>
+      <span class="ct-pill gas" id="cityTopGas">Gas -- ETH</span>
+      <button id="citySoundBtn" class="ct-top-btn" type="button" title="切换界面音效">音效：开</button>
+      <button id="cityAccountBtn" class="ct-top-btn" type="button" title="账号、钱包二维码与网络设置">账号</button>
+    </div>
+  </header>
+
+  <main class="city-main">
+    <aside class="city-panel" id="cityLeftPanel">
+      <div class="ct-panel-head">
+        <div class="ct-panel-title">切磋</div>
+        <div class="ct-panel-sub">演武竞技 · 一较高下</div>
+      </div>
+      <div class="ct-panel-body">
+        <div id="cityPvpBanner" class="ct-pvp-banner">
+          <div id="cityPvpTitle" class="ct-pvp-state-title">演武空闲</div>
+          <div id="cityPvpSub" class="ct-pvp-state-sub">厉兵秣马，静候一战。</div>
+        </div>
+        <button id="cityChallengeBtn" class="ct-btn" type="button">发起挑战</button>
+        <button id="cityJoinBtn" class="ct-btn" type="button">加入对战</button>
+        <button id="cityEnterPvpBtn" class="ct-btn primary" type="button">进入战场</button>
+        <div class="ct-section-label"><span>出战队伍 · 拖拽编队在战场</span></div>
+        <div id="cityTeamList"></div>
+        <div id="cityOtherCount" style="font-size:11px;color:#9b8f70;text-align:right;margin-top:6px;"></div>
+      </div>
+      <div id="cityLeftNote" class="ct-left-note">点击「进入战场」可拖拽调整队伍与链上出牌</div>
+    </aside>
+
+    <section id="cityCenter">
+      <div class="ct-city-plaque">
+        <div id="citySeal" class="ct-seal">九州</div>
+        <div>
+          <div id="cityTitle" class="ct-city-name">未定行止</div>
+          <div id="citySubTitle" class="ct-city-sub">正在读取行止…</div>
+        </div>
+      </div>
+
+      <div id="cityUnsettledCard" class="ct-unsettled" hidden>
+        <div class="ct-unsettled-title">择一城而定居</div>
+        <div class="ct-unsettled-sub">新客初至九州，尚无落足之地。请选择一座初始城市开启云游（链上记录，仅可设定一次）。</div>
+        <div class="ct-init-cards" id="cityInitCards"></div>
+      </div>
+
+      <div class="ct-bottom-center">
+        <div id="cityTravelBanner" class="ct-travel-banner" hidden>
+          <div id="cityTravelTitle" class="ct-travel-title">云游途中</div>
+          <div class="ct-travel-bar-wrap">
+            <div id="cityTravelBar" class="ct-travel-bar"></div>
+            <div id="cityTravelMarker" class="ct-travel-marker">⛵</div>
+          </div>
+          <div id="cityTravelText" class="ct-travel-text"></div>
+        </div>
+        <div class="ct-scene-spots">
+          <button class="ct-scene-spot" id="citySpotVisit" type="button">酒馆 · 寻访<small>寻访四方豪杰</small></button>
+          <button class="ct-scene-spot" id="citySpotPvp" type="button">校场 · 切磋<small>发起或加入对战</small></button>
+          <button class="ct-scene-spot" id="citySpotUpgrade" type="button">演武 · 升级<small>历练突破与编队</small></button>
+        </div>
+        <div id="cityLoreLine" class="ct-city-lore">九州辽阔，择一城定居后可向邻城云游。</div>
+      </div>
+    </section>
+
+    <aside class="city-panel" id="cityRightPanel">
+      <div class="ct-panel-head" style="position:relative;">
+        <div class="ct-panel-title">云游</div>
+        <div class="ct-panel-sub">行遍九州 · 拜访名山大川</div>
+        <button id="cityLocRefreshBtn" class="wallet-mini-btn" type="button" title="重新读取位置与邻城" style="position:absolute;right:2px;top:6px;padding:3px 8px;">刷新</button>
+      </div>
+      <div class="ct-panel-body">
+        <div class="ct-loc-now"><span>当前所在</span><b id="cityLocNow">读取中…</b></div>
+        <div id="cityRightProgress" class="ct-right-progress" hidden><div id="cityRightProgressFill"></div></div>
+        <div id="cityCompass" class="ct-compass" hidden>
+          <span class="ct-compass-cardinal" style="left:50%;top:11px;">北</span>
+          <span class="ct-compass-cardinal" style="left:calc(100% - 11px);top:50%;">东</span>
+          <span class="ct-compass-cardinal" style="left:50%;top:calc(100% - 11px);">南</span>
+          <span class="ct-compass-cardinal" style="left:11px;top:50%;">西</span>
+          <div id="cityCompassNodes" style="position:absolute;inset:0;"></div>
+        </div>
+        <div id="cityDestTitle" class="ct-section-label" style="margin-top:6px;"><span>可去之地</span></div>
+        <div id="cityDestList"></div>
+      </div>
+      <div id="cityRightStatus" class="ct-right-foot"></div>
+    </aside>
+  </main>
+</div>
+
+<div id="cityToast" role="status" aria-live="polite"></div>
+
+<div id="visitModal" class="city-modal" hidden>
+  <div class="city-modal-card">
+    <div class="cm-head">
+      <div class="cm-title-wrap">
+        <h2 class="cm-title">寻访</h2>
+        <span class="cm-sub">四海寻访，广纳贤才 · 寻访即铸造武将卡（card3k_mint）</span>
+      </div>
+      <button id="visitCloseX" class="cm-close-x" type="button" title="关闭">×</button>
+    </div>
+    <div class="cm-toolbar">
+      <div class="cm-toolbar-info" id="visitCityLine">当前所在：--</div>
+      <div class="cm-toolbar-actions">
+        <button id="visitRefreshBtn" class="cm-btn" type="button">刷新可寻访</button>
+        <button id="visitOpenMint5Btn" class="cm-btn gold" type="button">五连招募（选 5 张入队）</button>
+      </div>
+    </div>
+    <div class="cm-toolbar" style="gap:10px;padding:8px 22px;">
+      <div class="cm-toolbar-actions">
+        <button type="button" class="cm-btn cm-filter-tab active" data-vfilter="priority">推荐寻访</button>
+        <button type="button" class="cm-btn cm-filter-tab" data-vfilter="mintable">可寻访</button>
+        <button type="button" class="cm-btn cm-filter-tab" data-vfilter="local">本城人物</button>
+        <button type="button" class="cm-btn cm-filter-tab" data-vfilter="all">全部名录</button>
+      </div>
+      <input id="visitSearchInput" class="auth-input cm-search-input" type="text" placeholder="搜索武将名 / 拼音…" autocomplete="off" spellcheck="false" />
+    </div>
+    <div class="cm-body" id="visitBody">
+      <div class="cm-section-title" id="visitMintableTitle">可寻访武将（链上开放铸造）</div>
+      <div class="cm-grid" id="visitMintableGrid"></div>
+      <div id="visitLoreSection" hidden>
+        <div class="cm-section-title">本城传闻人物（链上暂未开放寻访）</div>
+        <div class="cm-grid" id="visitLoreGrid"></div>
+      </div>
+    </div>
+    <div class="cm-foot">
+      <div id="visitStatus" class="cm-status"></div>
+      <div class="cm-foot-btns">
+        <button id="visitCloseBtn" class="cm-btn" type="button">离开酒馆</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="upgradeModal" class="city-modal" hidden>
+  <div class="city-modal-card">
+    <div class="cm-head">
+      <div class="cm-title-wrap">
+        <h2 class="cm-title">升级</h2>
+        <span class="cm-sub">历练突破 · 凝练 PoW 经验（每次消耗 1 点卡牌经验，凝满即升一级）</span>
+      </div>
+      <button id="upgradeCloseX" class="cm-close-x" type="button" title="关闭">×</button>
+    </div>
+    <div class="cm-toolbar">
+      <div class="cm-toolbar-info" id="upgradeTeamLine">出战队伍：<b id="upgradeTeamCount">0 / 5</b> 张（点亮卡片「队伍」标记调整，保存后上链）</div>
+      <div class="cm-toolbar-actions">
+        <button id="upgradeRefreshBtn" class="cm-btn" type="button">刷新卡牌</button>
+        <button id="upgradeDragTeamBtn" class="cm-btn" type="button">战场拖拽编队</button>
+        <button id="upgradeSaveTeamBtn" class="cm-btn gold" type="button">保存队伍</button>
+      </div>
+    </div>
+    <div class="cm-body" id="upgradeBody">
+      <div id="upgradeGrid" class="cm-grid" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr));"></div>
+      <div id="upgradeEmpty" class="ct-empty-note" hidden>尚未拥有卡牌。可前往「寻访」招募武将，或点击「五连招募」一次铸造 5 张。</div>
+    </div>
+    <div class="cm-foot">
+      <div id="upgradeStatus" class="cm-status"></div>
+      <div class="cm-foot-btns">
+        <button id="upgradeGoVisitBtn" class="cm-btn" type="button">前往寻访</button>
+        <button id="upgradeCloseBtn" class="cm-btn" type="button">离开校场</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <div id="authOverlay" class="auth-overlay">
   <div class="auth-card">
@@ -103,7 +532,8 @@ select.auth-input option{background:#050806;color:#fff;}
         <div class="auth-info-row"><span class="auth-info-label">当前 PVP：</span><span id="stateActivePvp" class="auth-info-value"></span></div>
         <div class="auth-info-row"><span class="auth-info-label">链上卡牌：</span><span id="stateCards" class="auth-info-value"></span></div>
       </div>
-      <button id="enterGameBtn" class="auth-btn" type="button">进入游戏</button>
+      <button id="enterGameBtn" class="auth-btn" type="button">进入战场</button>
+      <button id="cityViewBtn" class="auth-btn secondary" type="button">城内主界面</button>
       <button id="logoutBtn" class="auth-btn secondary" type="button">退出登录</button>
     </div>
 
@@ -513,15 +943,19 @@ select.auth-input option{background:#050806;color:#fff;}
     if (!vsAccountBtn) return;
     const auth = window.tt3kAuth;
     const addr = auth ? (auth.address || auth.wallet || '') : '';
-    const show = !!(gameStarted && addr);
+    const cs = document.getElementById('cityScreen');
+    const cityVisible = !!(cs && !cs.hidden);
+    const show = !!(gameStarted && addr && !cityVisible);
     vsAccountBtn.hidden = !show;
-    if (!show) return;
-    const lidx = auth.mode === 'local' ? localIndexForAddress(addr) : -1;
-    vsAccountBtn.textContent = (lidx >= 0 ? ('账号 #' + lidx + ' ') : '账号 ') + shortAddrText(addr);
-    positionAccountBtn();
+    if (show) {
+      const lidx = auth.mode === 'local' ? localIndexForAddress(addr) : -1;
+      vsAccountBtn.textContent = (lidx >= 0 ? ('账号 #' + lidx + ' ') : '账号 ') + shortAddrText(addr);
+      positionAccountBtn();
+    }
+    if (window.tt3kSyncCityReturnBtn) window.tt3kSyncCityReturnBtn();
   }
   function syncEnterGameBtn(){
-    if (enterGameBtn) enterGameBtn.textContent = gameStarted ? '返回游戏' : '进入游戏';
+    if (enterGameBtn) enterGameBtn.textContent = gameStarted ? '返回战场' : '进入战场';
   }
   function syncNetworkUI() {
     const net = selectedNetwork();
@@ -541,9 +975,34 @@ select.auth-input option{background:#050806;color:#fff;}
     try { localStorage.setItem('tt3k_network', selectedNetworkId()); } catch(e){}
     magic = null;
     activeSig = '';
-    syncNetworkUI();
-    subEl.textContent = selectedNetworkId() === 'local' ? 'Local 测试账号登录' : 'Google 登录';
+    const wasCityVisible = !!(window.tt3kIsCityVisible && window.tt3kIsCityVisible());
+    const overlayWasHidden = overlay.hidden;
     const net = selectedNetwork();
+    resetOnchainState();
+    if (window.tt3kCityResetContext) window.tt3kCityResetContext();
+    if (window.tt3kAuth) window.tt3kAuth.network = net;
+    if (window.tt3kHideCityForAuth) window.tt3kHideCityForAuth();
+    syncNetworkUI();
+    subEl.textContent = net.id === 'local' ? 'Local 测试账号登录' : 'Google 登录';
+    if (window.tt3kAuth && (window.tt3kAuth.address || window.tt3kAuth.wallet)) {
+      if (net.unavailable) {
+        overlay.hidden = false;
+        showLoggedInView(userEmailEl.textContent, String(window.tt3kAuth.address || window.tt3kAuth.wallet), '');
+        setStatus('Mainnet 当前不可用（not available）。请选择 Local 或 Testnet。', true);
+      } else if (wasCityVisible) {
+        if (window.tt3kShowCityHub) window.tt3kShowCityHub({ silentSound: true });
+        if (window.tt3kCityToast) window.tt3kCityToast('已切换网络至 ' + (net.id === 'local' ? 'Local (127.0.0.1:8545)' : 'Base Sepolia 测试网'), false, 2600);
+      } else if (overlayWasHidden && gameStarted) {
+        updateAccountBtn();
+        if (window.tt3kSyncCityReturnBtn) window.tt3kSyncCityReturnBtn();
+      } else {
+        overlay.hidden = false;
+        showLoggedInView(userEmailEl.textContent, String(window.tt3kAuth.address || window.tt3kAuth.wallet), '');
+        setStatus('', false);
+      }
+      refreshGasRow(true).catch(() => {});
+      return;
+    }
     if (net.unavailable) setStatus('Mainnet 当前不可用（not available）。请选择 Local 或 Testnet。', true);
     else if (net.id === 'local') setStatus('Local 模式：选择测试地址后可直接进入（无需 Google 登录）。', false);
     else setStatus('', false);
@@ -808,6 +1267,7 @@ select.auth-input option{background:#050806;color:#fff;}
   function showLoginView(message, bad){
     if (window.tt3kHideWalletFloat) window.tt3kHideWalletFloat();
     closeWalletQrFloat(false);
+    if (window.tt3kHideCityForAuth) window.tt3kHideCityForAuth();
     overlay.hidden = false;
     if (!window.tt3kAuth || !(window.tt3kAuth.address || window.tt3kAuth.wallet)) resetOnchainState();
     subEl.textContent = selectedNetworkId() === 'local' ? 'Local 测试账号登录' : 'Google 登录';
@@ -949,6 +1409,9 @@ select.auth-input option{background:#050806;color:#fff;}
     if (stateCardsEl) stateCardsEl.textContent = '';
     if (mintModal) mintModal.hidden = true;
     mintAutoSuppressOwner = '';
+    if (window.tt3kCityResetContext) {
+      try { window.tt3kCityResetContext(); } catch (e) {}
+    }
   }
   function hasNoCards(state){
     if (!state) return true;
@@ -970,10 +1433,16 @@ select.auth-input option{background:#050806;color:#fff;}
     const keyPrefix = (net && net.stateKeyPrefix) || '';
     const fullPrefix = (keyPrefix && String(prefix).indexOf(keyPrefix) !== 0) ? (keyPrefix + prefix) : String(prefix);
     const url = base + '/api/get_latest_state?prefix=' + encodeURIComponent(fullPrefix);
-    const resp = await fetch(url, { cache: 'no-store' });
-    if (!resp.ok) throw new Error('HTTP ' + resp.status);
-    const json = await resp.json();
-    return json && json.result !== undefined ? json.result : null;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => { try { ctrl.abort(); } catch(e){} }, 8000);
+    try {
+      const resp = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const json = await resp.json();
+      return json && json.result !== undefined ? json.result : null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
   function formatOnchainCard(entry, index){
     const id = entry && entry.id !== undefined ? entry.id : String(index + 1);
@@ -1041,6 +1510,7 @@ select.auth-input option{background:#050806;color:#fff;}
   }
   async function loadOnchainState(address, options){
     const opts = options || {};
+    const netAtStart = selectedNetworkId();
     const base = indexerBase();
     if (!base) {
       if (!opts.silent) setStatus('当前网络未配置 INDEXER（/api/get_latest_state）。', true);
@@ -1103,8 +1573,7 @@ select.auth-input option{background:#050806;color:#fff;}
     }
     const teamSet = new Set(team);
     const othersSet = new Set(others);
-    const cards = [];
-    for (const id of ids) {
+    const cards = await Promise.all(ids.map(async (id) => {
       let card = null;
       try {
         card = await fetchLatestState('card3k-card:' + id, base);
@@ -1112,8 +1581,11 @@ select.auth-input option{background:#050806;color:#fff;}
         card = null;
       }
       const group = teamSet.has(id) ? 'team' : (othersSet.has(id) ? 'others' : 'extra');
-      cards.push({ id, group, card });
-    }
+      return { id, group, card };
+    }));
+    if (selectedNetworkId() !== netAtStart) return null;
+    const curAuth = window.tt3kAuth;
+    if (!curAuth || String(curAuth.address || curAuth.wallet || '').toLowerCase() !== owner) return null;
     const state = { owner, rpcUrl: (selectedNetwork() && selectedNetwork().rpcUrl) || '', indexerUrl: base, player, team, others, ids, cards, activePvpId, pvpGame };
     window.tt3kPvpState = state;
     if (window.tt3kAuth) {
@@ -1126,6 +1598,9 @@ select.auth-input option{background:#050806;color:#fff;}
       window.tt3kAuth.pvpGame = pvpGame;
     }
     renderOnchainState(state);
+    if (window.tt3kCityOnState) {
+      try { window.tt3kCityOnState(state); } catch (e) {}
+    }
     return state;
   }
   async function refreshOnchainStateForAuth(options){
@@ -1260,15 +1735,33 @@ select.auth-input option{background:#050806;color:#fff;}
   async function enterActivePvp(message){
     const st = await refreshOnchainStateForAuth({ silent: true });
     if (st && st.activePvpId) {
+      if (window.tt3kHideCityForAuth) window.tt3kHideCityForAuth();
+      closePvpModal();
       if (message) window.tt3kPvpNotice = message.replace('#ID#', String(st.activePvpId));
-      if (window.tt3kPvpReload) window.tt3kPvpReload();
-      else startGame();
+      if (gameStarted && window.tt3kPvpReload) {
+        window.tt3kPvpReload();
+        overlay.hidden = true;
+        updateAccountBtn();
+        if (window.tt3kSyncCityReturnBtn) window.tt3kSyncCityReturnBtn();
+      } else {
+        startGame();
+      }
+    }
+    return st;
+  }
+  function ensurePvpStateForModal(){
+    const st = window.tt3kPvpState;
+    const auth = window.tt3kAuth;
+    const curOwner = String((auth && (auth.address || auth.wallet)) || '').toLowerCase();
+    if (!st || String(st.owner || '').toLowerCase() !== curOwner) {
+      throw new Error(indexerBase()
+        ? (selectedNetworkId() === 'local' ? '尚未读取到当前账号的链上卡牌（请确认本地 8545 节点已启动并已在「升级」页刷新）。' : '尚未读取到当前账号的链上卡牌，请稍后或刷新重试。')
+        : '当前网络未配置索引器，无法读取链上状态。');
     }
     return st;
   }
   async function pvpNew(opponent){
-    const st = window.tt3kPvpState;
-    if (!st) throw new Error('请先加载链上状态。');
+    const st = ensurePvpStateForModal();
     if (st.activePvpId) throw new Error('你已在 PVP #' + st.activePvpId + ' 中。');
     const cards = pickAutoCards(st, 5);
     const args = [cards];
@@ -1283,8 +1776,7 @@ select.auth-input option{background:#050806;color:#fff;}
     return res;
   }
   async function pvpJoin(gameId){
-    const st = window.tt3kPvpState;
-    if (!st) throw new Error('请先加载链上状态。');
+    const st = ensurePvpStateForModal();
     if (st.activePvpId) throw new Error('你已在 PVP #' + st.activePvpId + ' 中。');
     const gid = String(gameId || '').trim();
     if (!/^\d+$/.test(gid)) throw new Error('对局编号必须是数字。');
@@ -1466,10 +1958,12 @@ select.auth-input option{background:#050806;color:#fff;}
   }
 
   function startGame(){
+    if (window.tt3kHideCityForAuth) window.tt3kHideCityForAuth();
     if (window.tt3kRefreshWalletHuds) window.tt3kRefreshWalletHuds();
     overlay.hidden = true;
     updateAccountBtn();
     if (gameStarted) {
+      if (window.tt3kSyncCityReturnBtn) window.tt3kSyncCityReturnBtn();
       if (window.tt3kPvpActions && window.tt3kPvpActions.refresh) {
         Promise.resolve(window.tt3kPvpActions.refresh()).then(() => maybeAutoOpenMint()).catch(()=>{});
       } else {
@@ -1482,6 +1976,7 @@ select.auth-input option{background:#050806;color:#fff;}
     syncEnterGameBtn();
     startPvpPolling();
     positionAccountBtn();
+    if (window.tt3kSyncCityReturnBtn) window.tt3kSyncCityReturnBtn();
     const kickoffAutoMint = () => {
       maybeAutoOpenMint();
       refreshOnchainStateForAuth({ silent: true }).then(() => maybeAutoOpenMint()).catch(()=>{});
@@ -1489,12 +1984,21 @@ select.auth-input option{background:#050806;color:#fff;}
     if (!document.querySelector('script[src="pvp.js"]')) {
       const s = document.createElement('script');
       s.src = 'pvp.js';
-      s.onload = () => { updateAccountBtn(); positionAccountBtn(); kickoffAutoMint(); };
+      s.onload = () => {
+        updateAccountBtn(); positionAccountBtn();
+        if (window.tt3kSyncCityReturnBtn) window.tt3kSyncCityReturnBtn();
+        kickoffAutoMint();
+      };
       s.onerror = () => {
+        gameStarted = false;
+        if (window.tt3kShowCityHub && window.tt3kAuth && (window.tt3kAuth.address || window.tt3kAuth.wallet)) {
+          window.tt3kShowCityHub({ silentSound: true });
+          if (window.tt3kCityToast) window.tt3kCityToast('游戏脚本 pvp.js 加载失败，请检查网络后重试。', true, 5000);
+          return;
+        }
         overlay.hidden = false;
         showLoggedInView(userEmailEl.textContent, userWalletEl.textContent, '游戏脚本 pvp.js 加载失败。');
         setStatus('游戏脚本 pvp.js 加载失败。', true);
-        gameStarted = false;
         updateAccountBtn();
       };
       document.body.appendChild(s);
@@ -1520,13 +2024,13 @@ select.auth-input option{background:#050806;color:#fff;}
     resetOnchainState();
     window.tt3kAuth = { mode: 'magic', network: selectedNetwork(), rpcProvider: m && m.rpcProvider, email: info.email || '', wallet: info.wallet || '', address: info.wallet || '' };
     showLoggedInView(info.email, info.wallet, message || '');
-    if (indexerBase()) {
-      await refreshOnchainStateForAuth();
-      startPvpPolling();
-    }
+    startPvpPolling();
+    if (window.tt3kShowCityHub) window.tt3kShowCityHub({ silentSound: true });
+    else if (indexerBase()) await refreshOnchainStateForAuth({ silent: true }).catch(() => {});
   }
 
-  async function switchToLocalAccount(idx){
+  async function switchToLocalAccount(idx, options){
+    const opts = options || {};
     const acct = LOCAL_TEST_ACCOUNTS[idx] || LOCAL_TEST_ACCOUNTS[0];
     idx = acct.index;
     networkSelect.value = 'local';
@@ -1541,9 +2045,11 @@ select.auth-input option{background:#050806;color:#fff;}
     resetOnchainState();
     window.tt3kAuth = { mode: 'local', network: NETWORKS.local, address: acct.address, privateKey: acct.privateKey, email: '' };
     showLoggedInView('本地测试账号 #' + idx, String(acct.address || ''), 'Local 测试账号已就绪（无需登录）。');
-    await refreshOnchainStateForAuth();
     startPvpPolling();
     updateAccountBtn();
+    if (!opts.deferChain) {
+      await refreshOnchainStateForAuth({ silent: !!opts.silentChain }).catch(() => null);
+    }
   }
 
   localLoginBtn.addEventListener('click', async ()=>{
@@ -1556,9 +2062,10 @@ select.auth-input option{background:#050806;color:#fff;}
     const idx = Number(localAccountSelect.value || 0);
     setBusy(true);
     try {
-      await switchToLocalAccount(idx);
-      startGame();
-      if (window.tt3kPvpSetMessage) {
+      await switchToLocalAccount(idx, { deferChain: true });
+      if (window.tt3kShowCityHub) window.tt3kShowCityHub();
+      else startGame();
+      if (window.tt3kPvpSetMessage && window.tt3kPvpState) {
         window.tt3kPvpSetMessage(hasNoCards(window.tt3kPvpState)
           ? ''
           : ('已切换账号：本地测试账号 #' + idx + '（' + shortAddrText((LOCAL_TEST_ACCOUNTS[idx] || {}).address) + '）'));
@@ -1575,6 +2082,9 @@ select.auth-input option{background:#050806;color:#fff;}
       const auth = window.tt3kAuth;
       const addr = auth && (auth.address || auth.wallet);
       if (!auth || !addr) { showLoginView('请选择账号或网络登录。', false); return; }
+      if (window.tt3kCloseCityModals) window.tt3kCloseCityModals();
+      if (mintModal) mintModal.hidden = true;
+      if (pvpModal) pvpModal.hidden = true;
       overlay.hidden = false;
       showLoggedInView(userEmailEl.textContent, String(addr), '');
       syncEnterGameBtn();
@@ -1611,7 +2121,7 @@ select.auth-input option{background:#050806;color:#fff;}
   function setModalBusy(busy){
     pvpChallengeSubmitBtn.disabled = busy;
     pvpJoinSubmitBtn.disabled = busy;
-    pvpModalCloseBtn.disabled = busy;
+    pvpModalCloseBtn.disabled = false;
   }
   function openPvpModal(mode){
     pvpChallengeFields.hidden = mode !== 'challenge';
@@ -1632,7 +2142,11 @@ select.auth-input option{background:#050806;color:#fff;}
       await fn();
       closePvpModal();
     } catch (err) {
-      setModalStatus('操作失败：' + formatError(err), true);
+      const msg = window.tt3kCityFriendlyErr ? window.tt3kCityFriendlyErr(err) : formatError(err);
+      setModalStatus('操作失败：' + msg, true);
+      if (window.tt3kIsCityVisible && window.tt3kIsCityVisible() && window.tt3kCityToast) {
+        window.tt3kCityToast('切磋操作失败：' + msg, true, 5200);
+      }
     } finally {
       setModalBusy(false);
     }
@@ -1691,7 +2205,12 @@ select.auth-input option{background:#050806;color:#fff;}
     mintStatus.style.color = bad ? '#ffb4a8' : '#a8d8a8';
   }
   function maybeAutoOpenMint(state){
-    if (!gameStarted || !overlay.hidden || mintBusy || !mintModal.hidden) return;
+    const cs = document.getElementById('cityScreen');
+    const cityVisible = !!(cs && !cs.hidden);
+    if (!gameStarted || cityVisible || !overlay.hidden || mintBusy || !mintModal.hidden) return;
+    const vm = document.getElementById('visitModal');
+    const um = document.getElementById('upgradeModal');
+    if ((vm && !vm.hidden) || (um && !um.hidden)) return;
     if (!indexerBase()) return;
     const auth = window.tt3kAuth;
     const addr = (auth && (auth.address || auth.wallet)) ? String(auth.address || auth.wallet) : '';
@@ -1712,15 +2231,25 @@ select.auth-input option{background:#050806;color:#fff;}
     openMintModal();
   }
   function openMintModal(){
-    if (!indexerBase()) { setStatus('当前网络不支持 card3k_mint。', true); return; }
-    if (!window.tt3kAuth || !window.tt3kAuth.address) { setStatus('请先登录后再铸造卡牌。', true); return; }
+    const cs = document.getElementById('cityScreen');
+    const cityVisible = !!(cs && !cs.hidden);
+    if (!indexerBase()) {
+      setStatus('当前网络不支持 card3k_mint。', true);
+      if (cityVisible && window.tt3kCityToast) window.tt3kCityToast('当前网络不支持 card3k_mint。', true);
+      return;
+    }
+    if (!window.tt3kAuth || !(window.tt3kAuth.address || window.tt3kAuth.wallet)) {
+      if (cityVisible && typeof ctShowLoginFromCity === 'function') ctShowLoginFromCity('请先登录后再铸造卡牌。');
+      else setStatus('请先登录后再铸造卡牌。', true);
+      return;
+    }
     const mintSubEl = document.getElementById('mintSub');
     if (mintSubEl) {
       mintSubEl.textContent = selectedNetworkId() === 'local'
         ? '点击可选项加入下方 5 个队伍卡位（可重复选同一种，点卡位移除）。铸造后自动加入队伍（Local 免费）。'
         : '点击可选项加入下方 5 个队伍卡位（可重复选同一种，点卡位移除）。铸造后自动加入队伍（Base Sepolia 测试网，通过 Magic 钱包签名上链）。';
     }
-    if (!gameStarted) { setStatus('请先进入游戏后再铸造 5 张卡牌。', true); return; }
+    if (!gameStarted && !cityVisible) { setStatus('请先进入游戏后再铸造 5 张卡牌。', true); return; }
     if (mintBusy) return;
     mintAutoSuppressOwner = '';
     mintSelection = [];
@@ -1750,7 +2279,7 @@ select.auth-input option{background:#050806;color:#fff;}
     if (keys.length !== 5) { setMintStatus('必须选择 5 张卡牌。', true); return; }
     mintBusy = true;
     mintSubmitBtn.disabled = true;
-    mintCloseBtn.disabled = true;
+    mintCloseBtn.disabled = false;
     setMintStatus('正在提交 card3k_mint 并加入队伍…', false);
     try {
       const res = await window.tt3kPvpActions.mintCards(keys);
@@ -1764,12 +2293,26 @@ select.auth-input option{background:#050806;color:#fff;}
         : ('铸造已提交：' + labels.join('、') + '，链上状态已刷新。');
       if (window.tt3kPvpSetMessage) window.tt3kPvpSetMessage(okMsg);
       setStatus(okMsg, false);
+      if (window.tt3kCityOnState) window.tt3kCityOnState(window.tt3kPvpState);
+      if (window.tt3kCityToast) window.tt3kCityToast(okMsg, false, 4800);
+      if (window.tt3kCitySfx) window.tt3kCitySfx('mint');
     } catch (err) {
-      setMintStatus('铸造失败：' + formatError(err), true);
-      mintSubmitBtn.disabled = mintSelection.length !== 5;
+      const msg = window.tt3kCityFriendlyErr ? window.tt3kCityFriendlyErr(err) : formatError(err);
+      setMintStatus('铸造失败：' + msg, true);
+      if (!mintModal.hidden) {
+        mintSubmitBtn.disabled = mintSelection.length !== 5;
+      }
       mintCloseBtn.disabled = false;
+      if (window.tt3kIsCityVisible && window.tt3kIsCityVisible() && window.tt3kCityToast) {
+        window.tt3kCityToast('铸造失败：' + msg, true, 5200);
+        if (window.tt3kCitySfx) window.tt3kCitySfx('error');
+      }
     } finally {
       mintBusy = false;
+      if (!mintModal.hidden) {
+        mintSubmitBtn.disabled = mintSelection.length !== 5;
+        mintCloseBtn.disabled = false;
+      }
     }
   }
   mintSubmitBtn.addEventListener('click', submitMint);
@@ -1791,9 +2334,20 @@ select.auth-input option{background:#050806;color:#fff;}
   document.addEventListener('keydown', (e)=>{
     if (e.key !== 'Escape') return;
     if (isWalletFloatShown()) { closeWalletQrFloat(true); return; }
-    if (!mintModal.hidden) closeMintModal();
-    else if (!pvpModal.hidden) closePvpModal();
-    else if (!overlay.hidden && gameStarted && window.tt3kAuth && (window.tt3kAuth.address || window.tt3kAuth.wallet)) startGame();
+    if (!mintModal.hidden) { closeMintModal(); return; }
+    const vm = document.getElementById('visitModal');
+    if (vm && !vm.hidden) { if (window.tt3kCloseVisitModal) window.tt3kCloseVisitModal(); else vm.hidden = true; return; }
+    const um = document.getElementById('upgradeModal');
+    if (um && !um.hidden) { if (window.tt3kCloseUpgradeModal) window.tt3kCloseUpgradeModal(); else um.hidden = true; return; }
+    if (!pvpModal.hidden) { closePvpModal(); return; }
+    if (!pvpInviteModal.hidden) { dismissedInviteId = activeInviteId; hideInviteModal(); return; }
+    if (!overlay.hidden && window.tt3kAuth && (window.tt3kAuth.address || window.tt3kAuth.wallet)) {
+      if (gameStarted && !(window.tt3kIsCityVisible && window.tt3kIsCityVisible())) startGame();
+      else {
+        overlay.hidden = true;
+        if (window.tt3kSyncCityReturnBtn) window.tt3kSyncCityReturnBtn();
+      }
+    }
   });
 
   function shortAddrText(addr){
@@ -1933,6 +2487,2106 @@ select.auth-input option{background:#050806;color:#fff;}
 
     showLoginView('', false);
   }
+
+
+  /* =====================================================================
+   * 大航海4 风格 · 城市主界面模块（城内 / 寻访 / 升级 / 云游 / 切磋）
+   * 原则：界面先行、非阻塞；链上读写全部异步并带超时与友好提示。
+   * ===================================================================== */
+  const CT_PLACE_NAMES = {
+    wujun: '吴郡', chengdu: '成都', luoyang: '洛阳', xudu: '许都', xuchang: '许昌',
+    changan: '长安', jianye: '建业', taoyuan: '桃园', xuzhou: '徐州', ye: '邺城'
+  };
+  const CT_INIT_PLACES = ['wujun', 'chengdu', 'jianye'];
+  const CT_INIT_META = {
+    wujun: { sub: '扬州 · 太湖之滨，江东富庶', tag: '江南水乡' },
+    chengdu: { sub: '益州 · 沃野千里，天府之国', tag: '天府之国' },
+    jianye: { sub: '扬州 · 钟山龙蟠，石头虎踞', tag: '金陵王气' }
+  };
+  const CT_DIR_NAMES = {
+    north: '北', south: '南', east: '东', west: '西',
+    northeast: '东北', northwest: '西北', southeast: '东南', southwest: '西南',
+    eastnorth: '东北', westnorth: '西北', eastsouth: '东南', westsouth: '西南',
+    n: '北', s: '南', e: '东', w: '西', ne: '东北', nw: '西北', se: '东南', sw: '西南',
+    northnortheast: '东北偏北', northnorthwest: '西北偏北', southsoutheast: '东南偏南', southsouthwest: '西南偏南',
+    eastnortheast: '东北偏东', westnorthwest: '西北偏西', eastsoutheast: '东南偏东', westsouthwest: '西南偏西',
+    '北': '北', '南': '南', '东': '东', '西': '西', '东北': '东北', '西北': '西北', '东南': '东南', '西南': '西南'
+  };
+  const CT_DIR_ANGLES = {
+    east: 0, northeast: -45, eastnorth: -45, north: -90, northwest: -135, westnorth: -135,
+    west: 180, southwest: 135, westsouth: 135, south: 90, southeast: 45, eastsouth: 45,
+    e: 0, ne: -45, n: -90, nw: -135, w: 180, sw: 135, s: 90, se: 45,
+    northnortheast: -67.5, northnorthwest: -112.5, southsoutheast: 67.5, southsouthwest: 112.5,
+    eastnortheast: -22.5, westnorthwest: -157.5, eastsoutheast: 22.5, westsouthwest: 157.5,
+    '东': 0, '东北': -45, '北': -90, '西北': -135, '西': 180, '西南': 135, '南': 90, '东南': 45
+  };
+  const CT_BG_MAP = {
+    '桃园': 'bg/luoyang.png', '洛阳': 'bg/luoyang.png',
+    '长安': 'bg/xudu.png', '许昌': 'bg/xudu.png', '许都': 'bg/xudu.png',
+    '建业': 'bg/wujun.png', '建康': 'bg/wujun.png', '吴郡': 'bg/wujun.png',
+    '成都': 'bg/chengdu.png'
+  };
+  const CT_PROV_BG = {
+    '益州': 'bg/chengdu.png', '凉州': 'bg/chengdu.png',
+    '扬州': 'bg/wujun.png', '荆州': 'bg/wujun.png', '徐州': 'bg/wujun.png',
+    '司隶': 'bg/luoyang.png', '冀州': 'bg/luoyang.png', '并州': 'bg/luoyang.png', '幽州': 'bg/luoyang.png',
+    '豫州': 'bg/xudu.png', '兖州': 'bg/xudu.png', '青州': 'bg/xudu.png'
+  };
+  const CT_CITY_LORE = {"东郡":{"p":"兖州","g":["陈宫","潘璋"]},"卫国":{"p":"兖州","g":["乐进"]},"山阳":{"p":"兖州","g":["满宠"]},"泰山":{"p":"兖州","g":["于禁"]},"铜野":{"p":"兖州","g":["李典"]},"陈留":{"p":"兖州","g":["典韦"]},"常山":{"p":"冀州","g":["赵云"]},"河北":{"p":"冀州","g":["颜良","文丑"]},"河间":{"p":"冀州","g":["张郃"]},"邺城":{"p":"冀州","g":["朱灵"]},"南安":{"p":"凉州","g":["庞德"]},"天水":{"p":"凉州","g":["姜维"]},"扶风":{"p":"凉州","g":["法正"]},"茂陵":{"p":"凉州","g":["马良","马超","马岱"]},"陇西":{"p":"凉州","g":["董超","董衡"]},"东岭关":{"p":"司隶","g":["孔秀"]},"汜水关":{"p":"司隶","g":["卞喜"]},"河东":{"p":"司隶","g":["徐晃"]},"河内":{"p":"司隶","g":["司马懿","司马昭","司马师"]},"洛阳":{"p":"司隶","g":["韩暹","韩福","孟坦"]},"荥阳":{"p":"司隶","g":["王植"]},"黄河渡口":{"p":"司隶","g":["秦琪"]},"五原":{"p":"并州","g":["李肃"]},"雁门":{"p":"并州","g":["张辽"]},"右北平":{"p":"幽州","g":["程普"]},"涌郡":{"p":"幽州","g":["简雍"]},"辽西":{"p":"幽州","g":["韩当"]},"下邳":{"p":"徐州","g":["陈纪","吕布","高顺"]},"临淮":{"p":"徐州","g":["鲁肃"]},"徐州":{"p":"徐州","g":["糜竺"]},"琅琊":{"p":"徐州","g":["徐盛"]},"丹阳":{"p":"扬州","g":["朱然"]},"九江":{"p":"扬州","g":["蒋钦","周泰"]},"吴郡":{"p":"扬州","g":["陆逊","凌统"]},"寿春":{"p":"扬州","g":["路招","纪灵","张勋","袁术"]},"庐江":{"p":"扬州","g":["雷薄","周瑜"]},"宕渠":{"p":"益州","g":["王平"]},"巴郡":{"p":"益州","g":["甘宁","严颜"]},"成都":{"p":"益州","g":["刘备","关兴","吴班","刘循"]},"汉中":{"p":"益州","g":["张苞","吕旷"]},"汶山":{"p":"益州","g":["杨怀"]},"绵竹":{"p":"益州","g":["王甫","诸葛瞻","冷苞"]},"阆中":{"p":"益州","g":["张飞","黄权"]},"雒城":{"p":"益州","g":["张任"]},"义阳":{"p":"荆州","g":["魏延"]},"南郡":{"p":"荆州","g":["冯习","张南"]},"南阳":{"p":"荆州","g":["诸葛亮"]},"博望":{"p":"荆州","g":["吕常"]},"宜城":{"p":"荆州","g":["马象"]},"桂阳":{"p":"荆州","g":["赵范","陈应"]},"武陵":{"p":"荆州","g":["金旋","巩志"]},"江夏":{"p":"荆州","g":["张武","陈孙"]},"襄阳":{"p":"荆州","g":["关羽","关平","廖化","蔡瑁","蒯越","张允","庞统","刘璋"]},"长沙":{"p":"荆州","g":["黄忠","韩玄"]},"零陵":{"p":"荆州","g":["黄盖","邢道荣","刘度"]},"麦城":{"p":"荆州","g":["周仓"]},"嵩山":{"p":"豫州","g":["陈兰"]},"许昌":{"p":"豫州","g":["曹操","夏侯杰"]},"谯县":{"p":"豫州","g":["许褚","夏侯惇","夏侯渊","曹洪","曹仁"]},"颍川":{"p":"豫州","g":["徐庶"]},"北海":{"p":"青州","g":["孙乾"]}};
+
+  const ctVisitState = {
+    filter: 'priority',
+    search: '',
+    mintBusy: false,
+    activeTabRenderKey: ''
+  };
+  const CT_FEATURED_UNKNOWN = [
+    'liubei', 'guanyu', 'zhangfei', 'zhaoyun', 'zhugeliang', 'caocao', 'zhouyu', 'lvbu',
+    'sunquan', 'huangzhong', 'weiyan', 'pangtong', 'zhangliao', 'xuhuang', 'jiangwei'
+  ];
+  const ctCity = {
+    netId: '',
+    bgActive: 'A',
+    currentBgUrl: '',
+    locRaw: null,
+    locOwner: '',
+    stateSyncInFlight: false,
+    visitProbeOkCount: 0,
+    visitProbeFailCount: 0,
+    locFetchOk: false,
+    locLoading: false,
+    locError: '',
+    locSeq: 0,
+    locBusy: false,
+    neighbors: {},
+    neighborsFor: '',
+    neighborsError: '',
+    placeCache: new Map(),
+    charCache: new Map(),
+    charPending: new Map(),
+    visitProbeToken: 0,
+    visitProbeRunning: false,
+    visitProbeDone: 0,
+    visitProbeTotal: 0,
+    visitRenderTimer: null,
+    visitOwner: '',
+    visitModalOpenInit: false,
+    upgradeOwner: '',
+    upgradeTeamSel: [],
+    upgradeTeamDirty: false,
+    upgradeTxBusy: false,
+    upgradeFlashIds: new Set(),
+    userGestured: false,
+    soundOn: (() => { try { return localStorage.getItem('tt3k_city_sound') !== '0'; } catch (e) { return true; } })(),
+    sfxCtx: null,
+    toastTimer: null,
+    compassRenderKey: '',
+    destRenderKey: '',
+    teamRenderKey: '',
+    initCardsRendered: false,
+    arrivalRefreshPending: false,
+    gasLastFetch: 0,
+    locLastAutoRefresh: 0
+  };
+
+  const CT_ATLAS_CELLS = {"bianxi":{"x":0,"y":0},"bingshi":{"x":128,"y":0},"bubing":{"x":256,"y":0},"caimao":{"x":384,"y":0},"caocao":{"x":512,"y":0},"caohong":{"x":640,"y":0},"caoren":{"x":768,"y":0},"chengpu":{"x":896,"y":0},"chenji":{"x":1024,"y":0},"chenlan":{"x":1152,"y":0},"chensun":{"x":1280,"y":0},"chenying":{"x":1408,"y":0},"daofushou":{"x":0,"y":128},"daozei":{"x":128,"y":128},"dianwei":{"x":256,"y":128},"dongchao":{"x":384,"y":128},"dongcheng":{"x":512,"y":128},"dongheng":{"x":640,"y":128},"fazheng":{"x":768,"y":128},"fengxi":{"x":896,"y":128},"ganning":{"x":1024,"y":128},"gongshou":{"x":1152,"y":128},"gongzhi":{"x":1280,"y":128},"guanping":{"x":1408,"y":128},"guanxing":{"x":0,"y":256},"guanyu":{"x":128,"y":256},"handang":{"x":256,"y":256},"hanfu":{"x":384,"y":256},"hanxian":{"x":512,"y":256},"hanxuan":{"x":640,"y":256},"huanggai":{"x":768,"y":256},"huangzhong":{"x":896,"y":256},"huwei":{"x":1024,"y":256},"jiangqin":{"x":1152,"y":256},"jiangwei":{"x":1280,"y":256},"jianyong":{"x":1408,"y":256},"jiling":{"x":0,"y":384},"jinxuan":{"x":128,"y":384},"kongxiu":{"x":256,"y":384},"kuaiyue":{"x":384,"y":384},"leibo":{"x":512,"y":384},"lejin":{"x":640,"y":384},"lengbao":{"x":768,"y":384},"liaohua":{"x":896,"y":384},"lidian":{"x":1024,"y":384},"lingtong":{"x":1152,"y":384},"liubei":{"x":1280,"y":384},"liudu":{"x":1408,"y":384},"liuxun":{"x":0,"y":512},"liuzhang":{"x":128,"y":512},"lusu":{"x":256,"y":512},"luxun":{"x":384,"y":512},"luzhao":{"x":512,"y":512},"lvchang":{"x":640,"y":512},"lvmeng":{"x":768,"y":512},"machao":{"x":896,"y":512},"madai":{"x":1024,"y":512},"maliang":{"x":1152,"y":512},"manchong":{"x":1280,"y":512},"masu":{"x":1408,"y":512},"mengtan":{"x":0,"y":640},"mifang":{"x":128,"y":640},"mizhu":{"x":256,"y":640},"nushou":{"x":384,"y":640},"pangde":{"x":512,"y":640},"pangtong":{"x":640,"y":640},"panzhang":{"x":768,"y":640},"qibing":{"x":896,"y":640},"qinqi":{"x":1024,"y":640},"shanzei":{"x":1152,"y":640},"shuijun":{"x":1280,"y":640},"simashi":{"x":1408,"y":640},"simawei":{"x":0,"y":768},"simayi":{"x":128,"y":768},"simazhao":{"x":256,"y":768},"sunjian":{"x":384,"y":768},"sunqian":{"x":512,"y":768},"sunquan":{"x":640,"y":768},"wangfu":{"x":768,"y":768},"wangping":{"x":896,"y":768},"wangzhi":{"x":1024,"y":768},"weiyan":{"x":1152,"y":768},"wenchou":{"x":1280,"y":768},"wuban":{"x":1408,"y":768},"xiahoudun":{"x":0,"y":896},"xiahoujie":{"x":128,"y":896},"xiahouyuan":{"x":256,"y":896},"xingdaorong":{"x":384,"y":896},"xuchu":{"x":512,"y":896},"xuhuang":{"x":640,"y":896},"xusheng":{"x":768,"y":896},"xushu":{"x":896,"y":896},"yanghuai":{"x":1024,"y":896},"yanliang":{"x":1152,"y":896},"yanyan":{"x":1280,"y":896},"yuanshao":{"x":1408,"y":896},"yuanshu":{"x":0,"y":1024},"yujing":{"x":128,"y":1024},"zhangbao":{"x":256,"y":1024},"zhangfei":{"x":384,"y":1024},"zhanghe":{"x":512,"y":1024},"zhangliao":{"x":640,"y":1024},"zhangnan":{"x":768,"y":1024},"zhangren":{"x":896,"y":1024},"zhangwu":{"x":1024,"y":1024},"zhangxun":{"x":1152,"y":1024},"zhangyun":{"x":1280,"y":1024},"zhaofan":{"x":1408,"y":1024},"zhaoyun":{"x":0,"y":1152},"zhoucang":{"x":128,"y":1152},"zhoutai":{"x":256,"y":1152},"zhouyu":{"x":384,"y":1152},"zhugeliang":{"x":512,"y":1152},"zhugezhan":{"x":640,"y":1152},"zhuling":{"x":768,"y":1152},"zhuran":{"x":896,"y":1152}};
+  const CT_PINYIN_TO_CN_MAP = {"liubei":"刘备","guanyu":"关羽","zhangfei":"张飞","zhaoyun":"赵云","zhugeliang":"诸葛亮","caocao":"曹操","caoren":"曹仁","yuanshu":"袁术","yuanshao":"袁绍","huangzhong":"黄忠","weiyan":"魏延","pangtong":"庞统","liaohua":"廖化","zhoucang":"周仓","sunjian":"孙坚","wenchou":"文丑","yanliang":"颜良","caimao":"蔡瑁","simawei":"司马微","yujing":"于禁","zhangliao":"张辽","xuhuang":"徐晃","leibo":"雷薄","zhouyu":"周瑜","jiangwei":"姜维","sunquan":"孙权","fazheng":"法正","mifang":"糜芳","luzhao":"路招","bingshi":"兵士","daofushou":"刀斧手","shanzei":"山贼","bubing":"步兵","shuijun":"水军","qibing":"骑兵","chenji":"陈纪","chenlan":"陈兰","hanxian":"韩暹","jiling":"纪灵","zhangxun":"张勋","lidian":"李典","xiahoudun":"夏侯惇","xiahouyuan":"夏侯渊","daozei":"盗贼","gongshou":"弓手","huwei":"护卫","dianwei":"典韦","kongxiu":"孔秀","liuzhang":"刘璋","machao":"马超","madai":"马岱","simashi":"司马师","simayi":"司马懿","simazhao":"司马昭","xuchu":"许褚","yanyan":"严颜","zhangren":"张任","guanping":"关平","guanxing":"关兴","maliang":"马良","masu":"马谡","caohong":"曹洪","chengpu":"程普","dongheng":"董衡","gongzhi":"巩志","handang":"韩当","hanxuan":"韩玄","huanggai":"黄盖","jiangqin":"蒋钦","jinxuan":"金旋","lingtong":"凌统","liudu":"刘度","liuxun":"刘循","lusu":"鲁肃","luxun":"陆逊","lvmeng":"吕蒙","pangde":"庞德","xiahoujie":"夏侯杰","xingdaorong":"邢道荣","xushu":"徐庶","zhangbao":"张苞","zhanghe":"张郃","zhangyun":"张允","zhaofan":"赵范","zhoutai":"周泰","zhugezhan":"诸葛瞻","lejin":"乐进","fengxi":"冯习","bianxi":"卞喜","lvchang":"吕常","wuban":"吴班","sunqian":"孙乾","mengtan":"孟坦","zhangnan":"张南","zhangwu":"张武","xusheng":"徐盛","zhuling":"朱灵","zhuran":"朱然","manchong":"满宠","panzhang":"潘璋","wangping":"王平","wangzhi":"王植","wangfu":"王甫","ganning":"甘宁","qinqi":"秦琪","jianyong":"简雍","mizhu":"糜竺","dongcheng":"董承","dongchao":"董超","kuaiyue":"蒯越","chensun":"陈孙","chenying":"陈应","hanfu":"韩福","lengbao":"冷苞","nushou":"弩手","yanghuai":"杨怀"};
+  const CT_CN_TO_PINYIN_MAP = {"刘备":"liubei","关羽":"guanyu","张飞":"zhangfei","赵云":"zhaoyun","诸葛亮":"zhugeliang","曹操":"caocao","曹仁":"caoren","袁术":"yuanshu","袁绍":"yuanshao","黄忠":"huangzhong","魏延":"weiyan","庞统":"pangtong","廖化":"liaohua","周仓":"zhoucang","孙坚":"sunjian","文丑":"wenchou","颜良":"yanliang","蔡瑁":"caimao","司马徽":"simawei","司马微":"simawei","于禁":"yujing","张辽":"zhangliao","徐晃":"xuhuang","雷薄":"leibo","周瑜":"zhouyu","姜维":"jiangwei","孙权":"sunquan","法正":"fazheng","糜芳":"mifang","路招":"luzhao","兵士":"bingshi","刀斧手":"daofushou","山贼":"shanzei","步兵":"bubing","水军":"shuijun","骑兵":"qibing","陈纪":"chenji","陈兰":"chenlan","韩暹":"hanxian","纪灵":"jiling","张勋":"zhangxun","李典":"lidian","夏侯惇":"xiahoudun","夏侯渊":"xiahouyuan","盗贼":"daozei","弓手":"gongshou","护卫":"huwei","典韦":"dianwei","孔秀":"kongxiu","刘璋":"liuzhang","马超":"machao","马岱":"madai","司马师":"simashi","司马懿":"simayi","司马昭":"simazhao","许褚":"xuchu","严颜":"yanyan","张任":"zhangren","关平":"guanping","关兴":"guanxing","马良":"maliang","马谡":"masu","曹洪":"caohong","程普":"chengpu","董衡":"dongheng","巩志":"gongzhi","韩当":"handang","韩玄":"hanxuan","黄盖":"huanggai","蒋钦":"jiangqin","金旋":"jinxuan","凌统":"lingtong","刘度":"liudu","刘循":"liuxun","鲁肃":"lusu","陆逊":"luxun","吕蒙":"lvmeng","庞德":"pangde","夏侯杰":"xiahoujie","邢道荣":"xingdaorong","徐庶":"xushu","张苞":"zhangbao","张郃":"zhanghe","张允":"zhangyun","赵范":"zhaofan","周泰":"zhoutai","诸葛瞻":"zhugezhan","乐进":"lejin","冯习":"fengxi","卞喜":"bianxi","吕常":"lvchang","吴班":"wuban","孙乾":"sunqian","孟坦":"mengtan","张南":"zhangnan","张武":"zhangwu","徐盛":"xusheng","朱灵":"zhuling","朱然":"zhuran","满宠":"manchong","潘璋":"panzhang","王平":"wangping","王植":"wangzhi","王甫":"wangfu","甘宁":"ganning","秦琪":"qinqi","简雍":"jianyong","糜竺":"mizhu","董承":"dongcheng","董超":"dongchao","蒯越":"kuaiyue","陈孙":"chensun","陈应":"chenying","韩福":"hanfu","冷苞":"lengbao","弩手":"nushou","杨怀":"yanghuai"};
+
+  function ctEl(id) { return document.getElementById(id); }
+  function ctEsc(v) {
+    return String(v === null || v === undefined ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function ctIsCityVisible() {
+    const el = ctEl('cityScreen');
+    return !!(el && !el.hidden);
+  }
+  function ctAuthAddr() {
+    const a = window.tt3kAuth;
+    return a && (a.address || a.wallet) ? String(a.address || a.wallet) : '';
+  }
+
+  function ctFriendlyChainText(raw) {
+    let s = String(raw || '');
+    const lower = s.toLowerCase();
+    if (lower.indexOf('user rejected') !== -1 || lower.indexOf('user denied') !== -1 || lower.indexOf('rejected the request') !== -1 || lower.indexOf('4001') !== -1 && lower.indexOf('provider') !== -1) {
+      return '已取消钱包签名（' + s.slice(0, 80) + '）';
+    }
+    const map = [
+      ['card3k_not_mintable', '该武将暂未开放寻访（链上 mintable=false），请选择标记「可寻访」的武将。'],
+      ['card3k_char_not_found', '链上尚未配置该武将卡牌（card3k-char 未找到）。'],
+      ['card3k_bad_mint_count', '寻访数量须为 1–5 张。'],
+      ['card3k_mint_only_level_1', '仅可寻访 Lv1 的武将卡牌。'],
+      ['card3k_bad_mint_entry', '寻访参数格式不正确（应为 [武将, 1] 列表）。'],
+      ['card3k_location_already_set', '你已经选定过落足城市，不能重复定居（请使用右侧「云游」前往邻城）。'],
+      ['card3k_place_not_found', '目标城市尚未在链上开通（card3k-place 不存在），请选择其他可去城市。'],
+      ['card3k_place_required', '请先选择一座初始城市。'],
+      ['card3k_bad_location_args', '云游目标参数不正确。'],
+      ['card3k_location_not_set', '尚未设定链上位置，请先择一城定居。'],
+      ['card3k_already_moving', '你正在云游途中，抵达后才能再次启程。'],
+      ['card3k_already_there', '你已经在这座城里了，无需移动。'],
+      ['card3k_not_adjacent', '目标城市与当前所在不相邻，请从右侧邻城中选择。'],
+      ['card3k_already_in_pvp', '你当前在 PVP 对局中，请先完成对局或结束战局后再操作。'],
+      ['card3k_already_in_pve', '你当前在 PVE 对局中，暂不能进行此操作。'],
+      ['card3k_not_enough_exp', '卡牌经验不足（每次历练需消耗至少 1 点卡牌经验，参与切磋可获得经验）。'],
+      ['card3k_next_level_not_found', '链上尚未配置下一等级数值（card3k-char 下一级缺失），暂无法突破。'],
+      ['card3k_bad_exp_config', '该等级未正确配置升级所需历练值（exp_to_next）。'],
+      ['card3k_card_id_required', '请先选择要升级的卡牌。'],
+      ['card3k_bad_args', '链上调用参数格式不正确。'],
+      ['card3k_not_owner', '只能操作自己拥有的卡牌。'],
+      ['card3k_not_card_owner', '只能将自己拥有的卡牌编入队伍。'],
+      ['card3k_team_too_big', '出战队伍最多 5 张卡牌。'],
+      ['card3k_duplicate_card', '队伍中不能包含重复卡牌。'],
+      ['card3k_bad_team', '队伍参数格式不正确。'],
+      ['card3k_not_initialized', '链上 card3k 合约尚未初始化。'],
+      ['card3k_only_manager', '仅合约管理员可执行此操作。']
+    ];
+    for (const [code, msg] of map) {
+      if (s.indexOf(code) !== -1) return msg;
+    }
+    if (lower.indexOf('insufficient funds') !== -1 || lower.indexOf('not enough') !== -1 && lower.indexOf('gas') !== -1) {
+      return '钱包 Gas 不足，请点击「账号 → 展开二维码」扫码充值少量 ETH。';
+    }
+    if (lower.indexOf('failed to fetch') !== -1 || lower.indexOf('networkerror') !== -1 || lower.indexOf('err_connection_refused') !== -1 || lower.indexOf('load failed') !== -1) {
+      const net = selectedNetwork();
+      return net && net.id === 'local'
+        ? '无法连接本地链节点 / 索引器（127.0.0.1:8545）。请启动 Local 节点后点击「刷新」，界面浏览与弹窗不受影响。'
+        : '网络请求失败（无法连接链节点或索引器），请检查网络连接后重试。';
+    }
+    if (s.indexOf('aborted') !== -1 || s.indexOf('AbortError') !== -1) {
+      return '链上查询超时（节点响应缓慢或未启动），请稍后重试。';
+    }
+    s = s.replace(/^execute failed:\s*/i, '');
+    return s || '未知错误';
+  }
+
+  /* ---------- 古风轻音效（WebAudio 合成拨弦，无外部音频依赖） ---------- */
+  function ctPlaySound(kind) {
+    try {
+      if (!ctCity.soundOn || !ctCity.userGestured) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!ctCity.sfxCtx) ctCity.sfxCtx = new AC();
+      const ctx = ctCity.sfxCtx;
+      if (ctx.state === 'suspended') { ctx.resume().catch(() => {}); }
+      const now = ctx.currentTime;
+      const playNote = (freq, startOffset, dur, gainVal, type) => {
+        const t0 = now + (startOffset || 0);
+        const osc = ctx.createOscillator();
+        const osc2 = ctx.createOscillator();
+        const g = ctx.createGain();
+        const filter = ctx.createBiquadFilter();
+        osc.type = type || 'triangle';
+        osc.frequency.setValueAtTime(freq, t0);
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(freq * 2, t0);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(2400, t0);
+        filter.frequency.exponentialRampToValueAtTime(600, t0 + dur);
+        const g2 = ctx.createGain();
+        g2.gain.value = 0.22;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(gainVal || 0.09, t0 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        osc.connect(filter);
+        osc2.connect(g2);
+        g2.connect(filter);
+        filter.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t0);
+        osc2.start(t0);
+        osc.stop(t0 + dur + 0.05);
+        osc2.stop(t0 + dur + 0.05);
+      };
+      if (kind === 'click') {
+        playNote(329.63, 0, 0.35, 0.06);
+      } else if (kind === 'open') {
+        playNote(440, 0, 0.55, 0.07);
+        playNote(587.33, 0.08, 0.7, 0.06);
+      } else if (kind === 'travel' || kind === 'arrive') {
+        const notes = kind === 'travel' ? [293.66, 369.99, 440] : [329.63, 440, 587.33, 659.25];
+        notes.forEach((f, i) => playNote(f, i * 0.1, 0.9, 0.08));
+      } else if (kind === 'mint') {
+        [293.66, 369.99, 440, 587.33].forEach((f, i) => playNote(f, i * 0.09, 1.0, 0.085));
+      } else if (kind === 'levelup') {
+        [293.66, 329.63, 369.99, 440, 493.88, 587.33].forEach((f, i) => playNote(f, i * 0.075, 1.15, 0.085));
+      } else if (kind === 'error') {
+        playNote(164.81, 0, 0.28, 0.08, 'sine');
+        playNote(146.83, 0.12, 0.3, 0.07, 'sine');
+      }
+    } catch (e) {}
+  }
+
+  function ctToast(msg, bad, durationMs) {
+    const el = ctEl('cityToast');
+    if (!el || !msg) return;
+    el.textContent = msg;
+    el.classList.toggle('bad', !!bad);
+    el.classList.add('show');
+    if (ctCity.toastTimer) clearTimeout(ctCity.toastTimer);
+    ctCity.toastTimer = setTimeout(() => { el.classList.remove('show'); }, durationMs || 3800);
+  }
+
+  /* ---------- 立绘 / 名称 / 地名映射 ---------- */
+  function ctAtlasKeyForName(name) {
+    const n = String(name || '').trim();
+    if (!n) return '';
+    if (CT_ATLAS_CELLS[n]) return n;
+    const mapped = CT_CN_TO_PINYIN_MAP[n];
+    if (mapped && CT_ATLAS_CELLS[mapped]) return mapped;
+    return '';
+  }
+  function ctCardNameCn(nameOrCard) {
+    const raw = typeof nameOrCard === 'object' && nameOrCard !== null ? nameOrCard.name : nameOrCard;
+    const s = String(raw || '').trim();
+    if (!s) return '武将';
+    return CT_PINYIN_TO_CN_MAP[s] || s;
+  }
+  function ctPortraitInlineStyle(name, size) {
+    const key = ctAtlasKeyForName(name);
+    const cell = key && CT_ATLAS_CELLS[key];
+    if (!cell) return 'background-image:none;';
+    const s = Number(size) || 58;
+    return 'background-image:url(\'char_atlas.png\');background-size:' + (s * 12) + 'px ' + (s * 10) + 'px;' +
+      'background-position:-' + Math.round(cell.x * s / 128) + 'px -' + Math.round(cell.y * s / 128) + 'px;';
+  }
+  function ctPortraitHtml(name, size, cls) {
+    const key = ctAtlasKeyForName(name);
+    const inner = key ? '' : '<span style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:#b8a274;font-family:var(--ct-serif);font-size:20px;">将</span>';
+    return '<div class="' + (cls || 'cm-portrait') + '" style="' + ctPortraitInlineStyle(name, size) + '">' + inner + '</div>';
+  }
+  function ctPlaceKeyOf(place) {
+    const p = String(place || '').trim();
+    if (!p) return '';
+    if (CT_PLACE_NAMES[p]) return p;
+    if (p === '建康') return 'jianye';
+    for (const k of Object.keys(CT_PLACE_NAMES)) {
+      if (CT_PLACE_NAMES[k] === p) return k;
+    }
+    return p;
+  }
+  function ctPlaceLabel(place) {
+    const k = String(place || '').trim();
+    if (!k) return '';
+    return CT_PLACE_NAMES[k] || k;
+  }
+  function ctCityLoreFor(placeOrLabel) {
+    const label = ctPlaceLabel(placeOrLabel);
+    if (CT_CITY_LORE[label]) return CT_CITY_LORE[label];
+    if (label === '许都') return CT_CITY_LORE['许昌'] || null;
+    if (label === '建康' || label === '建业') return CT_CITY_LORE['建业'] || CT_CITY_LORE['建康'] || CT_CITY_LORE['吴郡'] || null;
+    return null;
+  }
+  function ctBgUrlForPlace(place) {
+    const label = ctPlaceLabel(place);
+    if (!label) return 'intro.png';
+    if (CT_BG_MAP[label]) return CT_BG_MAP[label];
+    const lore = ctCityLoreFor(label);
+    if (lore && CT_PROV_BG[lore.p]) return CT_PROV_BG[lore.p];
+    const list = ['bg/luoyang.png', 'bg/wujun.png', 'bg/chengdu.png', 'bg/xudu.png'];
+    let h = 0;
+    for (let i = 0; i < label.length; i++) h = (h * 31 + label.charCodeAt(i)) >>> 0;
+    return list[h % list.length];
+  }
+  function ctSetCityBg(placeOrUrl, force) {
+    const url = placeOrUrl && String(placeOrUrl).indexOf('/') !== -1 ? placeOrUrl : ctBgUrlForPlace(placeOrUrl);
+    if (!force && ctCity.currentBgUrl === url) return;
+    ctCity.currentBgUrl = url;
+    const a = ctEl('cityBgA');
+    const b = ctEl('cityBgB');
+    if (!a || !b) return;
+    const nextEl = ctCity.bgActive === 'A' ? b : a;
+    const prevEl = ctCity.bgActive === 'A' ? a : b;
+    ctCity.bgActive = ctCity.bgActive === 'A' ? 'B' : 'A';
+    nextEl.style.backgroundImage = "url('" + url + "')";
+    nextEl.classList.add('show');
+    prevEl.classList.remove('show');
+  }
+
+  /* ---------- 网络上下文隔离（切网络/账号时清理旧缓存） ---------- */
+  function ctNetScopeKey() {
+    return selectedNetworkId() + '|' + ctAuthAddr().toLowerCase();
+  }
+  function ctResetCityContext() {
+    ctCity.netId = selectedNetworkId();
+    ctCity.locSeq++;
+    ctCity.visitProbeToken++;
+    ctCity.locRaw = null;
+    ctCity.locOwner = '';
+    ctCity.locFetchOk = false;
+    ctCity.locLoading = false;
+    ctCity.locError = '';
+    ctCity.neighbors = {};
+    ctCity.neighborsFor = '';
+    ctCity.neighborsError = '';
+    ctCity.compassRenderKey = '';
+    ctCity.destRenderKey = '';
+    ctCity.teamRenderKey = '';
+    ctCity.arrivalRefreshPending = false;
+    ctCity.locBusy = false;
+    ctCity.placeCache.clear();
+    ctCity.charCache.clear();
+    ctCity.charPending.clear();
+    ctCity.upgradeOwner = '';
+    ctCity.upgradeTeamSel = [];
+    ctCity.upgradeTeamDirty = false;
+    ctCity.visitProbeRunning = false;
+  }
+  function ctEnsureNetScope() {
+    if (ctCity.netId !== selectedNetworkId()) ctResetCityContext();
+  }
+
+  /* ---------- 状态查询（带超时封装） ---------- */
+  function ctFetchState(key, timeoutMs) {
+    const base = indexerBase();
+    if (!base) return Promise.reject(new Error('当前网络未配置索引器（INDEXER）。'));
+    const ms = timeoutMs || 6500;
+    let timer = null;
+    const timeoutP = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('aborted: 链上查询超时')), ms);
+    });
+    return Promise.race([
+      Promise.resolve().then(() => fetchLatestState(key, base)),
+      timeoutP
+    ]).finally(() => { if (timer) clearTimeout(timer); });
+  }
+  function ctGetCharLevel(name, level, force) {
+    ctEnsureNetScope();
+    const k = String(name) + '#' + String(level);
+    const netAtStart = selectedNetworkId();
+    const cached = ctCity.charCache.get(k);
+    if (!force && cached && (cached.ok || (Date.now() - cached.ts < 15000))) return Promise.resolve(cached);
+    if (ctCity.charPending.has(k)) return ctCity.charPending.get(k);
+    const p = ctFetchState('card3k-char:' + k, 5500)
+      .then(data => {
+        const entry = { ok: true, data: (data && typeof data === 'object') ? data : null, ts: Date.now() };
+        if (selectedNetworkId() === netAtStart && ctCity.netId === netAtStart) {
+          ctCity.charCache.set(k, entry);
+          ctCity.charPending.delete(k);
+        }
+        return entry;
+      })
+      .catch(err => {
+        const entry = { ok: false, data: null, err, ts: Date.now() };
+        if (selectedNetworkId() === netAtStart && ctCity.netId === netAtStart) {
+          ctCity.charCache.set(k, entry);
+          ctCity.charPending.delete(k);
+        }
+        return entry;
+      });
+    ctCity.charPending.set(k, p);
+    return p;
+  }
+
+  /* ---------- 位置与行程计算（与 go.html / 合约规则一致） ---------- */
+  function ctNormalizeLoc(raw) {
+    if (!raw) return null;
+    const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+    if (typeof raw === 'string') {
+      return { place: raw.trim(), toPlace: '', x: 0, y: 0, tx: 0, ty: 0, departTs: 0, speed: 1, movingFlag: false };
+    }
+    if (typeof raw !== 'object') return null;
+    const x = num(raw.x), y = num(raw.y), tx = num(raw.tx), ty = num(raw.ty);
+    const hasCoords = raw.tx !== undefined && raw.ty !== undefined && raw.x !== undefined && raw.y !== undefined;
+    const departTs = num(raw.depart_ts);
+    const toPlace = String(raw.to_place || raw.toPlace || '').trim();
+    const movingFlag = !!raw.moving || (departTs > 0 && !!toPlace && hasCoords && (tx !== x || ty !== y));
+    return {
+      place: String(raw.place || raw.loc || '').trim(),
+      toPlace,
+      x, y, tx, ty,
+      departTs,
+      speed: num(raw.speed) || 1,
+      movingFlag
+    };
+  }
+  function ctComputeTravelProgress(info) {
+    if (!info || !info.toPlace) return null;
+    const total = Math.abs(info.tx - info.x) + Math.abs(info.ty - info.y);
+    const speed = Math.max(0, info.speed || 0);
+    const nowSec = Math.max(Date.now() / 1000, info.departTs || 0);
+    const elapsed = Math.max(0, nowSec - (info.departTs || 0));
+    const duration = speed > 0 ? total / speed : 0;
+    const arriveTs = (info.departTs || 0) + duration;
+    const traveled = total > 0 && speed > 0 ? Math.min(total, elapsed * speed) : (elapsed > 0 ? total : 0);
+    const ratio = total > 0 ? traveled / total : (elapsed > 0 ? 1 : 0);
+    const arrived = total > 0 && speed > 0 ? nowSec >= arriveTs : elapsed > 0;
+    return {
+      total, traveled, remaining: Math.max(0, total - traveled),
+      ratio: Math.max(0, Math.min(1, ratio)),
+      pct: Math.round(Math.max(0, Math.min(1, ratio)) * 100),
+      duration, arriveTs, arrived
+    };
+  }
+  function ctLocationView() {
+    if (!ctCity.locRaw) return { initialized: false, placeKey: '', moving: false, progress: null, toKey: '' };
+    const info = ctCity.locRaw;
+    const progress = ctComputeTravelProgress(info);
+    const hasTo = !!info.toPlace && (progress ? !progress.arrived : true);
+    if (!hasTo && progress && progress.arrived) {
+      return {
+        initialized: true, placeKey: info.toPlace, originKey: info.place, toKey: info.toPlace,
+        moving: false, arrivedTo: info.toPlace, progress: null, x: info.tx, y: info.ty
+      };
+    }
+    return {
+      initialized: true,
+      placeKey: info.place,
+      originKey: info.place,
+      toKey: info.toPlace || '',
+      moving: !!info.movingFlag && !!info.toPlace && !(!progress ? false : progress.arrived),
+      progress: (info.movingFlag && info.toPlace) ? progress : null,
+      arrivedTo: '',
+      x: info.x, y: info.y
+    };
+  }
+  function ctFormatDuration(sec) {
+    const s = Math.max(0, Math.ceil(Number(sec) || 0));
+    if (s < 60) return s + ' 秒';
+    const m = Math.floor(s / 60), r = s % 60;
+    if (m < 60) return m + ' 分' + (r ? (' ' + r + ' 秒') : '');
+    const h = Math.floor(m / 60), rm = m % 60;
+    return h + ' 小时' + (rm ? (' ' + rm + ' 分') : '');
+  }
+  function ctDirLabel(dir) {
+    return CT_DIR_NAMES[String(dir || '').toLowerCase()] || String(dir || '邻');
+  }
+
+  async function ctRefreshLocation(opts) {
+    const o = opts || {};
+    ctEnsureNetScope();
+    const addr = ctAuthAddr();
+    if (!addr) {
+      ctCity.locRaw = null; ctCity.locOwner = ''; ctCity.locFetchOk = false; ctCity.locError = '';
+      ctCity.neighbors = {}; ctCity.neighborsFor = '';
+      if (ctIsCityVisible()) ctRenderLocationUI();
+      return;
+    }
+    const owner = addr.toLowerCase();
+    if (ctCity.locOwner !== owner || ctCity.locNetId !== selectedNetworkId()) {
+      ctCity.locNetId = selectedNetworkId();
+      ctCity.locOwner = owner;
+      ctCity.locRaw = null;
+      ctCity.locFetchOk = false;
+      ctCity.locError = '';
+      ctCity.neighbors = {};
+      ctCity.neighborsFor = '';
+      ctCity.compassRenderKey = '';
+      ctCity.destRenderKey = '';
+      ctCity.arrivalRefreshPending = false;
+    }
+    const seq = ++ctCity.locSeq;
+    ctCity.locLoading = true;
+    if (!o.silent) ctRenderLocationStatusText();
+    try {
+      const raw = await ctFetchState('card3k-loc:' + owner, 6500);
+      if (seq !== ctCity.locSeq || ctCity.locOwner !== ctAuthAddr().toLowerCase()) return;
+      ctCity.locRaw = raw ? ctNormalizeLoc(raw) : null;
+      ctCity.locFetchOk = true;
+      ctCity.locError = '';
+      const view = ctLocationView();
+      if (view.placeKey) {
+        if (ctCity.neighborsFor !== view.placeKey || o.refreshNeighbors !== false) {
+          await ctLoadNeighbors(view.placeKey, seq);
+        }
+      } else {
+        ctCity.neighbors = {};
+        ctCity.neighborsFor = '';
+      }
+    } catch (err) {
+      if (seq !== ctCity.locSeq) return;
+      ctCity.locFetchOk = false;
+      ctCity.locError = ctFriendlyChainText(err && err.message ? err.message : err);
+    } finally {
+      if (seq === ctCity.locSeq) ctCity.locLoading = false;
+    }
+    if (ctIsCityVisible()) ctRenderLocationUI();
+  }
+
+  function ctNormalizeNeighbors(raw) {
+    const out = {};
+    if (!raw) return out;
+    const putPair = (d, target) => {
+      const dir = String(d || '').trim().toLowerCase();
+      const dest = String(target == null ? '' : target).trim();
+      if (dir && dest) out[dir] = dest;
+    };
+    if (Array.isArray(raw)) {
+      for (const item of raw) {
+        if (Array.isArray(item) && item.length >= 2) putPair(item[0], item[1]);
+      }
+    } else if (typeof raw === 'object') {
+      for (const k of Object.keys(raw)) putPair(k, raw[k]);
+    }
+    return out;
+  }
+  async function ctLoadNeighbors(placeKey, seq) {
+    const key = String(placeKey || '');
+    if (!key) return;
+    try {
+      const info = await ctFetchState('card3k-place:' + key, 6000);
+      if (seq !== undefined && seq !== ctCity.locSeq) return;
+      if (info && typeof info === 'object') {
+        const nb = ctNormalizeNeighbors(info.neighbors);
+        ctCity.placeCache.set(key, { x: Number(info.x) || 0, y: Number(info.y) || 0, neighbors: nb });
+        ctCity.neighbors = nb;
+      } else {
+        ctCity.placeCache.set(key, { x: 0, y: 0, neighbors: {}, missing: true });
+        ctCity.neighbors = {};
+      }
+      ctCity.neighborsFor = key;
+      ctCity.neighborsError = '';
+    } catch (err) {
+      if (seq !== undefined && seq !== ctCity.locSeq) return;
+      ctCity.neighborsError = ctFriendlyChainText(err && err.message ? err.message : err);
+      if (ctCity.neighborsFor !== key) ctCity.neighbors = {};
+    }
+  }
+
+  async function ctEnrichNeighborCoords(entries, originKey, tokenKey) {
+    const view = ctLocationView();
+    const jobs = [];
+    for (const [, destRaw] of entries) {
+      const dk = String(destRaw || '').trim();
+      if (!dk || ctCity.placeCache.has(dk)) continue;
+      jobs.push(dk);
+    }
+    if (!jobs.length) return;
+    let idx = 0;
+    const worker = async () => {
+      while (idx < jobs.length) {
+        const dk = jobs[idx++];
+        try {
+          const info = await ctFetchState('card3k-place:' + dk, 4500);
+          if (info && typeof info === 'object') {
+            ctCity.placeCache.set(dk, { x: Number(info.x) || 0, y: Number(info.y) || 0, neighbors: ctNormalizeNeighbors(info.neighbors) });
+          }
+        } catch (e) {}
+      }
+    };
+    const workers = [];
+    for (let i = 0; i < Math.min(4, jobs.length); i++) workers.push(worker());
+    await Promise.all(workers);
+    if (ctCity.destRenderKey && tokenKey && ctCity.destRenderKey === tokenKey) {
+      ctCity.destRenderKey = ''; // force re-render with distances
+      ctRenderNeighborsUI();
+    }
+  }
+
+  async function ctInitLocation(placeKey) {
+    if (ctCity.locBusy) return;
+    const addr = ctAuthAddr();
+    if (!addr) { ctShowLoginFromCity('请先登录后再定居。'); return; }
+    ctCity.locBusy = true;
+    ctSetRightStatus('正在提交定居「' + ctPlaceLabel(placeKey) + '」交易…', false);
+    ctRenderInitCardsState();
+    ctPlaySound('click');
+    try {
+      let usedPlace = String(placeKey);
+      try {
+        await sendZenCall('card3k_location_init', [usedPlace]);
+      } catch (firstErr) {
+        const rawMsg = formatError(firstErr);
+        if (String(rawMsg).indexOf('card3k_place_not_found') === -1) throw firstErr;
+        const label = ctPlaceLabel(usedPlace);
+        const alt = (label && label !== usedPlace) ? label : ctPlaceKeyOf(usedPlace);
+        if (!alt || alt === usedPlace) throw firstErr;
+        usedPlace = alt;
+        ctSetRightStatus('「' + ctPlaceLabel(placeKey) + '」拼音键未在链上配置，改用「' + alt + '」重试定居…', false);
+        await sendZenCall('card3k_location_init', [usedPlace]);
+      }
+      let got = null;
+      for (let i = 0; i < 20; i++) {
+        const raw = await ctFetchState('card3k-loc:' + addr.toLowerCase(), 6000).catch(() => null);
+        if (raw) { got = raw; break; }
+        await new Promise(r => setTimeout(r, 300));
+      }
+      ctCity.locFetchOk = true;
+      ctCity.locError = '';
+      ctCity.locRaw = got ? ctNormalizeLoc(got) : { place: String(placeKey), toPlace: '', x: 0, y: 0, tx: 0, ty: 0, departTs: Date.now() / 1000, speed: 1, movingFlag: false };
+      ctCity.neighborsFor = '';
+      ctSetRightStatus('', false);
+      ctRenderLocationUI();
+      await ctRefreshLocation({ silent: true });
+      ctPlaySound('arrive');
+      const okMsg = '已在「' + ctPlaceLabel(ctPlaceKeyOf((ctLocationView().placeKey) || placeKey)) + '」落足，九州之行自此而始！';
+      ctToast(okMsg, false, 4500);
+      ctSetRightStatus(okMsg, false);
+      refreshOnchainStateForAuth({ silent: true }).catch(() => {});
+    } catch (err) {
+      const msg = ctFriendlyChainText(formatError(err));
+      ctSetRightStatus('定居失败：' + msg, true);
+      ctToast('定居失败：' + msg, true, 5000);
+      ctPlaySound('error');
+      ctRenderLocationUI();
+    } finally {
+      ctCity.locBusy = false;
+      ctRenderInitCardsState();
+      if (ctIsCityVisible()) ctRenderNeighborsUI();
+    }
+  }
+
+  async function ctMoveToPlace(destRaw) {
+    if (ctCity.locBusy) return;
+    const addr = ctAuthAddr();
+    if (!addr) { ctShowLoginFromCity('请先登录后再云游。'); return; }
+    const destKey = String(destRaw || '').trim();
+    if (!destKey) return;
+    const view = ctLocationView();
+    if (view.moving) {
+      const msg = '你正在前往「' + ctPlaceLabel(view.toKey) + '」途中，抵达后再启程。';
+      ctSetRightStatus(msg, true);
+      ctToast(msg, true);
+      return;
+    }
+    if (!view.placeKey) {
+      ctSetRightStatus('尚未确定当前位置，请先定居或点击右上角「刷新」重试行止。', true);
+      return;
+    }
+    ctCity.locBusy = true;
+    ctSetRightStatus('正在启程前往「' + ctPlaceLabel(destKey) + '」…', false);
+    ctRenderNeighborsUI();
+    ctPlaySound('travel');
+    try {
+      await sendZenCall('card3k_location_move', [String(destKey)]);
+      let got = null;
+      for (let i = 0; i < 20; i++) {
+        const raw = await ctFetchState('card3k-loc:' + addr.toLowerCase(), 6000).catch(() => null);
+        if (raw) {
+          const n = ctNormalizeLoc(raw);
+          if (n && (n.place === destKey || n.toPlace === destKey || (n.tx !== undefined && n.departTs !== ctCity.locRaw?.departTs))) { got = raw; break; }
+          if (n && n.departTs !== (ctCity.locRaw && ctCity.locRaw.departTs)) { got = raw; break; }
+        }
+        await new Promise(r => setTimeout(r, 300));
+      }
+      ctCity.locFetchOk = true;
+      ctCity.locError = '';
+      if (got) ctCity.locRaw = ctNormalizeLoc(got);
+      else {
+        // 交易已确认但索引器暂未同步到新状态：先乐观进入行程视图，稍后自动对账
+        const curInfo = ctPlaceCacheCoords(view.placeKey);
+        const toInfo = ctPlaceCacheCoords(destKey);
+        ctCity.locRaw = {
+          place: view.placeKey, toPlace: destKey,
+          x: curInfo ? curInfo.x : view.x, y: curInfo ? curInfo.y : view.y,
+          tx: toInfo ? toInfo.x : view.x, ty: toInfo ? toInfo.y : view.y,
+          departTs: Math.floor(Date.now() / 1000), speed: 1, movingFlag: true
+        };
+      }
+      ctCity.arrivalRefreshPending = false;
+      ctRenderLocationUI();
+      setTimeout(() => { ctRefreshLocation({ silent: true }); }, 1500);
+      const v2 = ctLocationView();
+      if (v2.moving) {
+        const msg = '已启程前往「' + ctPlaceLabel(destKey) + '」，行程约 ' + ctFormatDuration(v2.progress ? v2.progress.duration : 0) + '。';
+        ctSetRightStatus(msg, false);
+        ctToast(msg, false, 4200);
+      } else {
+        const msg = '已抵达「' + ctPlaceLabel(destKey) + '」。';
+        ctSetRightStatus(msg, false);
+        ctToast(msg, false);
+        ctPlaySound('arrive');
+      }
+    } catch (err) {
+      const msg = ctFriendlyChainText(formatError(err));
+      ctSetRightStatus('云游失败：' + msg, true);
+      ctToast('云游失败：' + msg, true, 5200);
+      ctPlaySound('error');
+    } finally {
+      ctCity.locBusy = false;
+      ctRenderLocationUI();
+    }
+  }
+  function ctPlaceCacheCoords(k) {
+    const p = ctCity.placeCache.get(k);
+    return p ? { x: p.x, y: p.y } : null;
+  }
+  function ctSetRightStatus(msg, bad) {
+    const el = ctEl('cityRightStatus');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.classList.toggle('bad', !!bad);
+  }
+  function ctRenderLocationStatusText() {
+    if (ctCity.locLoading && !ctCity.locRaw && ctCity.locFetchOk === false && !ctCity.locError) {
+      ctSetRightStatus('正在读取链上行止…', false);
+    }
+  }
+
+  /* ---------- 城市界面：顶栏 / 中央 / 左栏 / 右栏渲染 ---------- */
+  function ctInitAmbience() {
+    const box = ctEl('cityAmbience');
+    if (!box || box.childNodes.length) return;
+    for (let i = 0; i < 14; i++) {
+      const s = document.createElement('span');
+      s.className = 'ct-mote';
+      const size = 4 + (i % 4) * 2;
+      s.style.width = size + 'px';
+      s.style.height = size + 'px';
+      s.style.left = ((i * 71) % 97) + '%';
+      s.style.top = (25 + ((i * 37) % 70)) + '%';
+      s.style.animationDuration = (9 + (i % 6) * 2.2) + 's';
+      s.style.animationDelay = (-1 * (i * 1.7)) + 's';
+      box.appendChild(s);
+    }
+  }
+
+  function ctRenderHeader() {
+    const auth = window.tt3kAuth || {};
+    const net = (auth && auth.network) || selectedNetwork();
+    const netEl = ctEl('cityTopNet');
+    if (netEl) netEl.textContent = net.id === 'local' ? 'Local 8545' : (net.id === 'testnet' ? 'Base Sepolia' : (net.label || '网络'));
+    const lidx = auth.mode === 'local' ? localIndexForAddress(ctAuthAddr()) : -1;
+    const accBtn = ctEl('cityAccountBtn');
+    if (accBtn) accBtn.textContent = lidx >= 0 ? ('账号 #' + lidx + ' · ' + shortAddrText(ctAuthAddr())) : '账号';
+    const sndBtn = ctEl('citySoundBtn');
+    if (sndBtn) sndBtn.textContent = ctCity.soundOn ? '音效：开' : '音效：关';
+  }
+
+  async function ctRefreshCityGas(force) {
+    const now = Date.now();
+    if (!force && now - ctCity.gasLastFetch < 15000) return;
+    ctCity.gasLastFetch = now;
+    const addr = ctAuthAddr();
+    const gasEl = ctEl('cityTopGas');
+    if (!gasEl) return;
+    if (!addr) { gasEl.textContent = 'Gas -- ETH'; return; }
+    const net = (window.tt3kAuth && window.tt3kAuth.network) || selectedNetwork();
+    if (!net || net.unavailable) { gasEl.textContent = 'Gas -- ETH'; return; }
+    try {
+      const val = await fetchGasBalanceText(addr, net);
+      if (ctAuthAddr() !== addr) return;
+      gasEl.textContent = 'Gas ' + (val !== null ? (val + ' ETH') : '-- ETH');
+    } catch (e) {
+      gasEl.textContent = 'Gas -- ETH';
+    }
+  }
+
+  function ctCurrentCityLoreGenerals(placeKey) {
+    const cn = ctPlaceLabel(placeKey);
+    const lore = ctCityLoreFor(cn);
+    const g = lore && Array.isArray(lore.g) ? lore.g : [];
+    const keys = [];
+    for (const name of g) {
+      const k = CT_CN_TO_PINYIN_MAP[name] || (CT_ATLAS_CELLS[name] ? name : '');
+      if (k && keys.indexOf(k) === -1) keys.push(k);
+    }
+    return { cn, lore, allNames: g, keys };
+  }
+
+  function ctRenderInitCards() {
+    const box = ctEl('cityInitCards');
+    if (!box) return;
+    box.innerHTML = CT_INIT_PLACES.map(k => {
+      const meta = CT_INIT_META[k] || { sub: '', tag: '' };
+      return '<button type="button" class="ct-init-card" data-init-place="' + k + '" style="background-image:url(\'' + ctBgUrlForPlace(k) + '\');" title="定居于' + ctPlaceLabel(k) + '">' +
+        '<span class="ct-init-card-name">' + ctPlaceLabel(k) + '</span>' +
+        '<span class="ct-init-card-sub">' + ctEsc(meta.sub) + '</span>' +
+        '</button>';
+    }).join('');
+    ctCity.initCardsRendered = true;
+  }
+  function ctRenderInitCardsState() {
+    const box = ctEl('cityInitCards');
+    if (!box) return;
+    box.querySelectorAll('.ct-init-card').forEach(btn => {
+      btn.disabled = ctCity.locBusy;
+      btn.style.opacity = ctCity.locBusy ? '0.55' : '';
+    });
+  }
+
+  function ctRenderLocationUI() {
+    ctRenderHeader();
+    const unsettledEl = ctEl('cityUnsettledCard');
+    const titleEl = ctEl('cityTitle');
+    const subEl2 = ctEl('citySubTitle');
+    const sealEl = ctEl('citySeal');
+    const loreEl = ctEl('cityLoreLine');
+    const locNowEl = ctEl('cityLocNow');
+    const topLocEl = ctEl('cityTopLoc');
+    const travelBanner = ctEl('cityTravelBanner');
+
+    const addr = ctAuthAddr();
+    if (!addr) return;
+
+    if (ctCity.locFetchOk && !ctCity.locRaw) {
+      // 链上确认：尚未定居
+      if (titleEl) titleEl.textContent = '择城定居';
+      if (subEl2) subEl2.textContent = '初至九州 · 择一座名城开启你的行旅';
+      if (sealEl) sealEl.textContent = '九州';
+      if (unsettledEl) unsettledEl.hidden = false;
+      if (!ctCity.initCardsRendered) ctRenderInitCards();
+      if (travelBanner) travelBanner.hidden = true;
+      if (loreEl) loreEl.textContent = '三地皆可立业：吴郡水乡富饶、成都天府沃野、建业虎踞龙盘。定居后可向相邻城市云游。';
+      if (locNowEl) locNowEl.textContent = '未定居';
+      if (topLocEl) topLocEl.textContent = '所在：未定居';
+      ctSetCityBg('intro.png');
+      ctRenderNeighborsUI();
+      return;
+    }
+
+    if (unsettledEl) unsettledEl.hidden = true;
+
+    if (!ctCity.locRaw) {
+      // 链上未读到（离线 / 超时 / 首次加载中）
+      if (titleEl) titleEl.textContent = '云游四方';
+      if (subEl2) subEl2.textContent = ctCity.locError ? '行止待同步 · 可先行整备城内事务' : '正在读取链上行止…';
+      if (titleEl) titleEl.title = ctCity.locError || '';
+      if (subEl2) subEl2.style.fontSize = ctCity.locError ? '14px' : '';
+      if (sealEl) sealEl.textContent = '九州';
+      if (travelBanner) travelBanner.hidden = true;
+      if (loreEl) loreEl.textContent = ctCity.locError
+        ? ('行止读取提示：' + ctCity.locError)
+        : '城内界面已就绪：可先浏览「寻访」「升级」「切磋」与队伍编成；链上位置将在节点连通后自动同步。';
+      if (locNowEl) locNowEl.textContent = ctCity.locError ? '待同步' : '读取中…';
+      if (topLocEl) topLocEl.textContent = '所在：' + (ctCity.locError ? '待同步' : '读取中');
+      ctSetCityBg('intro.png');
+      ctRenderNeighborsUI();
+      return;
+    }
+
+    const view = ctLocationView();
+    const cn = ctPlaceLabel(view.placeKey);
+    const lore = ctCityLoreFor(view.placeKey);
+    if (subEl2) subEl2.style.fontSize = '';
+    if (titleEl) titleEl.textContent = cn || ctCity.locRaw.place || '行旅';
+    if (sealEl) sealEl.textContent = (lore && lore.p) ? lore.p : '九州';
+    if (locNowEl) locNowEl.textContent = cn || view.placeKey || '--';
+    if (topLocEl) topLocEl.textContent = view.moving ? ('途中 → ' + ctPlaceLabel(view.toKey)) : ('所在：' + (cn || '--'));
+
+    if (view.moving && view.progress) {
+      const toCn = ctPlaceLabel(view.toKey);
+      if (subEl2) subEl2.textContent = (lore ? (lore.p + ' · ') : '') + '启程前往「' + toCn + '」，正在途中';
+      if (loreEl) loreEl.textContent = '云游途中：由「' + ctPlaceLabel(view.originKey || view.placeKey) + '」前往「' + toCn + '」。抵达后即可入城寻访、切磋与继续云游。';
+      ctSetCityBg(view.placeKey);
+      ctTickTravelProgress(view);
+    } else {
+      if (travelBanner) travelBanner.hidden = true;
+      const coordsText = '坐标 (' + Math.round(view.x || 0) + ', ' + Math.round(view.y || 0) + ')';
+      if (subEl2) subEl2.textContent = (lore ? (lore.p + ' · ') : '') + coordsText + (ctCity.locLoading ? ' · 同步中' : ' · 城中歇息');
+      const gText = lore && Array.isArray(lore.g) && lore.g.length ? lore.g.slice(0, 4).join('、') : '';
+      if (loreEl) {
+        loreEl.textContent = gText
+          ? ('本城传闻人物：' + gText + ' · 可前往「酒馆 · 寻访」招募四方豪杰')
+          : ('地处' + ((lore && lore.p) ? lore.p : '九州') + '要地 · 右侧「云游」罗盘可前往相邻城市');
+      }
+      ctSetCityBg(view.placeKey);
+    }
+
+    ctRenderNeighborsUI();
+  }
+
+  function ctTickTravelProgress(view) {
+    const v = view || ctLocationView();
+    if (!v.moving || !v.progress) return;
+    const p = v.progress;
+    const banner = ctEl('cityTravelBanner');
+    if (banner) banner.hidden = false;
+    const title = ctEl('cityTravelTitle');
+    if (title) title.textContent = '云游途中 · 前往 ' + ctPlaceLabel(v.toKey);
+    const bar = ctEl('cityTravelBar');
+    if (bar) bar.style.width = p.pct + '%';
+    const marker = ctEl('cityTravelMarker');
+    if (marker) { marker.textContent = '🐎'; marker.style.left = Math.max(2, Math.min(98, p.ratio * 100)) + '%'; }
+    const text = ctEl('cityTravelText');
+    if (text) text.textContent = '已行 ' + p.traveled.toFixed(1) + ' / ' + p.total.toFixed(1) + '（' + p.pct + '%） · 预计剩余 ' + ctFormatDuration(p.remaining);
+
+    const rp = ctEl('cityRightProgress');
+    if (rp) rp.hidden = false;
+    const rpf = ctEl('cityRightProgressFill');
+    if (rpf) rpf.style.width = p.pct + '%';
+  }
+
+  function ctNeighborEntries() {
+    const nb = ctCity.neighbors || {};
+    const list = [];
+    for (const dir of Object.keys(nb)) {
+      const dest = String(nb[dir] || '').trim();
+      if (dest) list.push([dir, dest]);
+    }
+    return list;
+  }
+
+  function ctRenderNeighborsUI() {
+    const listEl = ctEl('cityDestList');
+    const titleEl = ctEl('cityDestTitle');
+    const compass = ctEl('cityCompass');
+    const nodesBox = ctEl('cityCompassNodes');
+    const rprog = ctEl('cityRightProgress');
+    const locNowEl = ctEl('cityLocNow');
+    if (!listEl) return;
+
+    const view = ctLocationView();
+    const entries = ctNeighborEntries();
+
+    // 罗盘节点（只在邻接集合或禁用时变化才重建）
+    const compassKey = JSON.stringify([entries, view.moving, ctCity.locBusy]);
+    if (compassKey !== ctCity.compassRenderKey) {
+      ctCity.compassRenderKey = compassKey;
+      if (compass) compass.hidden = entries.length === 0;
+      if (nodesBox) {
+        let html = '';
+        entries.forEach(([dir, destKey], i) => {
+          const dl = String(dir || '').toLowerCase();
+          let deg = Object.prototype.hasOwnProperty.call(CT_DIR_ANGLES, dl) ? CT_DIR_ANGLES[dl] : null;
+          if (deg === null) deg = (360 / Math.max(1, entries.length)) * i;
+          const rad = deg * Math.PI / 180;
+          const R = 62;
+          const left = 84 + R * Math.cos(rad);
+          const top = 84 + R * Math.sin(rad);
+          const label = ctPlaceLabel(destKey);
+          html += '<button type="button" class="ct-compass-node" data-dest-place="' + ctEsc(destKey) + '" style="left:' + left.toFixed(1) + 'px;top:' + top.toFixed(1) + 'px;" title="' + ctEsc(ctDirLabel(dir) + '方前往 ' + label) + '"' + ((view.moving || ctCity.locBusy) ? ' disabled' : '') + '>' + ctEsc(label) + '</button>';
+        });
+        nodesBox.innerHTML = html;
+      }
+    }
+
+    if (view.moving) {
+      if (titleEl) titleEl.innerHTML = '<span>行程途中（抵达后可继续云游）</span>';
+      if (rprog) rprog.hidden = false;
+      if (locNowEl) locNowEl.textContent = ctPlaceLabel(view.placeKey) + '（行旅中）';
+    } else if (rprog) {
+      rprog.hidden = true;
+    }
+
+    // 未定居：右侧也给初始城市入口
+    if (ctCity.locFetchOk && !ctCity.locRaw) {
+      const initKey = JSON.stringify(['init', ctCity.locBusy]);
+      if (initKey !== ctCity.destRenderKey) {
+        ctCity.destRenderKey = initKey;
+        if (titleEl) titleEl.innerHTML = '<span>择一城而定居</span>';
+        listEl.innerHTML = CT_INIT_PLACES.map(k =>
+          '<button type="button" class="ct-dest-btn" data-init-place="' + k + '"' + (ctCity.locBusy ? ' disabled' : '') + '>' +
+          '<span class="ct-dest-left"><span class="ct-dest-dir">初</span><span><span class="ct-dest-name">' + ctPlaceLabel(k) + '</span>' +
+          '<span class="ct-dest-sub">' + ctEsc((CT_INIT_META[k] || {}).tag || '') + ' · ' + k + '</span></span></span>' +
+          '<span class="ct-dest-arrow">›</span></button>'
+        ).join('');
+      }
+      if (!ctCity.locBusy) {
+        ctSetRightStatus(ctCity.locError || '请选择吴郡、成都或建业作为起点（链上仅可设定一次）。', false);
+      }
+      return;
+    }
+
+    if (!ctCity.locRaw) {
+      const k = JSON.stringify(['offline', ctCity.locError, ctCity.locLoading]);
+      if (k !== ctCity.destRenderKey) {
+        ctCity.destRenderKey = k;
+        if (titleEl) titleEl.innerHTML = '<span>邻城路引</span>';
+        listEl.innerHTML = '<div class="ct-empty-note">' +
+          (ctCity.locError ? ('未能读取链上行止：<br>' + ctEsc(ctCity.locError)) : '正在读取当前所在与邻城路线…') +
+          '</div>' +
+          '<button type="button" class="ct-btn small" data-loc-refresh="1" style="width:100%;margin-top:8px;padding:8px;">重新读取位置</button>';
+      }
+      if (!ctCity.locBusy) {
+        if (ctCity.locError) ctSetRightStatus('行止待同步（上方「重新读取位置」或「刷新」重试）', true);
+        else ctSetRightStatus('提示：Local 模式需本地 8545 节点运行；可先体验城内各弹窗界面。', false);
+      }
+      return;
+    }
+
+    const curPlaceCache = ctCity.placeCache.get(view.placeKey);
+    const curX = view.x !== undefined ? view.x : (curPlaceCache ? curPlaceCache.x : null);
+    const curY = view.y !== undefined ? view.y : (curPlaceCache ? curPlaceCache.y : null);
+    const rows = entries.map(([dir, destKey]) => {
+      const pc = ctCity.placeCache.get(destKey);
+      let distText = ctDirLabel(dir) + '方 · ' + destKey;
+      if (pc && curX !== null && curY !== null) {
+        const manhattan = Math.abs(pc.x - curX) + Math.abs(pc.y - curY);
+        distText = ctDirLabel(dir) + '方 · 约 ' + manhattan + ' 步（' + ctFormatDuration(manhattan) + '）';
+      } else {
+        distText = ctDirLabel(dir) + '方 · ' + ctDirLabel(dir) + '邻城';
+      }
+      return { dir, destKey, distText };
+    });
+    const destKeyStr = JSON.stringify(['dest', view.placeKey, rows, view.moving, ctCity.locBusy, ctCity.neighborsError]);
+    if (destKeyStr !== ctCity.destRenderKey) {
+      ctCity.destRenderKey = destKeyStr;
+      if (titleEl) titleEl.innerHTML = '<span>可去之地（' + entries.length + '）</span>';
+      if (!rows.length) {
+        listEl.innerHTML = '<div class="ct-empty-note">' +
+          (ctCity.neighborsError ? ('邻城读取失败：' + ctEsc(ctCity.neighborsError)) :
+            (curPlaceCache && curPlaceCache.missing ? '该城市尚未在链上配置邻接路线（card3k-place:' + ctEsc(view.placeKey) + ' 不存在）。' : '此地暂无已配置的邻接城市。')) +
+          '</div>';
+      } else {
+        listEl.innerHTML = rows.map(r =>
+          '<button type="button" class="ct-dest-btn" data-dest-place="' + ctEsc(r.destKey) + '"' + ((view.moving || ctCity.locBusy) ? ' disabled' : '') + ' title="沿' + ctEsc(ctDirLabel(r.dir)) + '方启程前往 ' + ctEsc(ctPlaceLabel(r.destKey)) + '">' +
+          '<span class="ct-dest-left"><span class="ct-dest-dir">' + ctEsc(ctDirLabel(r.dir)) + '</span>' +
+          '<span><span class="ct-dest-name">' + ctEsc(ctPlaceLabel(r.destKey)) + '</span>' +
+          '<span class="ct-dest-sub">' + ctEsc(r.distText) + '</span></span></span>' +
+          '<span class="ct-dest-arrow">›</span></button>'
+        ).join('');
+      }
+      if (!view.moving && !ctCity.locBusy && !ctCity.neighborsError) {
+        ctSetRightStatus(rows.length ? '点击方向节点或路引即可启程；行程耗时 = 两地曼哈顿距离（速度 1）。' : '', false);
+      }
+      const token = destKeyStr;
+      ctEnrichNeighborCoords(entries, view.placeKey, token).catch(() => {});
+    }
+
+    if (view.moving && view.progress) {
+      ctSetRightStatus('正在前往「' + ctPlaceLabel(view.toKey) + '」，已行 ' + view.progress.pct + '%（剩余约 ' + ctFormatDuration(view.progress.remaining) + '）', false);
+    } else if (ctCity.locBusy) {
+      ctSetRightStatus('正在提交云游交易，请稍候…', false);
+    } else if (ctCity.neighborsError && view.placeKey) {
+      ctSetRightStatus('邻城路线同步失败：' + ctCity.neighborsError, true);
+    }
+  }
+
+  /* ---------- 左栏：切磋与队伍概要 ---------- */
+  function ctRenderPvpAndTeam() {
+    const banner = ctEl('cityPvpBanner');
+    const title = ctEl('cityPvpTitle');
+    const sub = ctEl('cityPvpSub');
+    const enterBtn = ctEl('cityEnterPvpBtn');
+    const teamBox = ctEl('cityTeamList');
+    const otherEl = ctEl('cityOtherCount');
+    const noteEl = ctEl('cityLeftNote');
+    if (!teamBox) return;
+
+    const st = window.tt3kPvpState;
+    const addr = ctAuthAddr().toLowerCase();
+    let pvpStateStr = '';
+    if (st && st.activePvpId) {
+      const g = st.pvpGame;
+      const status = g && g.status;
+      if (banner) banner.classList.add('active');
+      if (title) title.textContent = '对局进行中 · #' + st.activePvpId;
+      if (sub) {
+        if (status === 'waiting') sub.textContent = '战书已立，等待对手加入。对手输入编号 ' + st.activePvpId + ' 即可参战。';
+        else if (g && g.turn) sub.textContent = (String(g.turn).toLowerCase() === addr ? '轮到你了！' : '等待对手出牌…') + ' 已落子 ' + Object.keys(g.placed || {}).length + ' / 9。';
+        else sub.textContent = formatActivePvp(st);
+      }
+      if (enterBtn) enterBtn.textContent = '进入对局 #' + st.activePvpId;
+      pvpStateStr = 'active:' + st.activePvpId + ':' + (status || '') + ':' + (g ? (g.turn || '') + ':' + (g.move_no || 0) : '');
+    } else if (st && st.pvpGame && st.pvpGame.status === 'finished') {
+      if (banner) banner.classList.remove('active');
+      if (title) title.textContent = '上一场切磋已结束';
+      if (sub) sub.textContent = '战局 #' + (st.pvpGame.id || '') + ' 已分出胜负。厉兵秣马，可再战一局。';
+      if (enterBtn) enterBtn.textContent = '进入战场';
+      pvpStateStr = 'finished:' + (st.pvpGame.id || '');
+    } else if (st) {
+      if (banner) banner.classList.remove('active');
+      if (title) title.textContent = '演武空闲';
+      if (sub) sub.textContent = '厉兵秣马，静候一战。发起挑战后可把编号告知好友加入。';
+      if (enterBtn) enterBtn.textContent = '进入战场';
+      pvpStateStr = 'idle';
+    } else {
+      if (banner) banner.classList.remove('active');
+      if (title) title.textContent = '战局状态未同步';
+      if (sub) sub.textContent = indexerBase() ? '正在尝试连接索引器读取卡牌与对局状态（Local 需 8545 在线）…' : '当前网络未配置索引器。';
+      if (enterBtn) enterBtn.textContent = '进入战场';
+      pvpStateStr = 'nostate';
+    }
+
+    const teamIds = st && Array.isArray(st.team) ? st.team.map(String) : [];
+    const cardMap = new Map();
+    if (st && Array.isArray(st.cards)) {
+      for (const e of st.cards) { if (e && e.id !== undefined) cardMap.set(String(e.id), e); }
+    }
+    const rows = [];
+    for (let i = 0; i < 5; i++) {
+      const id = teamIds[i];
+      if (!id) { rows.push({ empty: true, slot: i }); continue; }
+      const entry = cardMap.get(id);
+      const c = entry && entry.card;
+      rows.push({
+        id, slot: i, card: c || null,
+        name: c ? ctCardNameCn(c) : ('卡牌 #' + id),
+        level: c ? c.level : '?',
+        stats: c && c.stats ? c.stats : null,
+        exp: c ? (Number(c.exp) || 0) : 0,
+        key: c ? (ctAtlasKeyForName(c.name) || String(c.name)) : ''
+      });
+    }
+    const teamKey = JSON.stringify([rows, pvpStateStr]);
+    if (teamKey !== ctCity.teamRenderKey) {
+      ctCity.teamRenderKey = teamKey;
+      teamBox.innerHTML = rows.map(r => {
+        if (r.empty) {
+          return '<div class="ct-team-row empty clickable" data-goto-visit="1" title="点击前往寻访招募武将"><span>卡位 ' + (r.slot + 1) + ' · 虚位以待（点击寻访）</span></div>';
+        }
+        const s = r.stats || {};
+        return '<div class="ct-team-row" data-open-upgrade="1" title="点击查看升级与队伍编成">' +
+          ctPortraitHtml(r.key || r.name, 44, 'ct-mini-portrait') +
+          '<div class="ct-team-info"><div class="ct-team-name">' + ctEsc(r.name) + '<em>Lv' + ctEsc(r.level) + '</em></div>' +
+          '<div class="ct-team-stats">上' + (s.u !== undefined ? s.u : '-') + ' 右' + (s.r !== undefined ? s.r : '-') +
+          ' 下' + (s.d !== undefined ? s.d : '-') + ' 左' + (s.l !== undefined ? s.l : '-') + ' · 经验 ' + r.exp + '</div></div></div>';
+      }).join('');
+      if (otherEl) {
+        const othersCount = st && Array.isArray(st.others) ? st.others.length : 0;
+        otherEl.textContent = st ? ('候补 / 背包卡牌：' + othersCount + ' 张（在「升级」中调整队伍）') : '';
+      }
+      if (noteEl) {
+        noteEl.classList.remove('bad');
+        if (!st) noteEl.textContent = '提示：链节点未连通时，战场内链上操作会报错提示';
+        else if (!teamIds.length) noteEl.textContent = '尚无出战卡牌：点击上方「寻访」招募武将铸造卡牌';
+        else noteEl.textContent = '「进入战场」后可 Phaser 拖拽手牌微调队伍';
+      }
+    }
+  }
+
+  /* ---------- 寻访（card3k_mint） ---------- */
+  function ctCandidateKeysForCity() {
+    const view = ctLocationView();
+    const localInfo = view.placeKey ? ctCurrentCityLoreGenerals(view.placeKey) : { keys: [] };
+    const set = new Set();
+    const ordered = [];
+    const push = k => { if (k && !set.has(k) && (CT_ATLAS_CELLS[k] || MINT_CHARS.some(m => m.key === k))) { set.add(k); ordered.push(k); } };
+    localInfo.keys.forEach(push);
+    MINT_CHARS.forEach(c => push(c.key));
+    Object.keys(CT_ATLAS_CELLS).forEach(push);
+    const st = window.tt3kPvpState;
+    if (st && Array.isArray(st.cards)) {
+      st.cards.forEach(e => { if (e && e.card) { const k = ctAtlasKeyForName(e.card.name); if (k) push(k); } });
+    }
+    return { ordered, localKeys: new Set(localInfo.keys), lore: localInfo };
+  }
+
+  function ctVisitItemModel(key, localSet, localSetLore) {
+    const cached = ctCity.charCache.get(key + '#1');
+    let status = 'unknown'; // unknown | mintable | unavailable
+    let stats = null;
+    let need = null;
+    if (cached) {
+      if (!cached.ok) status = 'unknown';
+      else if (cached.data && cached.data.mintable === true) {
+        status = 'mintable';
+        stats = cached.data.stats || null;
+        need = cached.data.exp_to_next;
+      } else {
+        status = 'unavailable';
+        if (cached.data && cached.data.stats) stats = cached.data.stats;
+      }
+    }
+    if (!stats) {
+      const m = MINT_CHARS.find(x => x.key === key);
+      if (m) stats = m.stats;
+    }
+    const cn = CT_PINYIN_TO_CN_MAP[key] || key;
+    return {
+      key, cn, status, stats, need,
+      isLocal: localSet.has(key),
+      scoreSum: stats ? ((stats.u || 0) + (stats.r || 0) + (stats.d || 0) + (stats.l || 0)) : 0
+    };
+  }
+
+  function ctFilteredVisitItems() {
+    ctEnsureNetScope();
+    const { ordered, localKeys, lore } = ctCandidateKeysForCity();
+    const q = ctVisitState.search.trim().toLowerCase();
+    const allModels = ordered.map(k => ctVisitItemModel(k, localKeys, localKeys));
+    const matches = m => {
+      if (!q) return true;
+      return m.cn.toLowerCase().includes(q) || m.key.toLowerCase().includes(q);
+    };
+    const f = ctVisitState.filter;
+    let main = [];
+    let loreItems = [];
+    if (f === 'mintable') {
+      main = allModels.filter(m => m.status === 'mintable' && matches(m));
+      main.sort((a, b) => (b.isLocal ? 1 : 0) - (a.isLocal ? 1 : 0) || b.scoreSum - a.scoreSum);
+    } else if (f === 'local') {
+      main = allModels.filter(m => m.isLocal && m.status !== 'unavailable' && matches(m));
+      loreItems = allModels.filter(m => m.isLocal && m.status === 'unavailable').filter(matches);
+    } else if (f === 'all') {
+      main = allModels.filter(matches);
+      main.sort((a, b) => {
+        const rank = m => (m.isLocal ? 0 : 10) + (m.status === 'mintable' ? 0 : (m.status === 'unknown' ? 1 : 2));
+        return rank(a) - rank(b) || b.scoreSum - a.scoreSum;
+      });
+    } else {
+      // priority：本城优先 + 已确认可寻访 + 基础兵种与名将候选；已确认未开放的本城人物放传闻区
+      main = allModels.filter(m =>
+        (m.status !== 'unavailable' && (m.isLocal || m.status === 'mintable' || MINT_CHARS.some(c => c.key === m.key) || CT_FEATURED_UNKNOWN.indexOf(m.key) !== -1))
+      ).filter(matches);
+      if (q) {
+        // 搜索时放宽到全部角色
+        main = allModels.filter(m => m.status !== 'unavailable').filter(matches);
+      }
+      main.sort((a, b) => {
+        const rank = m => (m.isLocal ? 0 : 10) + (m.status === 'mintable' ? 0 : (m.status === 'unknown' ? 1 : 2));
+        return rank(a) - rank(b) || b.scoreSum - a.scoreSum;
+      });
+      loreItems = allModels.filter(m => m.isLocal && m.status === 'unavailable').filter(matches);
+    }
+    return { main, loreItems, localKeys };
+  }
+
+  function ctVisitCardHtml(m, isLoreSection) {
+    const busyThis = ctVisitState.mintBusy;
+    let badge = '';
+    let btnText = '寻访';
+    let disabled = false;
+    let cardCls = 'cm-card' + (m.isLocal ? ' local-hero' : '');
+    if (m.loreOnly) {
+      cardCls += ' locked';
+      badge = '<span class="cm-badge-off">链上未开放</span>';
+      btnText = '暂未开放寻访';
+      disabled = true;
+    } else if (m.status === 'mintable') {
+      badge = '<span class="cm-badge-ready">可寻访</span>';
+      btnText = ctVisitState.mintBusy ? '寻访中…' : '寻访（铸造）';
+    } else if (m.status === 'unavailable') {
+      cardCls += ' locked';
+      badge = '<span class="cm-badge-off">未开放</span>';
+      btnText = '暂未开放';
+      disabled = true;
+    } else {
+      badge = '<span class="cm-badge-wait">状态待确认</span>';
+      btnText = ctVisitState.mintBusy ? '寻访中…' : '寻访';
+    }
+    const s = m.stats;
+    const statsHtml = s
+      ? '<div class="cm-stats"><div><small>上</small>' + s.u + '</div><div><small>右</small>' + s.r + '</div><div><small>下</small>' + s.d + '</div><div><small>左</small>' + s.l + '</div></div>'
+      : '<div class="cm-stats"><div><small>上</small>?</div><div><small>右</small>?</div><div><small>下</small>?</div><div><small>左</small>?</div></div>';
+    const meta = m.loreOnly ? '本城传闻豪杰 · 暂未列入铸造白名单'
+      : (m.isLocal ? '本城风闻人物 · Lv1 铸造' : '四方豪杰 · Lv1 铸造');
+    return '<div class="' + cardCls + '" data-vkey="' + ctEsc(m.key || m.cn) + '">' +
+      (m.isLocal ? '<span class="cm-tag-local">本城</span>' : '') +
+      '<div class="cm-card-top">' +
+      (m.key ? ctPortraitHtml(m.key, 58, 'cm-portrait') : '<div class="cm-portrait" style="display:flex;align-items:center;justify-content:center;font-family:var(--ct-serif);color:#d8c28a;font-size:20px;">' + ctEsc(m.cn.slice(0, 1)) + '</div>') +
+      '<div><div class="cm-card-name">' + ctEsc(m.cn) + '</div>' +
+      '<div class="cm-card-meta">' + ctEsc(meta) + '</div>' +
+      '<div style="margin-top:3px;">' + badge + '</div></div>' +
+      '</div>' +
+      statsHtml +
+      '<div class="cm-card-actions"><button type="button" class="cm-btn ' + ((m.status === 'mintable' && !isLoreSection) ? 'gold' : '') + '" data-visit-mint="' + ctEsc(m.key) + '"' +
+      ((disabled || busyThis) ? ' disabled' : '') + '>' + btnText + '</button></div>' +
+      '</div>';
+  }
+
+  function ctRenderVisitModal() {
+    const modal = ctEl('visitModal');
+    if (!modal || modal.hidden) return;
+    const view = ctLocationView();
+    const cityLine = ctEl('visitCityLine');
+    const placeText = (ctCity.locFetchOk && !ctCity.locRaw) ? '未定居（可在各地寻访，不限位置）'
+      : (view.placeKey ? (ctPlaceLabel(view.placeKey) + (view.moving ? '（云游途中）' : '')) : '位置待同步');
+    if (cityLine) cityLine.innerHTML = '当前所在：<b>' + ctEsc(placeText) + '</b> · 寻访即调用 <b>card3k_mint</b> 铸造 Lv1 武将卡（新卡自动入队，队伍满 5 张则入候补）';
+
+    document.querySelectorAll('.cm-filter-tab[data-vfilter]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.vfilter === ctVisitState.filter);
+    });
+
+    const { main, loreItems } = ctFilteredVisitItems();
+    const title = ctEl('visitMintableTitle');
+    const grid = ctEl('visitMintableGrid');
+    if (title) {
+      const label = ctVisitState.filter === 'mintable' ? '已确认可寻访武将'
+        : (ctVisitState.filter === 'local' ? '本城可寻访人物' : (ctVisitState.filter === 'all' ? '武将名录（全部立绘角色）' : '酒馆寻访名录'));
+      const prog = ctCity.visitProbeRunning ? (' · 正在核验链上白名单 ' + ctCity.visitProbeDone + '/' + ctCity.visitProbeTotal) : '';
+      title.textContent = label + '（' + main.length + '）' + prog;
+    }
+    if (grid) {
+      if (!main.length) {
+        grid.innerHTML = '<div class="ct-empty-note" style="grid-column:1/-1;">' +
+          (ctVisitState.filter === 'mintable' && ctCity.visitProbeRunning ? '正在向链上核验可铸造武将，请稍候…' : '没有匹配的武将。可切换上方标签「全部名录」查看全部角色。') +
+          '</div>';
+      } else {
+        grid.innerHTML = main.map(m => ctVisitCardHtml(m, false)).join('');
+      }
+    }
+    const loreSec = ctEl('visitLoreSection');
+    const loreGrid = ctEl('visitLoreGrid');
+    const showLore = loreItems.length > 0 && (ctVisitState.filter === 'priority' || ctVisitState.filter === 'local');
+    if (loreSec) loreSec.hidden = !showLore;
+    if (loreGrid && showLore) loreGrid.innerHTML = loreItems.map(m => ctVisitCardHtml(m, true)).join('');
+  }
+
+  function ctScheduleVisitRender() {
+    if (ctCity.visitRenderTimer) return;
+    ctCity.visitRenderTimer = setTimeout(() => {
+      ctCity.visitRenderTimer = null;
+      if (!ctEl('visitModal').hidden) ctRenderVisitModal();
+    }, 160);
+  }
+
+  async function ctProbeVisitCandidates(force) {
+    ctEnsureNetScope();
+    if (ctCity.visitProbeRunning && !force) return;
+    const token = ++ctCity.visitProbeToken;
+    const { ordered } = ctCandidateKeysForCity();
+    const todo = ordered.filter(k => force || !ctCity.charCache.has(k + '#1') || Date.now() - (ctCity.charCache.get(k + '#1').ts || 0) > 30000);
+    if (!todo.length) { ctRenderVisitModal(); return; }
+    ctCity.visitProbeRunning = true;
+    ctCity.visitProbeDone = 0;
+    ctCity.visitProbeTotal = todo.length;
+    ctCity.visitProbeOkCount = 0;
+    ctCity.visitProbeFailCount = 0;
+    ctRenderVisitModal();
+    let idx = 0;
+    const worker = async () => {
+      while (idx < todo.length) {
+        if (token !== ctCity.visitProbeToken || ctCity.netId !== selectedNetworkId()) return;
+        const k = todo[idx++];
+        const entry = await ctGetCharLevel(k, 1, force);
+        if (token !== ctCity.visitProbeToken) return;
+        if (entry && entry.ok) ctCity.visitProbeOkCount++;
+        else ctCity.visitProbeFailCount++;
+        ctCity.visitProbeDone++;
+        if (ctCity.visitProbeDone % 4 === 0 || ctCity.visitProbeDone === todo.length) ctScheduleVisitRender();
+      }
+    };
+    const workers = [];
+    for (let i = 0; i < Math.min(10, todo.length); i++) workers.push(worker());
+    await Promise.all(workers);
+    if (token !== ctCity.visitProbeToken) return;
+    ctCity.visitProbeRunning = false;
+    if (!ctEl('visitModal').hidden) ctRenderVisitModal();
+  }
+
+  function ctSetVisitStatus(msg, bad) {
+    const el = ctEl('visitStatus');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.classList.toggle('bad', !!bad);
+    el.style.color = bad ? '#ff9e91' : '#a8d8a8';
+  }
+
+  function ctOpenVisitModal() {
+    ctEnsureNetScope();
+    const addr = ctAuthAddr();
+    if (!addr) { ctShowLoginFromCity('请先登录后再前往酒馆寻访。'); return; }
+    const m = ctEl('visitModal');
+    if (!m) return;
+    const owner = addr.toLowerCase();
+    if (ctCity.visitOwner !== owner) {
+      ctCity.visitOwner = owner;
+      ctVisitState.search = '';
+      const si = ctEl('visitSearchInput');
+      if (si) si.value = '';
+      ctVisitState.filter = 'priority';
+    }
+    m.hidden = false;
+    ctSetVisitStatus('', false);
+    ctPlaySound('open');
+    ctRenderVisitModal();
+    ctProbeVisitCandidates(false).catch(() => {});
+  }
+  function ctCloseVisitModal() {
+    const m = ctEl('visitModal');
+    if (m) m.hidden = true;
+  }
+
+  async function ctVisitMint(key) {
+    if (ctVisitState.mintBusy || !key) return;
+    const addr = ctAuthAddr();
+    if (!addr) { ctShowLoginFromCity('请先登录后再寻访。'); return; }
+    const cn = CT_PINYIN_TO_CN_MAP[key] || key;
+    ctVisitState.mintBusy = true;
+    ctRenderVisitModal();
+    ctSetVisitStatus('正在为「' + cn + '」提交寻访铸造交易（card3k_mint）…', false);
+    ctPlaySound('click');
+    try {
+      const before = await loadOnchainState(addr, { silent: true }).catch(() => window.tt3kPvpState);
+      const prevIds = new Set();
+      if (before) {
+        (before.team || []).concat(before.others || []).forEach(x => prevIds.add(String(x)));
+      }
+      const res = await sendZenCall('card3k_mint', [[String(key), 1]]);
+      // 轮询索引器获取新铸造的卡牌 ID（非阻塞 UI）
+      let state = null;
+      let mintedIds = [];
+      for (let i = 0; i < 30; i++) {
+        if (i > 0) await new Promise(r => setTimeout(r, 300));
+        state = await loadOnchainState(addr, { silent: true }).catch(() => null);
+        if (!state) {
+          if (i >= 5) break;
+          continue;
+        }
+        if (prevIds.size > 0 || before) {
+          const fresh = [];
+          const seen = new Set();
+          for (const raw of (state.team || []).concat(state.others || [])) {
+            const id = String(raw);
+            if (prevIds.has(id) || seen.has(id)) continue;
+            seen.add(id);
+            fresh.push(id);
+          }
+          if (fresh.length >= 1) {
+            fresh.sort((a, b) => Number(a) - Number(b));
+            mintedIds = [fresh[0]];
+            break;
+          }
+        } else {
+          break;
+        }
+      }
+      if (!state) state = await loadOnchainState(addr, { silent: true }).catch(() => null);
+      const teamIds = state && Array.isArray(state.team) ? state.team.map(String) : [];
+      const firstInTeam = mintedIds.length ? teamIds.includes(mintedIds[0]) : (teamIds.length < 5);
+      const suffix = mintedIds.length
+        ? ('（卡牌 #' + mintedIds[0] + (firstInTeam ? '，已入出战队伍' : '，队伍已满 5 张，已收入候补') + '）')
+        : '（链上已确认交易）';
+      const okMsg = '寻访成功！喜获武将「' + cn + '」' + suffix;
+      ctSetVisitStatus(okMsg + ' 可继续寻访，或前往「升级」编成队伍。', false);
+      ctToast(okMsg, false, 4600);
+      ctPlaySound('mint');
+      // 该卡刚铸造，链上可用状态不变；刷新队伍/升级显示
+      ctCity.teamRenderKey = '';
+      ctRenderPvpAndTeam();
+      if (!ctEl('upgradeModal').hidden) ctRenderUpgradeModal();
+      refreshOnchainStateForAuth({ silent: true }).catch(() => {});
+    } catch (err) {
+      const msg = ctFriendlyChainText(formatError(err));
+      ctSetVisitStatus('寻访「' + cn + '」失败：' + msg, true);
+      ctToast('寻访失败：' + msg, true, 5200);
+      ctPlaySound('error');
+      // 若是未开放/不存在等确定性合约拒绝，刷新该卡缓存状态
+      ctGetCharLevel(key, 1, true).then(() => { if (!ctEl('visitModal').hidden) ctRenderVisitModal(); }).catch(() => {});
+    } finally {
+      ctVisitState.mintBusy = false;
+      if (!ctEl('visitModal').hidden) ctRenderVisitModal();
+    }
+  }
+
+  /* ---------- 升级（card3k_exp_upgrade / card3k_team） ---------- */
+  function ctIsCardLocked(c) {
+    return !!(c && c.locked_by !== null && c.locked_by !== undefined && String(c.locked_by) !== '');
+  }
+  function ctUpgradeCardsList() {
+    const st = window.tt3kPvpState;
+    const out = [];
+    const seen = new Set();
+    if (st && Array.isArray(st.cards)) {
+      for (const e of st.cards) {
+        if (!e || e.id === undefined || e.id === null) continue;
+        const id = String(e.id);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        out.push({ id, group: e.group, card: e.card });
+      }
+    }
+    // 保证 team 在前，其次 others，再 extra
+    const order = { team: 0, others: 1, extra: 2 };
+    out.sort((a, b) => (order[a.group] || 0) - (order[b.group] || 0) || (Number(a.id) - Number(b.id)));
+    return out;
+  }
+
+  function ctOpenUpgradeModal() {
+    ctEnsureNetScope();
+    const addr = ctAuthAddr();
+    if (!addr) { ctShowLoginFromCity('请先登录后再前往升级校场。'); return; }
+    const m = ctEl('upgradeModal');
+    if (!m) return;
+    const owner = addr.toLowerCase();
+    const st = window.tt3kPvpState;
+    if (ctCity.upgradeOwner !== owner || !ctCity.upgradeTeamDirty) {
+      ctCity.upgradeOwner = owner;
+      ctCity.upgradeTeamSel = st && Array.isArray(st.team) ? st.team.map(String).slice(0, 5) : [];
+      ctCity.upgradeTeamDirty = false;
+    }
+    m.hidden = false;
+    ctSetUpgradeStatus('', false);
+    ctPlaySound('open');
+    ctRenderUpgradeModal();
+    ctEnsureUpgradeMeta(false).catch(() => {});
+  }
+  function ctCloseUpgradeModal() {
+    const m = ctEl('upgradeModal');
+    if (m) m.hidden = true;
+    ctCity.upgradeTeamDirty = false;
+  }
+  function ctSetUpgradeStatus(msg, bad) {
+    const el = ctEl('upgradeStatus');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.classList.toggle('bad', !!bad);
+    el.style.color = bad ? '#ff9e91' : '#a8d8a8';
+  }
+
+  function ctEnsureUpgradeMeta(force) {
+    const list = ctUpgradeCardsList().filter(x => x.card);
+    const jobs = [];
+    for (const item of list) {
+      const lv = Number(item.card.level) || 1;
+      const name = item.card.name;
+      const curKey = name + '#' + lv;
+      const nextKey = name + '#' + (lv + 1);
+      if (force || !ctCity.charCache.has(curKey)) jobs.push(ctGetCharLevel(name, lv, force));
+      if (force || !ctCity.charCache.has(nextKey)) jobs.push(ctGetCharLevel(name, lv + 1, force));
+    }
+    if (!jobs.length) return Promise.resolve();
+    return Promise.all(jobs).then(() => {
+      if (!ctEl('upgradeModal').hidden) ctRenderUpgradeModal();
+    }).catch(() => {});
+  }
+
+  function ctRenderUpgradeModal() {
+    const modal = ctEl('upgradeModal');
+    if (!modal || modal.hidden) return;
+    const st = window.tt3kPvpState;
+    const inPvp = !!(st && st.activePvpId);
+    const list = ctUpgradeCardsList();
+    const sel = ctCity.upgradeTeamSel.filter(id => list.some(x => x.id === id));
+    ctCity.upgradeTeamSel = sel;
+    const cntEl = ctEl('upgradeTeamCount');
+    if (cntEl) cntEl.textContent = sel.length + ' / 5' + (ctCity.upgradeTeamDirty ? '（未保存）' : '');
+    const lineEl = ctEl('upgradeTeamLine');
+    if (lineEl) {
+      lineEl.innerHTML = '出战队伍：<b id="upgradeTeamCount">' + sel.length + ' / 5</b> 张' +
+        (ctCity.upgradeTeamDirty ? ' <span style="color:#ffe9a8;">（未保存，点击右侧「保存队伍」上链）</span>' : '') +
+        (inPvp ? ' · <span style="color:#ffb4a8;">对局 #' + ctEsc(st.activePvpId) + ' 进行中，不可调整队伍或升级</span>' : ' · 点亮卡片「队伍」编成出战阵容（1–5 张，PVP 需 5 张）');
+    }
+    const saveBtn = ctEl('upgradeSaveTeamBtn');
+    if (saveBtn) saveBtn.disabled = ctCity.upgradeTxBusy || inPvp || sel.length < 1 || sel.length > 5;
+
+    const grid = ctEl('upgradeGrid');
+    const empty = ctEl('upgradeEmpty');
+    if (empty) {
+      empty.hidden = list.length > 0;
+      empty.innerHTML = st
+        ? '尚未拥有卡牌。可点击右下「前往寻访」招募武将，或到酒馆使用「五连招募」一次铸造 5 张。'
+        : '尚未读取到链上卡牌（Local 模式请确认本地 8545 节点已启动）。链上连通后点击上方「刷新卡牌」即可显示；界面可正常浏览与关闭。';
+    }
+    if (!grid) return;
+
+    if (!list.length) {
+      grid.innerHTML = '';
+      return;
+    }
+
+    grid.innerHTML = list.map(item => {
+      const c = item.card;
+      if (!c) {
+        return '<div class="cm-card locked" data-cid="' + ctEsc(item.id) + '">' +
+          '<div class="cm-card-name">卡牌 #' + ctEsc(item.id) + '</div>' +
+          '<div class="cm-card-meta">链上卡牌详情读取中（或节点未连接）…</div>' +
+          '</div>';
+      }
+      const id = String(c.id !== undefined ? c.id : item.id);
+      const lv = Number(c.level) || 1;
+      const exp = Number(c.exp) || 0;
+      const powExp = Number(c.pow_exp) || 0;
+      const curMeta = ctCity.charCache.get(String(c.name) + '#' + lv);
+      const nextMeta = ctCity.charCache.get(String(c.name) + '#' + (lv + 1));
+      const need = (curMeta && curMeta.ok && curMeta.data && Number(curMeta.data.exp_to_next) > 0) ? Number(curMeta.data.exp_to_next) : null;
+      const locked = ctIsCardLocked(c);
+      const inTeamSel = sel.indexOf(id) !== -1;
+      const ratio = need ? Math.min(100, Math.round((powExp / need) * 100)) : 0;
+      const willLevel = need !== null && (powExp + 1 >= need);
+      const canUp = !inPvp && !locked && !ctCity.upgradeTxBusy && exp >= 1 && (nextMeta === undefined || !nextMeta.ok || nextMeta.data !== null);
+      const nextChar = (nextMeta && nextMeta.ok && nextMeta.data) ? nextMeta.data : null;
+      const ns = nextChar && nextChar.stats;
+      const nextLine = ns
+        ? ('下级 Lv' + (lv + 1) + '：上' + ns.u + ' 右' + ns.r + ' 下' + ns.d + ' 左' + ns.l)
+        : (nextMeta && nextMeta.ok && nextMeta.data === null ? '下一等级链上未配置，暂无法继续突破'
+          : (nextMeta && !nextMeta.ok ? '下一级数值暂未读取（点击刷新重试）' : '正在读取下一级数值…'));
+
+      let upLabel = '历练 +1';
+      let upReason = '';
+      if (inPvp) upReason = '对局进行中不可升级';
+      else if (locked) upReason = '对局锁定中';
+      else if (exp < 1) { upLabel = '经验不足'; upReason = '需至少 1 点经验'; }
+      else if (willLevel) upLabel = '突破升级！';
+
+      const s = c.stats || {};
+      const groupTag = item.group === 'team' ? '出战' : (item.group === 'others' ? '候补' : '对局');
+      const flashCls = ctCity.upgradeFlashIds.has(id) ? ' flash' : '';
+      return '<div class="cm-card' + (inTeamSel ? ' local-hero' : '') + flashCls + '" data-cid="' + ctEsc(id) + '">' +
+        (inTeamSel ? '<span class="cm-tag-local">出战</span>' : '') +
+        '<div class="cm-card-top">' +
+        ctPortraitHtml(c.name, 58, 'cm-portrait') +
+        '<div><div class="cm-card-name">' + ctEsc(ctCardNameCn(c)) + ' <span style="font-size:12px;color:#f0d27a;">Lv' + lv + '</span></div>' +
+        '<div class="cm-card-meta">#' + ctEsc(id) + ' · ' + groupTag + (locked ? ' · 锁定中' : '') + '</div></div>' +
+        '</div>' +
+        '<div class="cm-stats">' +
+        '<div><small>上</small>' + (s.u !== undefined ? s.u : '-') + '</div>' +
+        '<div><small>右</small>' + (s.r !== undefined ? s.r : '-') + '</div>' +
+        '<div><small>下</small>' + (s.d !== undefined ? s.d : '-') + '</div>' +
+        '<div><small>左</small>' + (s.l !== undefined ? s.l : '-') + '</div>' +
+        '</div>' +
+        '<div class="cm-exp-line"><span>历练进度（PoW）</span><span>' + powExp + ' / ' + (need !== null ? need : '?') + '</span></div>' +
+        '<div class="cm-exp-bar"><div style="width:' + ratio + '%;"></div></div>' +
+        '<div class="cm-exp-line" style="margin-top:-4px;"><span>可消耗卡牌经验：<b style="color:#f0d27a;">' + exp + '</b></span>' + (upReason && exp < 1 ? '<span style="color:#b8ab88;">对局获得</span>' : '') + '</div>' +
+        '<div class="cm-next-stats">' + ctEsc(nextLine) + '</div>' +
+        '<div class="cm-card-actions">' +
+        '<button type="button" class="cm-btn team-toggle' + (inTeamSel ? ' on' : '') + '" data-team-toggle="' + ctEsc(id) + '" title="切换是否编入出战队伍">队伍</button>' +
+        '<button type="button" class="cm-btn gold' + (willLevel && canUp ? ' breakthrough' : '') + '" data-up-card="' + ctEsc(id) + '"' +
+        ((canUp) ? '' : ' disabled') + ' title="' + ctEsc(canUp ? (willLevel ? '本次历练将升 1 级！消耗 1 点经验' : '消耗 1 点卡牌经验，凝练 1 点 PoW 历练进度') : (upReason || '暂不可升级')) + '">' +
+        (ctCity.upgradeTxBusy ? '链上处理中…' : upLabel) + '</button>' +
+        '</div></div>';
+    }).join('');
+  }
+
+  async function ctUpgradeCardById(cardId) {
+    if (ctCity.upgradeTxBusy) return;
+    const addr = ctAuthAddr();
+    if (!addr) { ctShowLoginFromCity('请先登录。'); return; }
+    const st = window.tt3kPvpState;
+    if (st && st.activePvpId) {
+      ctSetUpgradeStatus('你正在 PVP 对局 #' + st.activePvpId + ' 中，合约禁止在对局期间升级卡牌。', true);
+      return;
+    }
+    const item = ctUpgradeCardsList().find(x => x.id === String(cardId));
+    if (!item || !item.card) { ctSetUpgradeStatus('未找到该卡牌的链上数据，请刷新后再试。', true); return; }
+    const c = item.card;
+    const beforeExp = Number(c.exp) || 0;
+    if (beforeExp < 1) {
+      ctSetUpgradeStatus('卡牌经验不足：每次历练需消耗 1 点卡牌经验。请先在「切磋」中完成对局获取经验。', true);
+      ctToast('卡牌经验不足，请先去切磋赢取经验！', true);
+      return;
+    }
+    const beforePow = Number(c.pow_exp) || 0;
+    const beforeLv = Number(c.level) || 1;
+    const cn = ctCardNameCn(c);
+
+    ctCity.upgradeTxBusy = true;
+    ctRenderUpgradeModal();
+    ctSetUpgradeStatus('正在为「' + cn + '」(# ' + item.id + ') 凝练 PoW 历练…', false);
+    ctPlaySound('click');
+    try {
+      await sendZenCall('card3k_exp_upgrade', [String(item.id)]);
+      let updated = null;
+      for (let i = 0; i < 20; i++) {
+        if (i > 0) await new Promise(r => setTimeout(r, 300));
+        const fresh = await loadOnchainState(addr, { silent: true }).catch(() => null);
+        if (!fresh) continue;
+        const found = (fresh.cards || []).find(x => String(x.id) === String(item.id) && x.card);
+        if (found) {
+          const fc = found.card;
+          if (Number(fc.exp) !== beforeExp || Number(fc.pow_exp || 0) !== beforePow || Number(fc.level) !== beforeLv) {
+            updated = fc;
+            break;
+          }
+          updated = fc;
+        }
+      }
+      if (!updated) {
+        const rawCard = await ctFetchState('card3k-card:' + item.id, 5000).catch(() => null);
+        if (rawCard && typeof rawCard === 'object') updated = rawCard;
+      }
+      await refreshOnchainStateForAuth({ silent: true }).catch(() => {});
+      if (window.tt3kPvpReload) { try { window.tt3kPvpReload(); } catch (e) {} }
+
+      const newLv = updated ? Number(updated.level) : beforeLv;
+      const leveled = newLv > beforeLv;
+      if (leveled) {
+        ctCity.upgradeFlashIds.add(String(item.id));
+        setTimeout(() => { ctCity.upgradeFlashIds.delete(String(item.id)); if (!ctEl('upgradeModal').hidden) ctRenderUpgradeModal(); }, 1400);
+        const msg = '突破成功！「' + cn + '」升至 Lv' + newLv + '，四维数值已提升！';
+        ctSetUpgradeStatus(msg, false);
+        ctToast(msg, false, 4500);
+        ctPlaySound('levelup');
+      } else if (updated) {
+        const curMeta = ctCity.charCache.get(String(updated.name) + '#' + Number(updated.level));
+        const need = curMeta && curMeta.data ? curMeta.data.exp_to_next : '?';
+        const msg = '历练完成：「' + cn + '」PoW 进度 ' + (updated.pow_exp || 0) + '/' + need + '，剩余经验 ' + (updated.exp || 0) + '。';
+        ctSetUpgradeStatus(msg, false);
+        ctPlaySound('open');
+      } else {
+        const msg = '历练交易已上链，卡牌状态稍后自动刷新。';
+        ctSetUpgradeStatus(msg, false);
+        ctToast(msg, false);
+      }
+      ctCity.teamRenderKey = '';
+      ctRenderPvpAndTeam();
+    } catch (err) {
+      const msg = ctFriendlyChainText(formatError(err));
+      ctSetUpgradeStatus('升级失败：' + msg, true);
+      ctToast('升级失败：' + msg, true, 5200);
+      ctPlaySound('error');
+      await refreshOnchainStateForAuth({ silent: true }).catch(() => {});
+    } finally {
+      ctCity.upgradeTxBusy = false;
+      ctRenderUpgradeModal();
+    }
+  }
+
+  async function ctSaveUpgradeTeam() {
+    if (ctCity.upgradeTxBusy) return;
+    const addr = ctAuthAddr();
+    if (!addr) { ctShowLoginFromCity('请先登录。'); return; }
+    const st = window.tt3kPvpState;
+    if (st && st.activePvpId) {
+      ctSetUpgradeStatus('对局 #' + st.activePvpId + ' 进行中，不能调整出战队伍。', true);
+      return;
+    }
+    const ids = ctCity.upgradeTeamSel.map(String);
+    if (!ids.length || ids.length > 5) {
+      ctSetUpgradeStatus('请选择 1–5 张卡牌作为队伍（PVP 对战需 5 张）。', true);
+      return;
+    }
+    if (new Set(ids).size !== ids.length) {
+      ctSetUpgradeStatus('队伍卡牌不能重复。', true);
+      return;
+    }
+    ctCity.upgradeTxBusy = true;
+    ctRenderUpgradeModal();
+    ctSetUpgradeStatus('正在提交出战队伍编成（' + ids.length + ' 张）…', false);
+    ctPlaySound('click');
+    try {
+      await sendZenCall('card3k_team', [ids]);
+      await refreshOnchainStateForAuth({ silent: true }).catch(() => {});
+      ctCity.upgradeTeamDirty = false;
+      ctCity.upgradeTeamSel = ids.slice();
+      if (window.tt3kPvpReload) { try { window.tt3kPvpReload(); } catch (e) {} }
+      const msg = '队伍编成已上链（' + ids.length + ' 张）' + (ids.length < 5 ? '；提示：PVP 对战需要 5 张未锁定卡牌，可在卡位补满后再切磋。' : '。');
+      ctSetUpgradeStatus(msg, false);
+      ctToast(ids.length === 5 ? '队伍编成成功，已保存至链上！' : ('已保存 ' + ids.length + ' 张队伍；PVP 切磋需满 5 张。'), ids.length < 5, 4600);
+      ctPlaySound('mint');
+      ctCity.teamRenderKey = '';
+      ctRenderPvpAndTeam();
+    } catch (err) {
+      const msg = ctFriendlyChainText(formatError(err));
+      ctSetUpgradeStatus('保存队伍失败：' + msg, true);
+      ctToast('保存队伍失败：' + msg, true, 5200);
+      ctPlaySound('error');
+    } finally {
+      ctCity.upgradeTxBusy = false;
+      ctRenderUpgradeModal();
+    }
+  }
+
+  /* ---------- 主界面切换与全局联动 ---------- */
+  function ctShowLoginFromCity(message) {
+    ctHideCityForAuth();
+    showLoginView(message || '', false);
+  }
+  function ctHideCityForAuth() {
+    const cs = ctEl('cityScreen');
+    if (cs) cs.hidden = true;
+    ctCloseVisitModal();
+    ctCloseUpgradeModal();
+    ctSyncReturnBtn();
+  }
+  function ctSyncReturnBtn() {
+    const btn = ctEl('cityReturnBtn');
+    if (!btn) return;
+    const show = !!(gameStarted && !ctIsCityVisible() && ctAuthAddr() && overlay && overlay.hidden);
+    btn.hidden = !show;
+    if (show) ctPositionReturnBtn();
+  }
+  function ctPositionReturnBtn() {
+    const btn = ctEl('cityReturnBtn');
+    if (!btn || btn.hidden) return;
+    const cv = document.querySelector('#game canvas');
+    if (cv) {
+      const r = cv.getBoundingClientRect();
+      if (r.width && r.height) {
+        const sy = r.height / (Number(cv.getAttribute('height')) || 760);
+        const centerX = r.left + r.width / 2;
+        const topPx = Math.max(6, Math.round(r.top + 14 * sy));
+        btn.style.left = Math.round(centerX) + 'px';
+        btn.style.marginLeft = '-' + Math.round(btn.offsetWidth ? btn.offsetWidth / 2 : 46) + 'px';
+        btn.style.right = 'auto';
+        btn.style.transform = 'none';
+        btn.style.top = topPx + 'px';
+        return;
+      }
+    }
+    btn.style.left = '50%';
+    btn.style.marginLeft = '-46px';
+    btn.style.top = '14px';
+  }
+
+  function ctCloseAllCityModals() {
+    ctCloseVisitModal();
+    ctCloseUpgradeModal();
+  }
+
+  function ctKickOnchainSync(force) {
+    if (ctCity.stateSyncInFlight && !force) return Promise.resolve(window.tt3kPvpState || null);
+    ctCity.stateSyncInFlight = true;
+    return Promise.resolve(refreshOnchainStateForAuth({ silent: true }))
+      .catch(() => null)
+      .finally(() => { ctCity.stateSyncInFlight = false; });
+  }
+
+  function ctShowCityHub(opts) {
+    const o = opts || {};
+    ctEnsureNetScope();
+    const addr = ctAuthAddr();
+    if (!addr) { ctShowLoginFromCity('请先登录后再进入城内。'); return; }
+    ctCloseAllCityModals();
+    const cs = ctEl('cityScreen');
+    if (cs) cs.hidden = false;
+    overlay.hidden = true;
+    const cm = ctEl('cityReturnBtn');
+    if (cm) cm.hidden = true;
+    if (mintModal) mintModal.hidden = true;
+    if (pvpModal) pvpModal.hidden = true;
+    hideInviteModal();
+    syncEnterGameBtn();
+    updateAccountBtn();
+    ctSyncReturnBtn();
+    ctInitAmbience();
+
+    ctRenderHeader();
+    ctRenderPvpAndTeam();
+    ctRenderLocationUI();
+    if (!ctCity.initCardsRendered) ctRenderInitCards();
+
+    // 预加载 4 张原画背景，切换城市时瞬时淡入
+    ['bg/wujun.png', 'bg/luoyang.png', 'bg/chengdu.png', 'bg/xudu.png'].forEach(u => {
+      try { const im = new Image(); im.src = u; } catch (e) {}
+    });
+
+    // 非阻塞后台同步链上数据（界面已立即可见，绝不等待链上）
+    startPvpPolling();
+    ctRefreshLocation({ silent: true, refreshNeighbors: true }).catch(() => {});
+    ctKickOnchainSync(false);
+    ctRefreshCityGas(true).catch(() => {});
+
+    if (!o.silentSound) ctPlaySound('open');
+  }
+
+  function ctEnterBattlefield() {
+    const addr = ctAuthAddr();
+    if (!addr) { ctShowLoginFromCity('请先登录后再进入战场。'); return; }
+    ctCloseAllCityModals();
+    const cs = ctEl('cityScreen');
+    if (cs) cs.hidden = true;
+    closeMintModal();
+    startGame();
+    ctSyncReturnBtn();
+    updateAccountBtn();
+    ctPlaySound('click');
+  }
+
+  window.tt3kShowCityHub = ctShowCityHub;
+  window.tt3kEnterBattlefield = ctEnterBattlefield;
+  window.tt3kHideCityForAuth = ctHideCityForAuth;
+  window.tt3kCloseCityModals = ctCloseAllCityModals;
+  window.tt3kCloseVisitModal = ctCloseVisitModal;
+  window.tt3kCloseUpgradeModal = ctCloseUpgradeModal;
+  window.tt3kIsCityVisible = ctIsCityVisible;
+  window.tt3kCityResetContext = ctResetCityContext;
+  window.tt3kCityFriendlyErr = function (err) { return ctFriendlyChainText(formatError(err)); };
+  window.tt3kSyncCityReturnBtn = ctSyncReturnBtn;
+  window.tt3kPositionCityReturn = ctPositionReturnBtn;
+  window.tt3kCityToast = ctToast;
+  window.tt3kCitySfx = ctPlaySound;
+  window.tt3kCityOnState = function (state) {
+    ctCity.teamRenderKey = '';
+    if (ctIsCityVisible()) ctRenderPvpAndTeam();
+    if (!ctEl('upgradeModal').hidden && !ctCity.upgradeTxBusy) {
+      // 链上刷新成功时同步队伍勾选（若用户未手动改动）
+      const st = window.tt3kPvpState;
+      if (!ctCity.upgradeTeamDirty && st && Array.isArray(st.team)) {
+        ctCity.upgradeTeamSel = st.team.map(String).slice(0, 5);
+      }
+      ctRenderUpgradeModal();
+    }
+  };
+
+  /* ---------- 事件绑定 ---------- */
+  (function ctBindEvents() {
+    const onFirstGesture = () => { ctCity.userGestured = true; };
+    document.addEventListener('pointerdown', onFirstGesture, { passive: true });
+    document.addEventListener('keydown', onFirstGesture);
+
+    ctEl('cityVisitBtn').addEventListener('click', ctOpenVisitModal);
+    ctEl('citySpotVisit').addEventListener('click', ctOpenVisitModal);
+    ctEl('cityUpgradeBtn').addEventListener('click', ctOpenUpgradeModal);
+    ctEl('citySpotUpgrade').addEventListener('click', ctOpenUpgradeModal);
+    ctEl('citySpotPvp').addEventListener('click', () => { ctPlaySound('click'); openPvpModal('challenge'); });
+    ctEl('cityChallengeBtn').addEventListener('click', () => { ctPlaySound('click'); openPvpModal('challenge'); });
+    ctEl('cityJoinBtn').addEventListener('click', () => { ctPlaySound('click'); openPvpModal('join'); });
+    ctEl('cityEnterPvpBtn').addEventListener('click', ctEnterBattlefield);
+    ctEl('cityReturnBtn').addEventListener('click', () => ctShowCityHub());
+
+    ctEl('cityAccountBtn').addEventListener('click', async () => {
+      const auth = window.tt3kAuth;
+      const addr = ctAuthAddr();
+      if (!addr) { ctShowLoginFromCity('请先登录。'); return; }
+      ctPlaySound('click');
+      ctCloseAllCityModals();
+      if (mintModal) mintModal.hidden = true;
+      if (pvpModal) pvpModal.hidden = true;
+      overlay.hidden = false;
+      showLoggedInView(userEmailEl.textContent || (auth.mode === 'local' ? ('本地测试账号') : ''), String(addr), '');
+      syncEnterGameBtn();
+      if (indexerBase()) await refreshOnchainStateForAuth({ silent: true }).catch(() => {});
+    });
+    ctEl('citySoundBtn').addEventListener('click', () => {
+      ctCity.soundOn = !ctCity.soundOn;
+      try { localStorage.setItem('tt3k_city_sound', ctCity.soundOn ? '1' : '0'); } catch (e) {}
+      ctRenderHeader();
+      if (ctCity.soundOn) ctPlaySound('open');
+    });
+    const topNetPill = ctEl('cityTopNet');
+    if (topNetPill && topNetPill.parentElement) {
+      topNetPill.parentElement.style.cursor = 'pointer';
+      topNetPill.parentElement.title = '点击切换 Local / Testnet 网络（退出登录后也可在登录页选择网络）';
+      topNetPill.parentElement.addEventListener('click', () => {
+        const next = selectedNetworkId() === 'local' ? 'testnet' : 'local';
+        networkSelect.value = next;
+        networkSelect.dispatchEvent(new Event('change'));
+      });
+    }
+    ctEl('cityLocRefreshBtn').addEventListener('click', () => {
+      ctPlaySound('click');
+      ctSetRightStatus('正在刷新链上位置与邻城…', false);
+      ctRefreshLocation({ silent: true, refreshNeighbors: true }).catch(() => {});
+      ctRefreshCityGas(true).catch(() => {});
+    });
+
+    // 中央未定居卡片 & 右侧云游列表/罗盘/左栏卡片 的委托事件
+    document.getElementById('cityScreen').addEventListener('click', (e) => {
+      const initBtn = e.target.closest('[data-init-place]');
+      if (initBtn) { ctInitLocation(initBtn.dataset.initPlace); return; }
+      const destBtn = e.target.closest('[data-dest-place]');
+      if (destBtn) { if (!destBtn.disabled) ctMoveToPlace(destBtn.dataset.destPlace); return; }
+      const refBtn = e.target.closest('[data-loc-refresh]');
+      if (refBtn) { ctRefreshLocation({ silent: true, refreshNeighbors: true }).catch(() => {}); return; }
+      const gotoVisit = e.target.closest('[data-goto-visit]');
+      if (gotoVisit) { ctOpenVisitModal(); return; }
+      const openUp = e.target.closest('[data-open-upgrade]');
+      if (openUp) { ctOpenUpgradeModal(); return; }
+    });
+
+    // 寻访弹窗事件
+    ctEl('visitCloseX').addEventListener('click', ctCloseVisitModal);
+    ctEl('visitCloseBtn').addEventListener('click', ctCloseVisitModal);
+    ctEl('visitModal').addEventListener('click', (e) => {
+      if (e.target === ctEl('visitModal')) { ctCloseVisitModal(); return; }
+      const tab = e.target.closest('[data-vfilter]');
+      if (tab) {
+        ctVisitState.filter = tab.dataset.vfilter || 'priority';
+        ctPlaySound('click');
+        ctRenderVisitModal();
+        return;
+      }
+      const mintBtn = e.target.closest('[data-visit-mint]');
+      if (mintBtn) {
+        if (!mintBtn.disabled) ctVisitMint(mintBtn.dataset.visitMint);
+      }
+    });
+    ctEl('visitSearchInput').addEventListener('input', (e) => {
+      ctVisitState.search = e.target.value || '';
+      ctRenderVisitModal();
+    });
+    ctEl('visitRefreshBtn').addEventListener('click', () => {
+      ctSetVisitStatus('正在重新核验链上可铸造武将白名单…', false);
+      ctProbeVisitCandidates(true).then(() => {
+        if (ctEl('visitModal').hidden) return;
+        if (ctCity.visitProbeOkCount === 0 && ctCity.visitProbeFailCount > 0) {
+          const net = selectedNetwork();
+          ctSetVisitStatus(net && net.id === 'local'
+            ? '未能连通本地链索引器（127.0.0.1:8545），暂无法核验白名单；可先浏览名录，节点启动后再点「刷新可寻访」。'
+            : '链上白名单查询未成功，请检查网络连接后重试。', true);
+          return;
+        }
+        const okCount = ctCity.visitProbeOkCount;
+        ctSetVisitStatus('白名单核验完成：当前链上共有 ' + okCount + ' 种武将处于可寻访状态。', false);
+      }).catch(() => {});
+    });
+    ctEl('visitOpenMint5Btn').addEventListener('click', () => {
+      ctPlaySound('click');
+      openMintModal();
+    });
+
+    // 升级弹窗事件
+    ctEl('upgradeCloseX').addEventListener('click', ctCloseUpgradeModal);
+    ctEl('upgradeCloseBtn').addEventListener('click', ctCloseUpgradeModal);
+    ctEl('upgradeModal').addEventListener('click', (e) => {
+      if (e.target === ctEl('upgradeModal')) { ctCloseUpgradeModal(); return; }
+      const tg = e.target.closest('[data-team-toggle]');
+      if (tg) {
+        const id = String(tg.dataset.teamToggle);
+        const st = window.tt3kPvpState;
+        if (st && st.activePvpId) {
+          ctSetUpgradeStatus('对局进行中，暂不能调整出战队伍。', true);
+          return;
+        }
+        const idx = ctCity.upgradeTeamSel.indexOf(id);
+        if (idx >= 0) {
+          ctCity.upgradeTeamSel.splice(idx, 1);
+        } else {
+          if (ctCity.upgradeTeamSel.length >= 5) {
+            ctSetUpgradeStatus('出战队伍最多 5 张。请先点击已入队卡片的「队伍」按钮将其移出，再加入新卡。', true);
+            ctPlaySound('error');
+            return;
+          }
+          const item = ctUpgradeCardsList().find(x => x.id === id);
+          if (item && item.card && ctIsCardLocked(item.card)) {
+            ctSetUpgradeStatus('该卡牌正处于对局锁定状态，请选择未锁定的卡牌。', true);
+            return;
+          }
+          ctCity.upgradeTeamSel.push(id);
+        }
+        ctCity.upgradeTeamDirty = true;
+        ctPlaySound('click');
+        ctRenderUpgradeModal();
+        return;
+      }
+      const upBtn = e.target.closest('[data-up-card]');
+      if (upBtn && !upBtn.disabled) {
+        ctUpgradeCardById(upBtn.dataset.upCard);
+      }
+    });
+    ctEl('upgradeSaveTeamBtn').addEventListener('click', ctSaveUpgradeTeam);
+    ctEl('upgradeRefreshBtn').addEventListener('click', () => {
+      ctSetUpgradeStatus('正在刷新链上卡牌与等级配置…', false);
+      ctKickOnchainSync(true).then((state) => {
+        ctCity.teamRenderKey = '';
+        ctRenderPvpAndTeam();
+        if (!state) {
+          if (!ctEl('upgradeModal').hidden) {
+            ctSetUpgradeStatus(selectedNetworkId() === 'local'
+              ? '未能从本地链（127.0.0.1:8545）读取卡牌：请确认本地节点已启动。界面与关闭按钮不受影响。'
+              : '链上卡牌读取失败，请检查网络后重试。', true);
+          }
+          return;
+        }
+        ctEnsureUpgradeMeta(true).then(() => {
+          if (!ctEl('upgradeModal').hidden) ctSetUpgradeStatus('卡牌与等级数值已刷新。', false);
+        });
+      }).catch(() => {});
+    });
+    ctEl('upgradeDragTeamBtn').addEventListener('click', () => {
+      ctEnterBattlefield();
+    });
+    ctEl('upgradeGoVisitBtn').addEventListener('click', () => {
+      ctCloseUpgradeModal();
+      ctOpenVisitModal();
+    });
+
+    // 账号面板中的「城内主界面」按钮
+    const cityViewBtn = ctEl('cityViewBtn');
+    if (cityViewBtn) cityViewBtn.addEventListener('click', () => ctShowCityHub());
+
+    // 战场「返回城内」按钮定位 & 城中央行程 / 到达定时器（1 秒轻量心跳）
+    setInterval(() => {
+      if (gameStarted && !ctIsCityVisible() && ctAuthAddr()) {
+        ctSyncReturnBtn();
+      }
+      if (!ctIsCityVisible()) return;
+      const view = ctLocationView();
+      if (view.moving && view.progress) {
+        ctTickTravelProgress(view);
+        ctRenderNeighborsUI();
+        if (view.progress.arrived && !ctCity.arrivalRefreshPending) {
+          ctCity.arrivalRefreshPending = true;
+          ctPlaySound('arrive');
+          const arrivedCn = ctPlaceLabel(view.placeKey);
+          ctToast('已抵达「' + arrivedCn + '」！入城歇息，可继续寻访或云游。', false, 4500);
+          setTimeout(() => {
+            ctCity.arrivalRefreshPending = false;
+            ctCity.locFetchOk = true;
+            // 本地先落定视图，再从索引器对账
+            if (ctCity.locRaw && ctCity.locRaw.toPlace === view.placeKey) {
+              ctCity.locRaw = Object.assign({}, ctCity.locRaw, { place: view.placeKey, x: ctCity.locRaw.tx, y: ctCity.locRaw.ty, toPlace: '', movingFlag: false });
+            }
+            ctRenderLocationUI();
+            ctRefreshLocation({ silent: true, refreshNeighbors: true }).catch(() => {});
+          }, 400);
+        }
+      }
+    }, 1000);
+
+    // 每 20 秒刷新一次城内顶部 Gas（非阻塞）
+    setInterval(() => {
+      if (ctIsCityVisible() && ctAuthAddr()) ctRefreshCityGas(false);
+    }, 20000);
+
+    window.addEventListener('resize', ctPositionReturnBtn);
+  })();
+
 
   restoreSession();
 </script>

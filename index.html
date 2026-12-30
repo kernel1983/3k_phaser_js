@@ -5,296 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>三国九州</title>
 <style>
-html,body{margin:0;padding:0;height:100%;overflow:hidden;background:url('intro.png') no-repeat center center fixed;background-size:100% 100%;touch-action:none;}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#050806;touch-action:none;}
 body{display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;}
-#game{margin:0 auto;width:100%;height:100%;overflow:hidden;}
 canvas{display:block;touch-action:none;}
-
-.auth-overlay{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);color:#fff;}
-.auth-overlay[hidden]{display:none;}
-.auth-card{width:min(420px,calc(100vw - 32px));box-sizing:border-box;padding:28px 26px;border:1px solid #7a807a;border-radius:8px;background:rgba(8,12,10,.97);box-shadow:0 12px 40px rgba(0,0,0,.6);}
-.auth-title{margin:0 0 6px;text-align:center;font-size:26px;color:#f0d27a;letter-spacing:2px;}
-.auth-sub{margin:0 0 22px;text-align:center;font-size:13px;color:#9aa69a;}
-.auth-field{margin-bottom:14px;}
-.auth-label{display:block;margin-bottom:6px;font-size:13px;color:#c8d0c8;}
-.auth-input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #5f6a5f;border-radius:5px;outline:none;background:#050806;color:#fff;font-size:14px;}
-select.auth-input{cursor:pointer;}
-select.auth-input option{background:#050806;color:#fff;}
-.auth-input:focus{border-color:#e8c766;}
-.auth-btn{width:100%;margin-top:8px;padding:11px 12px;border:1px solid #7a807a;border-radius:5px;background:#080808;color:#fff;font-size:15px;cursor:pointer;transition:border-color .15s,color .15s;}
-.auth-btn:hover:not(:disabled){border-color:#e8c766;color:#ffe9a8;}
-.auth-btn:disabled{opacity:.55;cursor:not-allowed;}
-.auth-btn.secondary{margin-top:10px;color:#c8d0c8;}
-.auth-or{margin:16px 0 6px;text-align:center;font-size:12px;color:#7f8b7f;}
-.auth-status{min-height:20px;margin-top:14px;text-align:center;font-size:12px;line-height:1.5;color:#ffb4a8;word-break:break-word;}
-.auth-hint{margin-top:10px;text-align:center;font-size:11px;color:#778277;line-height:1.6;}
-.auth-info{margin:10px 0;padding:12px 12px;border:1px solid #3f4a3f;border-radius:6px;background:#060a07;}
-.auth-info-row{margin:8px 0;font-size:13px;line-height:1.6;color:#d6ddd6;word-break:break-all;}
-.auth-info-label{color:#9aa69a;}
-.auth-info-value{color:#f2f6f2;white-space:pre-line;}
-.pvp-modal{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.78);color:#fff;}
-.pvp-modal[hidden]{display:none;}
-.pvp-modal-card{width:min(420px,calc(100vw - 32px));box-sizing:border-box;padding:24px;border:1px solid #7a807a;border-radius:8px;background:rgba(8,12,10,.98);box-shadow:0 12px 40px rgba(0,0,0,.7);}
-.mint-choices{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
-.mint-choice{position:relative;box-sizing:border-box;padding:8px 6px;border:1px solid #5f6a5f;border-radius:6px;background:#070b08;text-align:center;cursor:pointer;color:#d6ddd6;}
-.mint-choice:hover{border-color:#e8c766;}
-.mint-choice.selected{border-color:#e8c766;background:#1b1a10;box-shadow:0 0 0 1px #e8c766 inset;}
-.mint-portrait{width:64px;height:64px;margin:0 auto 6px;border:1px solid #485248;background-image:url('char_atlas.png');background-size:768px 640px;background-repeat:no-repeat;}
-.mint-name{font-size:13px;color:#fff;}
-.mint-stats{font-size:11px;color:#9aa69a;margin-top:3px;}
-.mint-check{position:absolute;top:4px;right:6px;font-size:12px;color:#ffe9a8;}
-.mint-slots{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0 4px;}
-.mint-slot{box-sizing:border-box;min-height:76px;padding:6px 2px;border:1px dashed #5f6a5f;border-radius:5px;background:#060907;text-align:center;font-size:12px;color:#7f8b7f;}
-.mint-slot.filled{border-style:solid;border-color:#e8c766;background:#141810;color:#fff;cursor:pointer;}
-.mint-slot.filled:hover{border-color:#ffb4a8;}
-.mint-slot .mint-slot-portrait{width:38px;height:38px;margin:0 auto 3px;border:1px solid #485248;background-image:url('char_atlas.png');background-size:456px 380px;background-repeat:no-repeat;}
-.mint-slot .mint-slot-idx{font-size:10px;color:#9aa69a;}
-#vsAccountBtn{position:fixed;top:16px;right:90px;z-index:60;padding:8px 13px;border:1px solid rgba(122,128,122,.9);border-radius:5px;background:rgba(8,8,8,.84);color:#fff;font:13px system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);max-width:calc(100vw - 20px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-#vsAccountBtn:hover{border-color:#e8c766;color:#ffe9a8;}
-#vsAccountBtn[hidden]{display:none;}
-.quick-switch{margin-top:14px;padding:12px;border:1px solid #3f4a3f;border-radius:6px;background:#080d09;}
-.quick-switch-title{margin:0 0 8px;font-size:14px;color:#f0d27a;text-align:center;letter-spacing:1px;}
-.wallet-addr-actions{display:inline-flex;gap:6px;margin-left:8px;vertical-align:middle;}
-.wallet-mini-btn{padding:2px 9px;border:1px solid #5f6a5f;border-radius:4px;background:#080808;color:#d6ddd6;font-size:11px;line-height:1.6;cursor:pointer;white-space:nowrap;}
-.wallet-mini-btn:hover{border-color:#e8c766;color:#ffe9a8;}
-
-/* ===== 大航海4 风格 · 城市主界面 ===== */
-:root{
-  --ct-serif:"STKaiti","KaiTi","Kaiti SC","BiauKai","Songti SC","SimSun",serif;
-  --ct-sans:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
-  --ct-gold:#f0d27a;
-  --ct-gold-bright:#ffe9a8;
-  --ct-gold-dim:#b89c58;
-  --ct-bronze:#7c663c;
-  --ct-bronze-dim:#4f4228;
-  --ct-ink:rgba(10,15,11,.88);
-  --ct-ink-deep:rgba(6,10,8,.94);
-  --ct-seal:#b8372c;
-  --ct-jade:#8fd3a8;
-}
-#cityScreen{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;color:#ece6d5;font-family:var(--ct-sans);background:#070b08;overflow:hidden;user-select:none;}
-#cityScreen[hidden]{display:none!important;}
-.city-bg-layer{position:absolute;inset:-2%;background-position:center center;background-size:cover;background-repeat:no-repeat;opacity:0;transition:opacity .75s ease;transform:scale(1.03);will-change:opacity,transform;}
-.city-bg-layer.show{opacity:1;transform:scale(1);}
-#cityVignette{position:absolute;inset:0;pointer-events:none;background:
-  radial-gradient(ellipse at 50% 42%, rgba(8,12,9,.08) 0%, rgba(8,12,9,.32) 52%, rgba(5,8,6,.78) 100%),
-  linear-gradient(180deg, rgba(5,8,6,.86) 0%, rgba(5,8,6,.18) 16%, rgba(5,8,6,.06) 42%, rgba(5,8,6,.36) 74%, rgba(5,8,6,.88) 100%);}
-#cityScreen > .city-top-bar,#cityScreen > .city-main{position:relative;z-index:2;}
-
-/* 顶部横栏 */
-.city-top-bar{display:flex;align-items:center;gap:14px;padding:10px 20px 9px;background:linear-gradient(180deg,rgba(8,11,9,.97) 0%,rgba(15,20,15,.92) 78%,rgba(26,22,12,.9) 100%);border-bottom:1px solid var(--ct-bronze);box-shadow:0 6px 24px rgba(0,0,0,.55), inset 0 -1px 0 rgba(240,210,122,.18);min-height:66px;box-sizing:border-box;flex-shrink:0;}
-.ct-brand{display:flex;flex-direction:column;line-height:1.05;margin-right:8px;padding-right:16px;border-right:1px solid rgba(184,156,88,.32);}
-.ct-brand-name{font-family:var(--ct-serif);font-size:27px;font-weight:700;letter-spacing:4px;color:var(--ct-gold);text-shadow:0 2px 10px rgba(0,0,0,.8),0 0 18px rgba(240,210,122,.22);}
-.ct-brand-sub{font-size:10px;letter-spacing:3px;color:#9d906d;margin-top:4px;}
-.ct-facilities{display:flex;align-items:center;gap:12px;}
-.ct-facility{position:relative;display:flex;align-items:center;gap:10px;min-width:132px;padding:8px 20px 8px 14px;border:1px solid var(--ct-bronze);border-radius:3px;background:linear-gradient(180deg,rgba(32,28,18,.95) 0%,rgba(12,16,12,.96) 100%);color:#efe3c0;cursor:pointer;font-family:var(--ct-serif);transition:transform .15s,border-color .2s,box-shadow .2s;text-align:left;box-shadow:inset 0 1px 0 rgba(255,232,160,.12),0 4px 12px rgba(0,0,0,.4);}
-.ct-facility::before,.ct-facility::after{content:"";position:absolute;width:5px;height:5px;border-color:var(--ct-gold);border-style:solid;pointer-events:none;}
-.ct-facility::before{top:2px;left:2px;border-width:1px 0 0 1px;}
-.ct-facility::after{bottom:2px;right:2px;border-width:0 1px 1px 0;}
-.ct-facility:hover{border-color:var(--ct-gold);transform:translateY(-1px);box-shadow:0 0 18px rgba(232,199,102,.28),0 6px 16px rgba(0,0,0,.5);}
-.ct-facility:active{transform:translateY(1px);}
-.ct-facility-icon{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:2px;border:1px solid rgba(184,55,44,.85);background:linear-gradient(145deg,#a82d23,#7c1d16);color:#ffe9c4;font-size:22px;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,.6);box-shadow:inset 0 0 0 2px rgba(255,210,160,.16);flex-shrink:0;}
-.ct-facility-icon.jade{border-color:#3f7d59;background:linear-gradient(145deg,#2b5e41,#173a27);}
-.ct-facility-text{display:flex;flex-direction:column;}
-.ct-facility-name{font-size:22px;letter-spacing:4px;color:var(--ct-gold);line-height:1.1;}
-.ct-facility-desc{font-family:var(--ct-sans);font-size:10px;letter-spacing:1px;color:#a99b78;margin-top:3px;}
-.ct-top-spacer{flex:1;}
-.ct-top-meta{display:flex;align-items:center;gap:10px;font-size:12px;color:#cfc4a4;}
-.ct-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid rgba(124,102,60,.6);border-radius:3px;background:rgba(8,12,9,.72);white-space:nowrap;}
-.ct-pill .dot{width:6px;height:6px;border-radius:50%;background:#8fd3a8;box-shadow:0 0 6px rgba(143,211,168,.8);}
-.ct-pill.gas{color:var(--ct-gold);font-variant-numeric:tabular-nums;}
-.ct-top-btn{padding:7px 13px;border:1px solid var(--ct-bronze);border-radius:3px;background:rgba(10,14,10,.9);color:#ece0be;font-size:12px;font-family:var(--ct-sans);cursor:pointer;white-space:nowrap;transition:border-color .15s,color .15s,background .15s;}
-.ct-top-btn:hover{border-color:var(--ct-gold);color:var(--ct-gold-bright);background:rgba(34,30,16,.92);}
-
-/* 主区域三栏 */
-.city-main{flex:1;min-height:0;display:grid;grid-template-columns:clamp(248px,21vw,308px) minmax(0,1fr) clamp(248px,21vw,308px);gap:16px;padding:16px 20px 16px;}
-.city-panel{position:relative;display:flex;flex-direction:column;min-height:0;padding:14px 14px 12px;border:1px solid rgba(124,102,60,.78);border-radius:3px;background:linear-gradient(180deg,rgba(12,18,13,.9) 0%,rgba(7,11,8,.88) 100%);box-shadow:0 12px 34px rgba(0,0,0,.55),inset 0 0 0 1px rgba(240,210,122,.06),inset 0 0 28px rgba(0,0,0,.35);backdrop-filter:blur(4px);overflow:hidden;}
-.city-panel::before{content:"";position:absolute;inset:4px;border:1px solid rgba(184,156,88,.18);pointer-events:none;}
-.ct-panel-head{position:relative;text-align:center;padding:2px 0 12px;margin-bottom:10px;border-bottom:1px solid rgba(184,156,88,.28);flex-shrink:0;}
-.ct-panel-title{font-family:var(--ct-serif);font-size:26px;font-weight:700;letter-spacing:10px;color:var(--ct-gold);text-shadow:0 2px 8px rgba(0,0,0,.8);margin-left:10px;}
-.ct-panel-sub{margin-top:4px;font-size:11px;letter-spacing:2px;color:#a39573;}
-.ct-panel-body{position:relative;flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#6b5a36 rgba(0,0,0,.25);padding-right:2px;}
-.ct-panel-body::-webkit-scrollbar{width:5px;}
-.ct-panel-body::-webkit-scrollbar-thumb{background:#6b5a36;border-radius:3px;}
-
-/* 左：切磋 */
-.ct-pvp-banner{padding:10px 11px;border:1px solid rgba(124,102,60,.55);border-radius:3px;background:linear-gradient(135deg,rgba(28,24,14,.8),rgba(12,16,12,.85));margin-bottom:12px;}
-.ct-pvp-banner.active{border-color:rgba(232,199,102,.75);background:linear-gradient(135deg,rgba(52,36,14,.85),rgba(18,20,12,.9));box-shadow:0 0 16px rgba(232,199,102,.14);}
-.ct-pvp-state-title{font-family:var(--ct-serif);font-size:17px;color:var(--ct-gold);letter-spacing:2px;}
-.ct-pvp-state-sub{font-size:11px;color:#bdb297;margin-top:4px;line-height:1.55;word-break:break-all;}
-.ct-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;box-sizing:border-box;margin-top:8px;padding:10px 12px;border:1px solid #6f603d;border-radius:3px;background:linear-gradient(180deg,#171b15 0%,#0a0d0a 100%);color:#f0e6c8;font-family:var(--ct-serif);font-size:17px;letter-spacing:4px;cursor:pointer;transition:border-color .15s,color .15s,box-shadow .15s,transform .1s;position:relative;}
-.ct-btn:hover:not(:disabled){border-color:var(--ct-gold);color:var(--ct-gold-bright);box-shadow:0 0 14px rgba(232,199,102,.2);}
-.ct-btn:active:not(:disabled){transform:translateY(1px);}
-.ct-btn:disabled{opacity:.45;cursor:not-allowed;}
-.ct-btn.primary{background:linear-gradient(180deg,#3b2c13 0%,#1e160a 100%);border-color:#b8933e;color:var(--ct-gold-bright);box-shadow:inset 0 1px 0 rgba(255,233,168,.2),0 4px 14px rgba(0,0,0,.4);}
-.ct-btn.primary:hover:not(:disabled){box-shadow:0 0 20px rgba(240,210,122,.35);}
-.ct-btn.danger{border-color:#7a352d;color:#f2b6a8;}
-.ct-btn.danger:hover:not(:disabled){border-color:#ff9d8f;color:#ffd2c8;box-shadow:0 0 14px rgba(255,100,80,.2);}
-.ct-btn.small{font-size:13px;letter-spacing:1px;padding:6px 9px;margin-top:0;width:auto;font-family:var(--ct-sans);}
-.ct-section-label{display:flex;align-items:center;justify-content:space-between;margin:14px 0 8px;font-size:12px;color:#c7b68a;letter-spacing:2px;}
-.ct-section-label::before{content:"";flex:0 0 10px;height:1px;background:rgba(184,156,88,.4);margin-right:6px;}
-.ct-section-label span{white-space:nowrap;}
-.ct-section-label::after{content:"";flex:1;height:1px;background:rgba(184,156,88,.25);margin-left:8px;}
-.ct-team-row{display:flex;align-items:center;gap:9px;padding:6px 7px;margin-bottom:5px;border:1px solid rgba(124,102,60,.35);border-radius:3px;background:rgba(16,22,16,.72);transition:border-color .15s,background .15s;}
-.ct-team-row:hover{border-color:rgba(232,199,102,.6);background:rgba(28,30,18,.8);}
-.ct-team-row.empty{justify-content:center;color:#776c50;font-size:12px;border-style:dashed;padding:9px 7px;background:rgba(10,14,10,.4);}
-.ct-mini-portrait{width:44px;height:44px;border:1px solid rgba(184,156,88,.55);border-radius:2px;background-color:#050806;background-image:url('char_atlas.png');background-repeat:no-repeat;flex-shrink:0;box-shadow:0 2px 6px rgba(0,0,0,.5);}
-.ct-team-info{flex:1;min-width:0;}
-.ct-team-name{font-size:13px;color:#f2e7c9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.ct-team-name em{font-style:normal;font-size:10px;color:var(--ct-gold);margin-left:5px;}
-.ct-team-stats{font-size:11px;color:#a9a08a;margin-top:3px;letter-spacing:.5px;font-variant-numeric:tabular-nums;}
-.ct-left-note{margin-top:auto;padding-top:10px;font-size:11px;color:#9b8f70;line-height:1.6;text-align:center;min-height:18px;}
-.ct-left-note.bad{color:#ff9e91;}
-
-/* 中：当前城市 */
-#cityCenter{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-width:0;min-height:0;pointer-events:none;padding:4px 0 0;}
-#cityCenter > *{pointer-events:auto;}
-.ct-city-plaque{position:relative;display:flex;align-items:center;gap:14px;padding:14px 30px 13px 24px;background:linear-gradient(180deg,rgba(10,14,10,.84) 0%,rgba(14,18,13,.74) 100%);border:1px solid rgba(184,156,88,.7);border-radius:2px;box-shadow:0 10px 32px rgba(0,0,0,.5),inset 0 0 0 3px rgba(8,12,9,.7),inset 0 0 0 4px rgba(184,156,88,.25);backdrop-filter:blur(3px);margin-top:4px;max-width:100%;}
-.ct-seal{display:flex;align-items:center;justify-content:center;width:46px;min-height:46px;padding:4px;box-sizing:border-box;border:2px solid #d45143;border-radius:3px;background:linear-gradient(145deg,rgba(168,45,35,.92),rgba(118,24,18,.94));color:#ffe8d2;font-family:var(--ct-serif);font-size:15px;font-weight:700;line-height:1.1;text-align:center;writing-mode:vertical-rl;letter-spacing:2px;text-shadow:0 1px 2px rgba(0,0,0,.5);box-shadow:inset 0 0 0 2px rgba(255,220,190,.14);flex-shrink:0;}
-.ct-city-name{font-family:var(--ct-serif);font-size:44px;font-weight:700;letter-spacing:12px;color:var(--ct-gold-bright);line-height:1.1;text-shadow:0 3px 14px rgba(0,0,0,.85),0 0 24px rgba(240,210,122,.25);margin-right:-12px;white-space:nowrap;}
-.ct-city-sub{margin-top:6px;font-size:12px;letter-spacing:2px;color:#d2c39b;text-shadow:0 1px 4px #000;}
-
-.ct-unsettled{width:min(640px,100%);box-sizing:border-box;padding:18px 20px;border:1px solid rgba(184,156,88,.72);border-radius:4px;background:rgba(9,14,10,.88);box-shadow:0 14px 40px rgba(0,0,0,.6);backdrop-filter:blur(5px);text-align:center;}
-.ct-unsettled-title{font-family:var(--ct-serif);font-size:24px;color:var(--ct-gold);letter-spacing:5px;margin-bottom:6px;}
-.ct-unsettled-sub{font-size:12px;color:#b8ab88;margin-bottom:14px;line-height:1.6;}
-.ct-init-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
-.ct-init-card{position:relative;height:150px;border:1px solid rgba(124,102,60,.85);border-radius:4px;overflow:hidden;cursor:pointer;background-size:cover;background-position:center;color:#fff;font-family:var(--ct-serif);transition:transform .2s,border-color .2s,box-shadow .2s;display:flex;flex-direction:column;justify-content:flex-end;padding:0;text-align:center;}
-.ct-init-card::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.08) 20%,rgba(6,10,8,.88) 85%);transition:background .2s;}
-.ct-init-card:hover{transform:translateY(-3px);border-color:var(--ct-gold);box-shadow:0 8px 24px rgba(0,0,0,.6),0 0 18px rgba(232,199,102,.3);}
-.ct-init-card:disabled{opacity:.55;cursor:not-allowed;transform:none;}
-.ct-init-card-name{position:relative;font-size:26px;letter-spacing:5px;color:var(--ct-gold-bright);text-shadow:0 2px 8px #000;padding-bottom:2px;}
-.ct-init-card-sub{position:relative;font-family:var(--ct-sans);font-size:11px;color:#d8cba6;letter-spacing:1px;padding-bottom:10px;text-shadow:0 1px 4px #000;}
-
-.ct-bottom-center{width:100%;display:flex;flex-direction:column;align-items:center;gap:10px;}
-.ct-travel-banner{width:min(560px,100%);box-sizing:border-box;padding:12px 18px 13px;border:1px solid rgba(232,199,102,.75);border-radius:4px;background:linear-gradient(180deg,rgba(26,22,11,.92),rgba(10,14,10,.93));box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 22px rgba(232,199,102,.14);}
-.ct-travel-title{font-family:var(--ct-serif);font-size:19px;color:var(--ct-gold);letter-spacing:2px;text-align:center;}
-.ct-travel-bar-wrap{position:relative;margin:12px 2px 8px;height:10px;border-radius:5px;background:#050806;border:1px solid #5d4d2b;}
-.ct-travel-bar{height:100%;width:0%;border-radius:4px;background:linear-gradient(90deg,#8c6b24,#f0d27a,#ffe9a8);background-size:200% 100%;animation:ctShimmer 2.4s linear infinite;transition:width .6s linear;}
-.ct-travel-marker{position:absolute;top:-15px;left:0%;transform:translateX(-50%);font-size:20px;line-height:1;filter:drop-shadow(0 2px 4px #000);transition:left .6s linear;pointer-events:none;}
-.ct-travel-text{font-size:11px;color:#d5c8a3;text-align:center;font-variant-numeric:tabular-nums;}
-@keyframes ctShimmer{0%{background-position:0% 0;}100%{background-position:200% 0;}}
-
-.ct-scene-spots{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;}
-.ct-scene-spot{position:relative;padding:9px 22px;border:1px solid rgba(184,156,88,.62);border-radius:3px;background:linear-gradient(180deg,rgba(18,22,16,.82),rgba(8,12,9,.88));color:#efe2bc;font-family:var(--ct-serif);font-size:18px;letter-spacing:3px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.45);backdrop-filter:blur(3px);transition:all .18s;}
-.ct-scene-spot small{display:block;font-family:var(--ct-sans);font-size:10px;letter-spacing:1px;color:#b5a680;margin-top:2px;text-align:center;}
-.ct-scene-spot:hover{border-color:var(--ct-gold);color:var(--ct-gold-bright);transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.55),0 0 20px rgba(232,199,102,.28);}
-.ct-city-lore{max-width:min(680px,100%);padding:7px 16px;border-radius:3px;background:rgba(6,10,8,.72);border:1px solid rgba(124,102,60,.35);font-size:12px;color:#d6c9a3;letter-spacing:1px;text-align:center;line-height:1.6;backdrop-filter:blur(2px);}
-
-/* 右：云游 */
-.ct-loc-now{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;margin-bottom:8px;border:1px solid rgba(124,102,60,.42);border-radius:3px;background:rgba(18,24,17,.75);font-size:12px;color:#d8cba6;}
-.ct-loc-now b{font-family:var(--ct-serif);font-size:16px;color:var(--ct-gold);letter-spacing:2px;font-weight:700;}
-.ct-compass{position:relative;width:168px;height:168px;margin:6px auto 10px;border-radius:50%;background:radial-gradient(circle,rgba(24,30,21,.92) 0%,rgba(10,15,11,.95) 70%,rgba(6,9,7,.98) 100%);border:1px solid rgba(184,156,88,.7);box-shadow:inset 0 0 0 4px rgba(8,12,9,.8),inset 0 0 0 5px rgba(124,102,60,.4),0 6px 18px rgba(0,0,0,.45);flex-shrink:0;}
-.ct-compass::before{content:"";position:absolute;inset:22px;border-radius:50%;border:1px dashed rgba(184,156,88,.25);pointer-events:none;}
-.ct-compass::after{content:"游";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-family:var(--ct-serif);font-size:22px;color:rgba(184,156,88,.45);pointer-events:none;}
-.ct-compass-cardinal{position:absolute;font-family:var(--ct-serif);font-size:13px;color:var(--ct-gold);opacity:.85;transform:translate(-50%,-50%);pointer-events:none;text-shadow:0 1px 3px #000;}
-.ct-compass-node{position:absolute;transform:translate(-50%,-50%);padding:3px 7px;border:1px solid rgba(184,156,88,.7);border-radius:3px;background:rgba(16,22,15,.94);color:#ffe9a8;font-size:11px;font-family:var(--ct-sans);cursor:pointer;white-space:nowrap;z-index:2;box-shadow:0 3px 8px rgba(0,0,0,.6);transition:background .15s,border-color .15s,box-shadow .15s;}
-.ct-compass-node:hover:not(:disabled){border-color:var(--ct-gold-bright);background:#2a2412;box-shadow:0 0 12px rgba(240,210,122,.45);z-index:5;}
-.ct-compass-node:disabled{opacity:.5;cursor:not-allowed;}
-.ct-dest-btn{display:flex;align-items:center;justify-content:space-between;width:100%;box-sizing:border-box;margin-bottom:7px;padding:10px 11px;border:1px solid rgba(124,102,60,.6);border-radius:3px;background:linear-gradient(90deg,rgba(24,26,17,.86),rgba(11,16,11,.86));color:#efe5c6;cursor:pointer;text-align:left;transition:border-color .15s,background .15s,transform .15s;}
-.ct-dest-btn:hover:not(:disabled){border-color:var(--ct-gold);background:linear-gradient(90deg,rgba(48,38,18,.9),rgba(20,24,14,.9));transform:translateX(-2px);}
-.ct-dest-btn:disabled{opacity:.5;cursor:not-allowed;}
-.ct-dest-left{display:flex;align-items:center;gap:9px;min-width:0;}
-.ct-dest-dir{display:inline-flex;align-items:center;justify-content:center;min-width:32px;height:28px;padding:0 5px;box-sizing:border-box;border:1px solid rgba(184,156,88,.55);border-radius:2px;background:rgba(10,14,10,.8);color:var(--ct-gold);font-family:var(--ct-serif);font-size:14px;letter-spacing:1px;flex-shrink:0;}
-.ct-dest-name{font-family:var(--ct-serif);font-size:19px;letter-spacing:2px;color:#f4ead0;white-space:nowrap;}
-.ct-dest-sub{display:block;font-size:10px;color:#a99c79;margin-top:2px;letter-spacing:.5px;}
-.ct-dest-arrow{font-family:var(--ct-serif);font-size:18px;color:var(--ct-gold-dim);}
-.ct-dest-btn:hover:not(:disabled) .ct-dest-arrow{color:var(--ct-gold-bright);}
-.ct-empty-note{padding:10px 8px;font-size:12px;color:#b4a783;line-height:1.7;text-align:center;border:1px dashed rgba(124,102,60,.35);border-radius:3px;margin-top:4px;}
-.ct-right-foot{margin-top:10px;font-size:11px;color:#a99c79;line-height:1.55;text-align:center;min-height:16px;word-break:break-word;}
-.ct-right-foot.bad{color:#ff9e91;}
-.ct-right-progress{height:5px;border-radius:3px;background:#050806;border:1px solid rgba(124,102,60,.5);overflow:hidden;margin-bottom:10px;}
-.ct-right-progress > div{height:100%;width:0%;background:linear-gradient(90deg,#8c6b24,#f0d27a);transition:width .6s linear;}
-
-/* 寻访 / 升级 游戏弹窗 */
-.city-modal{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:rgba(3,6,4,.76);backdrop-filter:blur(4px);color:#ece6d5;font-family:var(--ct-sans);}
-.city-modal[hidden]{display:none!important;}
-.city-modal-card{display:flex;flex-direction:column;width:min(900px,calc(100vw - 36px));max-height:calc(100vh - 48px);box-sizing:border-box;border:1px solid rgba(184,156,88,.85);border-radius:4px;background:linear-gradient(180deg,#101810 0%,#090e0a 100%);box-shadow:0 20px 60px rgba(0,0,0,.78),inset 0 0 0 4px rgba(8,12,9,.9),inset 0 0 0 5px rgba(124,102,60,.32);overflow:hidden;position:relative;}
-.cm-head{display:flex;align-items:center;justify-content:space-between;padding:16px 22px 13px;border-bottom:1px solid rgba(124,102,60,.5);background:linear-gradient(90deg,rgba(40,32,16,.45),rgba(14,20,14,.2),rgba(40,32,16,.45));flex-shrink:0;}
-.cm-title-wrap{display:flex;align-items:baseline;gap:14px;}
-.cm-title{font-family:var(--ct-serif);font-size:28px;font-weight:700;letter-spacing:6px;color:var(--ct-gold);text-shadow:0 2px 10px rgba(0,0,0,.7);margin:0;}
-.cm-sub{font-size:12px;color:#b9ac8a;letter-spacing:1px;}
-.cm-close-x{width:34px;height:34px;border:1px solid rgba(124,102,60,.7);border-radius:3px;background:rgba(8,12,9,.85);color:#d8caa2;font-size:20px;line-height:1;cursor:pointer;}
-.cm-close-x:hover{border-color:var(--ct-gold);color:var(--ct-gold-bright);}
-.cm-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 22px;border-bottom:1px solid rgba(124,102,60,.3);background:rgba(8,12,9,.55);flex-wrap:wrap;flex-shrink:0;}
-.cm-toolbar-info{font-size:12px;color:#cfc2a0;letter-spacing:.5px;line-height:1.5;}
-.cm-toolbar-info b{color:var(--ct-gold);font-weight:600;}
-.cm-toolbar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
-.cm-btn{padding:6px 13px;border:1px solid #6f5d37;border-radius:3px;background:linear-gradient(180deg,#1c1f17,#0c100c);color:#f0e4c2;font-size:12px;font-family:var(--ct-sans);cursor:pointer;transition:border-color .15s,color .15s,box-shadow .15s;white-space:nowrap;}
-.cm-btn:hover:not(:disabled){border-color:var(--ct-gold);color:var(--ct-gold-bright);box-shadow:0 0 10px rgba(232,199,102,.2);}
-.cm-btn:disabled{opacity:.45;cursor:not-allowed;}
-.cm-btn.gold{border-color:#b8933e;background:linear-gradient(180deg,#3d2e14,#1e160a);color:var(--ct-gold-bright);}
-.cm-body{flex:1;min-height:0;overflow-y:auto;padding:16px 22px 18px;scrollbar-width:thin;scrollbar-color:#6b5a36 rgba(0,0,0,.25);}
-.cm-body::-webkit-scrollbar{width:6px;}
-.cm-body::-webkit-scrollbar-thumb{background:#6b5a36;border-radius:3px;}
-.cm-foot{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 22px;border-top:1px solid rgba(124,102,60,.45);background:rgba(6,10,7,.85);flex-shrink:0;}
-.cm-status{flex:1;font-size:12px;line-height:1.55;color:#a8d8a8;word-break:break-word;}
-.cm-status.bad{color:#ff9e91;}
-.cm-foot-btns{display:flex;gap:8px;flex-shrink:0;}
-
-.cm-section-title{display:flex;align-items:center;gap:10px;margin:4px 0 12px;font-family:var(--ct-serif);font-size:18px;color:var(--ct-gold);letter-spacing:3px;}
-.cm-section-title::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(184,156,88,.5),transparent);}
-.cm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(192px,1fr));gap:12px;margin-bottom:18px;}
-.cm-card{position:relative;display:flex;flex-direction:column;padding:11px 11px 10px;border:1px solid rgba(124,102,60,.6);border-radius:4px;background:linear-gradient(180deg,rgba(24,30,20,.92),rgba(10,14,10,.95));transition:border-color .18s,box-shadow .18s,transform .18s;}
-.cm-card:hover{border-color:rgba(232,199,102,.8);box-shadow:0 6px 20px rgba(0,0,0,.45);}
-.cm-card.local-hero{border-color:rgba(232,199,102,.85);box-shadow:inset 0 0 0 1px rgba(232,199,102,.25);}
-.cm-card.locked{opacity:.62;filter:saturate(.55);}
-.cm-card.flash{animation:ctGoldFlash 1.3s ease;}
-@keyframes ctGoldFlash{0%{box-shadow:0 0 0 rgba(255,233,168,0);}25%{box-shadow:0 0 38px rgba(255,233,168,.95),inset 0 0 24px rgba(255,233,168,.45);border-color:#fff3c4;}100%{box-shadow:0 0 0 rgba(255,233,168,0);}}
-.cm-tag-local{position:absolute;top:-1px;right:-1px;padding:2px 7px;border-radius:0 4px 0 5px;background:linear-gradient(145deg,#b8372c,#84221a);color:#ffe9d2;font-size:10px;letter-spacing:1px;border-left:1px solid rgba(255,220,190,.4);border-bottom:1px solid rgba(255,220,190,.4);}
-.cm-card-top{display:flex;gap:10px;align-items:center;}
-.cm-portrait{width:58px;height:58px;border:1px solid rgba(184,156,88,.65);border-radius:3px;background-color:#060a07;background-image:url('char_atlas.png');background-repeat:no-repeat;flex-shrink:0;box-shadow:0 3px 10px rgba(0,0,0,.5);}
-.cm-card-name{font-family:var(--ct-serif);font-size:19px;color:#f5e9c8;letter-spacing:1px;}
-.cm-card-meta{font-size:11px;color:#a99c7c;margin-top:3px;}
-.cm-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:10px 0 8px;text-align:center;font-size:12px;color:#f0d27a;font-variant-numeric:tabular-nums;}
-.cm-stats div{padding:3px 0;background:rgba(6,10,7,.6);border:1px solid rgba(124,102,60,.25);border-radius:2px;}
-.cm-stats small{display:block;font-size:9px;color:#9c9072;margin-bottom:1px;}
-.cm-next-stats{font-size:11px;color:#8fd3a8;text-align:center;margin:-2px 0 8px;min-height:15px;}
-.cm-exp-line{display:flex;justify-content:space-between;font-size:11px;color:#c9bc9a;font-variant-numeric:tabular-nums;margin-bottom:4px;}
-.cm-exp-bar{height:5px;border-radius:3px;background:#050806;border:1px solid rgba(124,102,60,.4);overflow:hidden;margin-bottom:10px;}
-.cm-exp-bar > div{height:100%;width:0%;background:linear-gradient(90deg,#2c6b45,#8fd3a8);transition:width .3s;}
-.cm-card-actions{display:flex;gap:6px;margin-top:auto;}
-.cm-card-actions .cm-btn{flex:1;text-align:center;padding:7px 6px;}
-.cm-card-actions .cm-btn.team-toggle{flex:0 0 auto;padding:7px 9px;}
-.cm-card-actions .cm-btn.team-toggle.on{border-color:var(--ct-gold);background:#332814;color:var(--ct-gold-bright);}
-
-/* 回城按钮 & 城市 Toast */
-#cityReturnBtn{position:fixed;z-index:60;padding:8px 13px;border:1px solid rgba(184,156,88,.9);border-radius:4px;background:rgba(12,16,11,.9);color:#f0d27a;font:14px "STKaiti","KaiTi","Microsoft YaHei",serif;letter-spacing:2px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.5);white-space:nowrap;}
-#cityReturnBtn:hover{border-color:#ffe9a8;color:#ffe9a8;}
-#cityReturnBtn[hidden]{display:none;}
-#cityToast{position:fixed;top:82px;left:50%;transform:translate(-50%,-12px);z-index:10003;max-width:min(560px,calc(100vw - 32px));box-sizing:border-box;padding:10px 20px;border:1px solid rgba(232,199,102,.85);border-radius:4px;background:linear-gradient(180deg,rgba(30,25,12,.96),rgba(12,16,10,.96));color:#ffe9a8;font-family:var(--ct-serif);font-size:17px;letter-spacing:2px;text-align:center;box-shadow:0 10px 32px rgba(0,0,0,.65),0 0 20px rgba(232,199,102,.2);opacity:0;pointer-events:none;transition:opacity .25s ease,transform .25s ease;}
-#cityToast.show{opacity:1;transform:translate(-50%,0);}
-#cityToast.bad{border-color:rgba(255,130,110,.85);color:#ffb4a8;background:linear-gradient(180deg,rgba(42,16,12,.96),rgba(16,8,6,.96));}
-
-@media (max-width:1080px){
-  .city-main{grid-template-columns:228px minmax(0,1fr) 228px;gap:10px;padding:10px;}
-  .ct-facility{min-width:108px;padding:7px 12px 7px 9px;}
-  .ct-facility-desc{display:none;}
-  .ct-brand-sub{display:none;}
-  .ct-pill.gas{display:none;}
-  .ct-city-name{font-size:36px;}
-}
-@media (max-width:820px){
-  .city-main{grid-template-columns:190px minmax(0,1fr) 190px;}
-  .ct-brand{display:none;}
-  .ct-top-pill-loc{display:none;}
-  .ct-compass{display:none;}
-  .ct-city-sub{display:none;}
-}
-
 [hidden]{display:none!important;}
-#cityAmbience{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1;}
-.ct-mote{position:absolute;border-radius:50%;background:radial-gradient(circle,rgba(255,230,150,.85) 0%,rgba(255,210,110,.25) 55%,rgba(255,210,110,0) 100%);pointer-events:none;animation:ctMoteFloat linear infinite;opacity:0;}
-@keyframes ctMoteFloat{0%{transform:translate3d(0,0,0) scale(.7);opacity:0;}15%{opacity:.65;}75%{opacity:.45;}100%{transform:translate3d(28px,-110px,0) scale(1.15);opacity:0;}}
-
-.cm-filter-tab.active{border-color:var(--ct-gold);background:linear-gradient(180deg,#3d2e14,#1e160a);color:var(--ct-gold-bright);box-shadow:0 0 10px rgba(232,199,102,.25);}
-.cm-search-input{width:220px;max-width:100%;padding:6px 10px;font-size:12px;background:#060a07;border-color:#6f5d37;color:#f2e7c9;}
-.cm-badge-ready,.cm-badge-off,.cm-badge-wait{display:inline-block;padding:1px 7px;border-radius:10px;font-size:10px;line-height:1.6;border:1px solid transparent;}
-.cm-badge-ready{color:#9ef0b8;background:rgba(34,88,52,.38);border-color:rgba(120,220,150,.5);}
-.cm-badge-off{color:#9a947f;background:rgba(30,30,26,.6);border-color:rgba(120,112,90,.4);}
-.cm-badge-wait{color:#ffe09a;background:rgba(92,68,18,.35);border-color:rgba(210,170,70,.45);}
-.cm-btn.breakthrough{border-color:#ffe9a8;box-shadow:0 0 14px rgba(255,233,168,.5);animation:ctBreakPulse 1.4s ease-in-out infinite;}
-@keyframes ctBreakPulse{0%,100%{box-shadow:0 0 8px rgba(255,233,168,.35);}50%{box-shadow:0 0 22px rgba(255,233,168,.8);}}
-.ct-team-row.clickable{cursor:pointer;}
 </style>
 </head>
 <body>
@@ -1073,25 +787,6 @@ select.auth-input option{background:#050806;color:#fff;}
     return qrLibPromise;
   }
   function ensureWalletFloatForQr(){
-    if (!document.getElementById('vsWalletQrFloatStyle')) {
-      const st = document.createElement('style');
-      st.id = 'vsWalletQrFloatStyle';
-      st.textContent = [
-        '.tt3k-wallet-float{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10002;width:min(320px,calc(100vw - 24px));box-sizing:border-box;padding:12px 14px;border:1px solid #667766;border-radius:6px;background:rgba(4,9,6,.94);color:#d6ddd6;font:13px/1.5 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.65);word-break:break-all;}',
-        '.tt3k-wallet-float[hidden]{display:none;}',
-        '.tt3k-wallet-float .tt3k-wallet-line{margin:1px 0;}',
-        '.tt3k-wallet-float .tt3k-wallet-addr{color:#a8e6a8;}',
-        '.tt3k-wallet-float .tt3k-wallet-gas{color:#ffe066;}',
-        '.tt3k-wallet-qr{margin-top:8px;padding-top:8px;border-top:1px solid rgba(120,140,120,.4);text-align:center;}',
-        '.tt3k-wallet-qr[hidden]{display:none;}',
-        '.tt3k-wallet-qr-canvas{display:block;margin:0 auto;width:196px;height:196px;background:#fff;padding:6px;box-sizing:content-box;border-radius:3px;image-rendering:pixelated;}',
-        '.tt3k-wallet-qr-canvas[hidden]{display:none;}',
-        '.tt3k-wallet-qr-hint{margin-top:6px;font-size:11px;color:#c8d0c8;word-break:break-word;white-space:pre-line;line-height:1.6;}',
-        '.tt3k-wallet-qr-close{margin-top:8px;padding:3px 12px;border:1px solid #5f6a5f;border-radius:4px;background:#080808;color:#d6ddd6;font-size:12px;cursor:pointer;}',
-        '.tt3k-wallet-qr-close:hover{border-color:#e8c766;color:#ffe9a8;}'
-      ].join('');
-      document.head.appendChild(st);
-    }
     let el = document.getElementById('tt3kWalletFloat');
     if (!el) {
       el = document.createElement('div');
@@ -1687,15 +1382,16 @@ select.auth-input option{background:#050806;color:#fff;}
     team.forEach(addId);
     others.forEach(addId);
     if (pvpGame && pvpGame.hands && typeof pvpGame.hands === 'object') {
-      const players = [owner, String(pvpGame.creator || '').toLowerCase(), String(pvpGame.opponent || '').toLowerCase()];
       for (const key of Object.keys(pvpGame.hands)) {
-        if (players.includes(String(key).toLowerCase())) {
-          (pvpGame.hands[key] || []).forEach(addId);
-        }
+        const arr = pvpGame.hands[key];
+        if (Array.isArray(arr)) arr.forEach(addId);
       }
     }
     if (pvpGame && Array.isArray(pvpGame.board)) {
-      pvpGame.board.forEach(addId);
+      pvpGame.board.forEach(v => {
+        if (v && typeof v === 'object') addId(v.card_id || v.cardId || v.id);
+        else addId(v);
+      });
     }
     const teamSet = new Set(team);
     const othersSet = new Set(others);
@@ -1864,14 +1560,12 @@ select.auth-input option{background:#050806;color:#fff;}
       if (window.tt3kHideCityForAuth) window.tt3kHideCityForAuth();
       closePvpModal();
       if (message) window.tt3kPvpNotice = message.replace('#ID#', String(st.activePvpId));
-      if (gameStarted && window.tt3kPvpReload) {
-        window.tt3kPvpReload();
-        overlay.hidden = true;
-        updateAccountBtn();
-        if (window.tt3kSyncCityReturnBtn) window.tt3kSyncCityReturnBtn();
-      } else {
-        startGame();
-      }
+      if (gameStarted && window.tt3kPvpReload) window.tt3kPvpReload();
+      overlay.hidden = true;
+      updateAccountBtn();
+      if (window.tt3kSyncCityReturnBtn) window.tt3kSyncCityReturnBtn();
+      if (typeof ctOpenPvpBoard === 'function') { pvpBoardAutoOpenedFor = ''; ctOpenPvpBoard(); }
+      startPvpPolling();
     }
     return st;
   }
@@ -2965,7 +2659,7 @@ select.auth-input option{background:#050806;color:#fff;}
   }
   function ctPortraitHtml(name, size, cls) {
     const key = ctAtlasKeyForName(name);
-    const inner = key ? '' : '<span style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:#b8a274;font-family:var(--ct-serif);font-size:20px;">将</span>';
+    const inner = key ? '' : '<span style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:#b8a274;font-family:"STKaiti","KaiTi","Kaiti SC","BiauKai","Songti SC","SimSun",serif;font-size:20px;">将</span>';
     return '<div class="' + (cls || 'cm-portrait') + '" style="' + ctPortraitInlineStyle(name, size) + '">' + inner + '</div>';
   }
   function ctPlaceKeyOf(place) {
@@ -3968,7 +3662,7 @@ select.auth-input option{background:#050806;color:#fff;}
     return '<div class="' + cardCls + '" data-vkey="' + ctEsc(m.key || m.cn) + '">' +
       (m.isLocal ? '<span class="cm-tag-local">本城</span>' : '') +
       '<div class="cm-card-top">' +
-      (m.key ? ctPortraitHtml(m.key, 58, 'cm-portrait') : '<div class="cm-portrait" style="display:flex;align-items:center;justify-content:center;font-family:var(--ct-serif);color:#d8c28a;font-size:20px;">' + ctEsc(m.cn.slice(0, 1)) + '</div>') +
+      (m.key ? ctPortraitHtml(m.key, 58, 'cm-portrait') : '<div class="cm-portrait" style="display:flex;align-items:center;justify-content:center;font-family:"STKaiti","KaiTi","Kaiti SC","BiauKai","Songti SC","SimSun",serif;color:#d8c28a;font-size:20px;">' + ctEsc(m.cn.slice(0, 1)) + '</div>') +
       '<div><div class="cm-card-name">' + ctEsc(m.cn) + '</div>' +
       '<div class="cm-card-meta">' + ctEsc(meta) + '</div>' +
       '<div style="margin-top:3px;">' + badge + '</div></div>' +
@@ -7409,7 +7103,10 @@ select.auth-input option{background:#050806;color:#fff;}
       const st = window.tt3kPvpState || null;
       const g = st && st.pvpGame ? st.pvpGame : null;
       const hands = g && g.hands ? JSON.stringify(g.hands) : '';
-      const board = g && Array.isArray(g.board) ? g.board.join(',') : '';
+      const board = g && Array.isArray(g.board) ? JSON.stringify(g.board) : '';
+      const ctrl = g && g.board_control ? JSON.stringify(g.board_control) : '';
+      const placed = g && g.placed ? JSON.stringify(g.placed) : '';
+      const cardIds = st && Array.isArray(st.cards) ? st.cards.map(e => e && e.id).join(',') : '';
       return [
         (typeof ctIsPvpBoardOpen === 'function' && ctIsPvpBoardOpen()) ? 1 : 0,
         st ? st.activePvpId || '' : '',
@@ -7421,6 +7118,9 @@ select.auth-input option{background:#050806;color:#fff;}
         g ? (g.winner || '') : '',
         hands,
         board,
+        ctrl,
+        placed,
+        cardIds,
         pvpBoardSelCard || '',
         pvpBoardBusy ? 1 : 0,
         st ? (st.owner || '') : ''
@@ -7431,138 +7131,294 @@ select.auth-input option{background:#050806;color:#fff;}
       layer.setVisible(true);
       const st = window.tt3kPvpState || {};
       const g = st.pvpGame || null;
-      const owner = String(st.owner || '').toLowerCase();
+      const owner = String(st.owner || (window.tt3kAuth && (window.tt3kAuth.address || window.tt3kAuth.wallet)) || '').toLowerCase();
       const gameId = String((g && (g.id || g.game_id)) || st.activePvpId || '');
       const status = String((g && g.status) || (st.activePvpId ? 'active' : 'none'));
       const creator = String((g && g.creator) || '').toLowerCase();
       const opponent = String((g && g.opponent) || '').toLowerCase();
-      const myRole = owner && owner === creator ? 'creator' : (owner && owner === opponent ? 'opponent' : '');
-      const turnRole = String((g && g.turn) || '');
-      const myTurn = !!(myRole && status === 'active' && turnRole === myRole);
-      const hands = (g && g.hands && typeof g.hands === 'object') ? g.hands : {};
-      const myHandIds = (myRole && Array.isArray(hands[myRole])) ? hands[myRole].map(String) : [];
-      const oppRole = myRole === 'creator' ? 'opponent' : (myRole === 'opponent' ? 'creator' : '');
-      const oppHandCount = (oppRole && Array.isArray(hands[oppRole])) ? hands[oppRole].length : 0;
-      const board = Array.isArray(g && g.board) ? g.board.slice(0, 9) : [null,null,null,null,null,null,null,null,null];
-      while (board.length < 9) board.push(null);
+      let myRole = owner && owner === creator ? 'creator' : (owner && owner === opponent ? 'opponent' : '');
+      const handsObj = (g && g.hands && typeof g.hands === 'object') ? g.hands : {};
+      const norm = (v) => String(v || '').toLowerCase();
+      const arrIds = (v) => {
+        if (Array.isArray(v)) return v.map(x => {
+          if (x && typeof x === 'object') {
+            const id = x.card_id !== undefined ? x.card_id : (x.cardId !== undefined ? x.cardId : x.id);
+            return String(id !== undefined && id !== null ? id : '');
+          }
+          return String(x);
+        }).filter(Boolean);
+        if (v && typeof v === 'object') {
+          if (Array.isArray(v.cards)) return arrIds(v.cards);
+          if (Array.isArray(v.hand)) return arrIds(v.hand);
+          if (Array.isArray(v.ids)) return arrIds(v.ids);
+        }
+        return [];
+      };
+      const placedSet = new Set();
+      if (g && g.placed && typeof g.placed === 'object') Object.keys(g.placed).forEach(k => placedSet.add(String(k)));
+      if (g && Array.isArray(g.board)) g.board.forEach(v => {
+        if (v === null || v === undefined) return;
+        if (typeof v === 'object') { const id = v.card_id || v.cardId || v.id; if (id !== undefined && id !== null) placedSet.add(String(id)); }
+        else placedSet.add(String(v));
+      });
+      const handEntries = Object.keys(handsObj).map(k => ({ k, nk: norm(k), ids: arrIds(handsObj[k]).filter(id => !placedSet.has(String(id))) }));
+      const idsByAddr = (addr) => {
+        const a = norm(addr);
+        if (!a) return [];
+        const hit = handEntries.find(e => e.nk === a);
+        return hit ? hit.ids : [];
+      };
+      // role from address
+      if (!myRole && owner) {
+        if (owner === creator) myRole = 'creator';
+        else if (owner === opponent) myRole = 'opponent';
+      }
+      // role from hand key match
+      if (!myRole && owner) {
+        const mine = handEntries.find(e => e.nk === owner);
+        if (mine) myRole = (mine.nk === creator ? 'creator' : (mine.nk === opponent ? 'opponent' : 'player'));
+      }
+      const turnRaw = String((g && g.turn) || '');
+      const turnNorm = norm(turnRaw);
+      const turnRole = (turnNorm === 'creator' || turnNorm === creator) ? 'creator'
+        : ((turnNorm === 'opponent' || turnNorm === opponent) ? 'opponent' : turnNorm);
+      const isActive = (status === 'active' || status === 'started' || status === 'playing');
+      const myTurn = !!(myRole && isActive && (turnRole === myRole || turnNorm === owner || (myRole === 'creator' && turnNorm === 'creator') || (myRole === 'opponent' && turnNorm === 'opponent')));
+
+      // Primary: by address (matches _pvp.js)
+      let myHandIds = idsByAddr(owner);
+      let oppAddr = owner && owner === creator ? opponent : (owner && owner === opponent ? creator : '');
+      let oppHandIds = idsByAddr(oppAddr);
+      // Fallback: by role key names
+      if (!myHandIds.length && myRole === 'creator') myHandIds = arrIds(handsObj.creator).filter(id => !placedSet.has(String(id)));
+      if (!myHandIds.length && myRole === 'opponent') myHandIds = arrIds(handsObj.opponent).filter(id => !placedSet.has(String(id)));
+      if (!oppHandIds.length && myRole === 'creator') oppHandIds = arrIds(handsObj.opponent).filter(id => !placedSet.has(String(id)));
+      if (!oppHandIds.length && myRole === 'opponent') oppHandIds = arrIds(handsObj.creator).filter(id => !placedSet.has(String(id)));
+      // Fallback: assign by matched/unmatched entries
+      if ((!myHandIds.length || !oppHandIds.length) && handEntries.length) {
+        const mine = owner ? handEntries.find(e => e.nk === owner) : null;
+        if (mine && !myHandIds.length) myHandIds = mine.ids;
+        const other = handEntries.find(e => e.nk && e.nk !== owner && (!oppAddr || e.nk === oppAddr));
+        if (other && !oppHandIds.length) { oppHandIds = other.ids; if (!oppAddr) oppAddr = other.nk; }
+        if (!oppHandIds.length && handEntries.length === 2 && myHandIds.length) {
+          const other2 = handEntries.find(e => e.k !== (mine && mine.k));
+          if (other2) oppHandIds = other2.ids;
+        }
+      }
+      const oppHandCount = oppHandIds.length;
+      const handDebug = (!myHandIds.length && !oppHandIds.length && g)
+        ? ('（hands键:' + Object.keys(handsObj).join('|') + '；我:' + (owner || '-') + '；创建:' + (creator || '-') + '）')
+        : '';
+      const rawBoard = Array.isArray(g && g.board) ? g.board.slice(0, 9) : [null,null,null,null,null,null,null,null,null];
+      while (rawBoard.length < 9) rawBoard.push(null);
+
+      // board_control: may be {addr:[cellIdx,...]} or legacy {cellIdx/cardId:addr}
+      const ctrl = (g && g.board_control && typeof g.board_control === 'object') ? g.board_control : {};
+      const cellOwnerAddr = {};
+      for (const key of Object.keys(ctrl)) {
+        const val = ctrl[key];
+        const kl = norm(key);
+        if (Array.isArray(val)) val.forEach(ci => { const n = Number(ci); if (Number.isFinite(n)) cellOwnerAddr[n] = kl; });
+        else if (val !== null && val !== undefined) cellOwnerAddr[key] = norm(val); // legacy
+      }
 
       const cardMap = new Map();
-      (Array.isArray(st.cards) ? st.cards : []).forEach(c => { if (c && c.id != null) cardMap.set(String(c.id), c.card || c); });
+      (Array.isArray(st.cards) ? st.cards : []).forEach(entry => {
+        if (!entry) return;
+        const raw = (entry.card && typeof entry.card === 'object') ? entry.card : ((entry.name || entry.stats) ? entry : null);
+        const id = String((raw && (raw.id !== undefined ? raw.id : raw.card_id)) ?? entry.id ?? '');
+        if (!id || id === 'undefined' || id === 'null') return;
+        const card = raw ? { ...raw, id } : { id };
+        // normalize stats
+        if (!card.stats && (card.u !== undefined || card.r !== undefined || card.d !== undefined || card.l !== undefined)) {
+          card.stats = { u: card.u, r: card.r, d: card.d, l: card.l };
+        }
+        if (card.stats && typeof card.stats === 'object') {
+          const s = card.stats;
+          card.stats = { u: s.u ?? s.up ?? s.top, r: s.r ?? s.right, d: s.d ?? s.down ?? s.bottom, l: s.l ?? s.left };
+        }
+        cardMap.set(id, card);
+      });
 
       const title = gameId ? ('对局 #' + gameId) : '对局';
       const turnText = !g ? '未读取到对局数据'
         : status === 'waiting' ? '等待对手加入…（可把对局编号发给对手）'
         : status === 'finished' ? ('已结束 · ' + (g.result || '') + (g.winner ? (' · 胜者 ' + shortAddrText(g.winner)) : ''))
-        : (myTurn ? '你的回合：先选手牌，再点空格落子' : ('等待对手出牌（当前回合：' + (turnRole || '?') + '）'));
+        : (myTurn ? '轮到你出牌（我方回合）' : ('等待对手出牌（当前回合：' + (turnRole || '?') + '）'));
 
-      modalShell(scene, layer, {
-        w: 980, h: 700, title: title,
+      const shell = modalShell(scene, layer, {
+        w: 980, h: 940, title: title,
         sub: turnText,
         onClose: () => { ctClosePvpBoard(); }
       });
+      const mx = shell.mx, my = shell.my, cardW = shell.cw, cardH = shell.ch;
+      const bodyTop = shell.bodyTop, bodyBottom = shell.bodyBottom;
+      const availH = Math.max(260, bodyBottom - bodyTop - 14);
 
-      const W = scene.scale.gameSize.width;
-      const H = scene.scale.gameSize.height;
-      const cardW = Math.min(980, W - 24);
-      const cardH = Math.min(700, H - 24);
-      const mx = Math.round((W - cardW) / 2);
-      const my = Math.round((H - cardH) / 2);
+      // 棋盘九格：按地理方位排九州
+      const CT_PVP_STATES = ['凉州', '并州', '幽州', '益州', '司隶', '青州', '荆州', '豫州', '扬州'];
+      const num = (v) => (v === undefined || v === null || v === '' || Number.isNaN(Number(v))) ? '?' : (Number(v) >= 10 ? 'A' : String(Number(v)));
 
-      // 对手信息条
-      uiText(layer, mx + 24, my + 74, '对手手牌：' + oppHandCount + ' 张', { size: 13, color: STR.sub });
-      uiText(layer, mx + cardW - 24, my + 74, myRole ? ('你是 ' + (myRole === 'creator' ? '先手/创建者' : '后手/加入者')) : '旁观/未识别身份', {
-        size: 12, color: STR.meta, ox: 1
+      // 醒目的回合提示条
+      const bannerY = bodyTop + 6, bannerH = 34;
+      const bannerText = !g ? '未读取到对局数据'
+        : status === 'waiting' ? ('等待对手加入对局 #' + gameId + '（可把对局编号发给对手）')
+        : status === 'finished' ? ('对局已结束 · ' + (g.result || '') + (g.winner ? (' · 胜者 ' + shortAddrText(g.winner)) : ''))
+        : myTurn ? '轮到你出牌（我方回合）：先点选下方手牌，再点击发光的九州空格落子'
+        : '等待对手出牌…（当前回合：' + (turnRole || '?') + '）';
+      const bannerG = addTo(layer, scene.add.graphics());
+      bannerG.fillStyle(myTurn ? 0x3b2d0e : 0x101913, myTurn ? 0.98 : 0.92);
+      bannerG.fillRoundedRect(mx + 24, bannerY, cardW - 48, bannerH, 5);
+      bannerG.lineStyle(myTurn ? 2 : 1, myTurn ? C.gold : C.bronze, myTurn ? 0.95 : 0.65);
+      bannerG.strokeRoundedRect(mx + 24.5, bannerY + 0.5, cardW - 49, bannerH - 1, 5);
+      uiText(layer, mx + 38, bannerY + 8, (myTurn ? '◆ ' : '· ') + bannerText, {
+        size: myTurn ? 15 : 13, color: myTurn ? STR.bright : STR.sub, serif: true, bold: !!myTurn
       });
 
-      // 棋盘 3x3
-      const gridW = 336, gridH = 420;
-      const cellW = 104, cellH = 132, gap = 12;
-      const gridX = mx + Math.round((cardW - gridW) / 2);
-      const gridY = my + 112;
+      // 自适应尺寸：敌方手牌、棋盘格、我方手牌统一大小
+      const hGap = 8;
+      const handCardH = Math.max(66, Math.min(140, Math.floor((availH - 114) / 5), Math.floor((cardW - 72 - 4 * hGap) / 5 / 0.75)));
+      const handCardW = Math.round(handCardH * 0.75);
+      const oppLabelY = bannerY + bannerH + 7;
+      const oppHandY = oppLabelY + 18;
+      const boardTop = oppHandY + handCardH + 8;
+      const boardW = 3 * handCardW + 2 * hGap;
+      const boardH = 3 * handCardH + 2 * hGap;
+      const boardX = mx + Math.round((cardW - boardW) / 2);
+      const myLabelY = boardTop + boardH + 7;
+      const myHandY = myLabelY + 18;
+
+      const drawPvpCard = (x, y, w, h, cid, opts) => {
+        const o = opts || {};
+        const card = cardMap.get(cid) || { id: cid, name: '?', level: 1, stats: { u:'?',r:'?',d:'?',l:'?' } };
+        const border = o.border !== undefined ? o.border : 0x6f5a35;
+        const panel = o.panel !== undefined ? o.panel : 0x14243a;
+        const g1 = addTo(layer, scene.add.graphics());
+        g1.fillStyle(o.bg !== undefined ? o.bg : 0x0c1410, 0.96);
+        g1.fillRoundedRect(x, y, w, h, 5);
+        g1.lineStyle(o.selected ? 2 : 1, border, 1);
+        g1.strokeRoundedRect(x + 0.5, y + 0.5, w - 1, h - 1, 5);
+        const panelY = y + Math.floor(h * 0.24), panelH = Math.floor(h * 0.54);
+        addTo(layer, scene.add.rectangle(x + 7, panelY, w - 14, panelH, panel, 1).setOrigin(0, 0));
+        visitPortraitCover(scene, layer, { key: card.name, cn: (ctCardNameCn(card.name || '')) }, x + 7, panelY, w - 14, panelH);
+        const nameSz = Math.max(9, Math.round(w / 9.5));
+        uiText(layer, x + 5, y + 4, (ctCardNameCn(card.name || '?') || '?').slice(0, 4), { size: nameSz, color: '#fff', stroke: '#000', strokeThickness: 3 });
+        const s = card.stats || {};
+        const ns = { size: Math.max(12, Math.round(w / 6)), color: '#fff399', stroke: '#000', strokeThickness: 3 };
+        uiText(layer, x + w / 2, y + 1, num(s.u), { ...ns, ox: 0.5 });
+        uiText(layer, x + 2, y + h / 2, num(s.l), { ...ns, oy: 0.5 });
+        uiText(layer, x + w - 2, y + h / 2, num(s.r), { ...ns, ox: 1, oy: 0.5 });
+        uiText(layer, x + w / 2, y + h - 2, num(s.d), { ...ns, ox: 0.5, oy: 1 });
+        uiText(layer, x + 5, y + h - 15, 'Lv' + (card.level || 1), { size: 9, color: '#b0bcb0' });
+        if (o.prov) uiText(layer, x + w - 4, y + h - 15, o.prov, { size: 9, color: '#cbbd95', ox: 1 });
+        if (o.selected) {
+          const hg = addTo(layer, scene.add.graphics());
+          hg.fillStyle(0xf0d27a, 0.16);
+          hg.fillRoundedRect(x + 2, y + 2, w - 4, h - 4, 4);
+          hg.lineStyle(2, 0xffe9a8, 0.95);
+          hg.strokeRoundedRect(x + 2, y + 2, w - 4, h - 4, 4);
+        }
+      };
+
+      // 对手手牌：正面明牌，尺寸与我方一致
+      uiText(layer, mx + 24, oppLabelY, '对手手牌（明牌 · ' + oppHandCount + ' 张）', { size: 12, color: '#e0a6a6', serif: true });
+      const oppIdsShow = oppHandIds.slice(0, 5);
+      const oppTotalW = Math.max(1, oppIdsShow.length) * handCardW + Math.max(0, oppIdsShow.length - 1) * hGap;
+      const oppStartX = mx + Math.round((cardW - oppTotalW) / 2);
+      if (oppIdsShow.length) {
+        oppIdsShow.forEach((cid, idx) => {
+          drawPvpCard(oppStartX + idx * (handCardW + hGap), oppHandY, handCardW, handCardH, cid, {
+            border: 0xd06a5a, panel: 0x3a1a18, bg: 0x1a0f0f
+          });
+        });
+      } else {
+        for (let i = 0; i < 5; i++) {
+          const g3 = addTo(layer, scene.add.graphics());
+          g3.fillStyle(0x161010, 0.55);
+          g3.fillRoundedRect(oppStartX + i * (handCardW + hGap), oppHandY, handCardW, handCardH, 5);
+          g3.lineStyle(1, 0x5c3a36, 0.5);
+          g3.strokeRoundedRect(oppStartX + i * (handCardW + hGap) + 0.5, oppHandY + 0.5, handCardW - 1, handCardH - 1, 5);
+        }
+      }
+
+      // 棋盘 3x3 九州
       const bg = addTo(layer, scene.add.graphics());
       bg.fillStyle(0x0a120d, 0.92);
-      bg.fillRoundedRect(gridX - 12, gridY - 12, gridW + 24, gridH + 24, 8);
+      bg.fillRoundedRect(boardX - 10, boardTop - 10, boardW + 20, boardH + 20, 8);
       bg.lineStyle(1, C.bronze, 0.7);
-      bg.strokeRoundedRect(gridX - 11.5, gridY - 11.5, gridW + 23, gridH + 23, 8);
+      bg.strokeRoundedRect(boardX - 9.5, boardTop - 9.5, boardW + 19, boardH + 19, 8);
 
       for (let i = 0; i < 9; i++) {
-        const row = Math.floor(i / 3), col = i % 3;
-        const x = gridX + col * (cellW + gap);
-        const y = gridY + row * (cellH + gap);
-        const cell = board[i];
+        const x = boardX + (i % 3) * (handCardW + hGap);
+        const y = boardTop + Math.floor(i / 3) * (handCardH + hGap);
+        const cell = rawBoard[i];
+        const cid = (cell && typeof cell === 'object')
+          ? String(cell.card_id || cell.cardId || cell.id || '')
+          : ((cell !== null && cell !== undefined && cell !== '') ? String(cell) : '');
+        const canDrop = myTurn && !!pvpBoardSelCard && !pvpBoardBusy;
         const gCell = addTo(layer, scene.add.graphics());
         gCell.fillStyle(0x121a14, 0.95);
-        gCell.fillRoundedRect(x, y, cellW, cellH, 5);
-        gCell.lineStyle(1, 0x6f5a35, 0.8);
-        gCell.strokeRoundedRect(x + 0.5, y + 0.5, cellW - 1, cellH - 1, 5);
-
-        if (cell && (cell.card_id || cell.cardId)) {
-          const cid = String(cell.card_id || cell.cardId);
-          const card = cardMap.get(cid) || { id: cid, name: '?', level: 1, stats: { u:'?',r:'?',d:'?',l:'?' } };
-          const ownerRole = String(cell.owner || '').toLowerCase();
-          const mine = ownerRole && ownerRole === myRole;
-          const border = mine ? 0x4a8fe7 : 0xd06a5a;
-          const panel = mine ? 0x14243a : 0x3a1a18;
-          addTo(layer, scene.add.rectangle(x + 4, y + 4, cellW - 8, cellH - 8, border, 1).setOrigin(0, 0));
-          const panelY = y + Math.floor(cellH * 0.24);
-          const panelH = Math.floor(cellH * 0.54);
-          addTo(layer, scene.add.rectangle(x + 8, panelY, cellW - 16, panelH, panel, 1).setOrigin(0, 0));
-          visitPortraitCover(scene, layer, { key: card.name, cn: (ctCardNameCn(card.name || '')) }, x + 8, panelY, cellW - 16, panelH);
-          uiText(layer, x + 6, y + 4, (ctCardNameCn(card.name || '?') || '?').slice(0, 4), { size: 10, color: '#fff', stroke: '#000', strokeThickness: 3 });
-          const s = card.stats || {};
-          const num = (v) => (v === undefined || v === null || v === '') ? '?' : (Number(v) >= 10 ? 'A' : String(v));
-          const ns = { size: 16, color: '#fff399', stroke: '#000', strokeThickness: 3 };
-          uiText(layer, x + cellW / 2, y + 1, num(s.u), { ...ns, ox: 0.5 });
-          uiText(layer, x + 2, y + cellH / 2, num(s.l), { ...ns, oy: 0.5 });
-          uiText(layer, x + cellW - 2, y + cellH / 2, num(s.r), { ...ns, ox: 1, oy: 0.5 });
-          uiText(layer, x + cellW / 2, y + cellH - 2, num(s.d), { ...ns, ox: 0.5, oy: 1 });
-          uiText(layer, x + 6, y + cellH - 16, 'Lv' + (card.level || 1), { size: 9, color: '#b0bcb0' });
+        gCell.fillRoundedRect(x, y, handCardW, handCardH, 5);
+        if (!cid && myTurn) {
+          gCell.lineStyle(canDrop ? 3 : 2, 0xfff04d, canDrop ? 0.95 : 0.7);
+          gCell.strokeRoundedRect(x + 1, y + 1, handCardW - 2, handCardH - 2, 5);
         } else {
-          const canDrop = myTurn && !!pvpBoardSelCard && !pvpBoardBusy;
-          uiText(layer, x + cellW / 2, y + cellH / 2, canDrop ? '落子' : String(i + 1), {
-            size: canDrop ? 16 : 14, color: canDrop ? STR.gold : STR.dim, ox: 0.5, oy: 0.5, serif: true
+          gCell.lineStyle(1, 0x6f5a35, 0.8);
+          gCell.strokeRoundedRect(x + 0.5, y + 0.5, handCardW - 1, handCardH - 1, 5);
+        }
+
+        if (cid) {
+          let ownerRole = '';
+          if (cell && typeof cell === 'object' && cell.owner) {
+            const co = norm(cell.owner);
+            ownerRole = (co === creator ? 'creator' : (co === opponent ? 'opponent' : co));
+          }
+          const cellAddr = norm(cellOwnerAddr[i] ?? cellOwnerAddr[String(i)] ?? (g && g.placed && g.placed[cid]) ?? (cell && typeof cell === 'object' ? cell.owner : ''));
+          if (!ownerRole && cellAddr) ownerRole = (cellAddr === creator ? 'creator' : (cellAddr === opponent ? 'opponent' : ''));
+          const mine = !!(myRole && ownerRole && ownerRole === myRole);
+          drawPvpCard(x, y, handCardW, handCardH, cid, {
+            border: mine ? 0x4a8fe7 : 0xd06a5a,
+            panel: mine ? 0x14243a : 0x3a1a18,
+            bg: mine ? 0x0e1722 : 0x1a0f0f,
+            prov: CT_PVP_STATES[i]
           });
+        } else {
+          uiText(layer, x + handCardW / 2, y + handCardH / 2 - 10, CT_PVP_STATES[i], {
+            size: 15, color: myTurn ? STR.gold : STR.dim, serif: true, bold: true, ox: 0.5, oy: 0.5
+          });
+          if (myTurn) {
+            uiText(layer, x + handCardW / 2, y + handCardH / 2 + 14, canDrop ? '点此落子' : '可落子', {
+              size: canDrop ? 11 : 10, color: canDrop ? STR.bright : STR.gold, ox: 0.5, oy: 0.5
+            });
+          }
           if (canDrop) {
-            const z = zoneHit(scene.add.zone(x + cellW / 2, y + cellH / 2, cellW, cellH), cellW, cellH, true);
-            layer.add(z);
+            const z = addTo(layer, zoneHit(scene.add.zone(x + handCardW / 2, y + handCardH / 2, handCardW, handCardH), handCardW, handCardH, true));
             z.on('pointerup', () => { ctPvpBoardMove(gameId, pvpBoardSelCard, i); });
           }
         }
       }
 
       // 我的手牌
-      uiText(layer, mx + 24, my + cardH - 182, '我的手牌（点击选中，再点棋盘空格）', { size: 13, color: STR.cream, serif: true, bold: true });
-      const handY = my + cardH - 160;
-      const handCardW = 96, handCardH = 128, handGap = 10;
-      const handStartX = mx + 24;
-      if (!myHandIds.length) {
-        uiText(layer, handStartX, handY + 40, status === 'waiting' ? '等待对手加入后发牌/开局…' : '无可用手牌信息（可能是观战或数据未同步）', { size: 12, color: STR.meta });
+      uiText(layer, mx + 24, myLabelY, '我的手牌（' + myHandIds.length + ' 张' + (myTurn ? '，点击选中后点九州空格' : '') + '）', {
+        size: 12, color: STR.cream, serif: true, bold: !!myTurn
+      });
+      const myIdsShow = myHandIds.slice(0, 5);
+      const myTotalW = Math.max(1, myIdsShow.length) * handCardW + Math.max(0, myIdsShow.length - 1) * hGap;
+      const myStartX = mx + Math.round((cardW - myTotalW) / 2);
+      if (!myIdsShow.length) {
+        uiText(layer, mx + 24, myHandY + 40, (status === 'waiting' ? '等待对手加入后发牌/开局。' : '无可用手牌信息（可能是观战或数据未同步）。') + handDebug, { size: 12, color: STR.meta, wrap: cardW - 48 });
       } else {
-        myHandIds.slice(0, 5).forEach((cid, idx) => {
-          const card = cardMap.get(cid) || { id: cid, name: '?', level: 1, stats: { u:'?',r:'?',d:'?',l:'?' } };
-          const x = handStartX + idx * (handCardW + handGap);
-          const y = handY;
+        myIdsShow.forEach((cid, idx) => {
+          const x = myStartX + idx * (handCardW + hGap);
           const selected = String(pvpBoardSelCard || '') === String(cid);
           const canPick = myTurn && !pvpBoardBusy;
-          const border = selected ? 0xf0d27a : 0x4a8fe7;
-          const g2 = addTo(layer, scene.add.graphics());
-          g2.fillStyle(selected ? 0x2a2414 : 0x0f1822, 0.96);
-          g2.fillRoundedRect(x, y, handCardW, handCardH, 5);
-          g2.lineStyle(selected ? 2 : 1, border, 1);
-          g2.strokeRoundedRect(x + 0.5, y + 0.5, handCardW - 1, handCardH - 1, 5);
-          addTo(layer, scene.add.rectangle(x + 8, y + 28, handCardW - 16, 66, 0x14243a, 1).setOrigin(0, 0));
-          visitPortraitCover(scene, layer, { key: card.name, cn: (ctCardNameCn(card.name || '')) }, x + 8, y + 28, handCardW - 16, 66);
-          uiText(layer, x + 5, y + 4, (ctCardNameCn(card.name || '?') || '?').slice(0, 4), { size: 10, color: '#fff', stroke: '#000', strokeThickness: 3 });
-          const s = card.stats || {};
-          const num = (v) => (v === undefined || v === null || v === '') ? '?' : (Number(v) >= 10 ? 'A' : String(v));
-          const ns = { size: 15, color: '#fff399', stroke: '#000', strokeThickness: 3 };
-          uiText(layer, x + handCardW / 2, y + 1, num(s.u), { ...ns, ox: 0.5 });
-          uiText(layer, x + 2, y + handCardH / 2, num(s.l), { ...ns, oy: 0.5 });
-          uiText(layer, x + handCardW - 2, y + handCardH / 2, num(s.r), { ...ns, ox: 1, oy: 0.5 });
-          uiText(layer, x + handCardW / 2, y + handCardH - 2, num(s.d), { ...ns, ox: 0.5, oy: 1 });
-          uiText(layer, x + 5, y + handCardH - 15, 'Lv' + (card.level || 1), { size: 9, color: '#b0bcb0' });
-          const z = zoneHit(scene.add.zone(x + handCardW / 2, y + handCardH / 2, handCardW, handCardH), handCardW, handCardH, canPick);
-          layer.add(z);
+          drawPvpCard(x, myHandY, handCardW, handCardH, cid, {
+            border: selected ? 0xf0d27a : 0x4a8fe7,
+            panel: 0x14243a,
+            bg: selected ? 0x2a2414 : 0x0f1822,
+            selected: selected
+          });
+          const z = addTo(layer, zoneHit(scene.add.zone(x + handCardW / 2, myHandY + handCardH / 2, handCardW, handCardH), handCardW, handCardH, canPick));
           if (canPick) {
             z.on('pointerup', () => {
               pvpBoardSelCard = (String(pvpBoardSelCard || '') === String(cid)) ? null : String(cid);

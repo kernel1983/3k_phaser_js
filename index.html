@@ -1249,7 +1249,7 @@ canvas{display:block;touch-action:none;}
     if (!net || net.unavailable || !net.indexerUrl) return '';
     return String(net.indexerUrl).replace(/\/+$/, '');
   }
-  async function fetchLatestState(prefix, base){
+  async function fetchLatestStateMeta(prefix, base){
     const net = selectedNetwork();
     const keyPrefix = (net && net.stateKeyPrefix) || '';
     const fullPrefix = (keyPrefix && String(prefix).indexOf(keyPrefix) !== 0) ? (keyPrefix + prefix) : String(prefix);
@@ -1260,10 +1260,64 @@ canvas{display:block;touch-action:none;}
       const resp = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
       const json = await resp.json();
-      return json && json.result !== undefined ? json.result : null;
+      if (!json) return null;
+      return {
+        result: json.result !== undefined ? json.result : null,
+        owner: json.owner || null,
+        block: (json.block !== undefined && json.block !== null) ? String(json.block) : '',
+        txhash: json.txhash || ''
+      };
     } finally {
       clearTimeout(timer);
     }
+  }
+  async function fetchLatestState(prefix, base){
+    const meta = await fetchLatestStateMeta(prefix, base);
+    return meta ? meta.result : null;
+  }
+  function flattenApiEvents(json){
+    const raw = (json && Array.isArray(json.events)) ? json.events : [];
+    const out = [];
+    for (const item of raw) {
+      if (Array.isArray(item)) {
+        // /api/events?block=...&txhash=... -> [txhash, [[func, 'EventName', ...args], ...]]
+        const txh = String(item[0] || (json && json.tx_hash) || '');
+        const evs = Array.isArray(item[1]) ? item[1] : [];
+        for (const ev of evs) {
+          if (!Array.isArray(ev) || ev.length < 2) continue;
+          out.push({ event: String(ev[1]), args: ev.slice(2), tx_hash: txh, blockno: (json && json.blockno) });
+        }
+      } else if (item && typeof item === 'object') {
+        // /api/events?event=... -> [{ event, args, blockno, tx_hash }]
+        out.push({
+          event: String(item.event || ''),
+          args: Array.isArray(item.args) ? item.args : [],
+          tx_hash: item.tx_hash || (json && json.tx_hash) || '',
+          blockno: item.blockno !== undefined ? item.blockno : (json && json.blockno)
+        });
+      }
+    }
+    return out;
+  }
+  async function fetchEventsByBlockTx(base, meta){
+    if (!base || !meta) return null;
+    const block = meta.block !== undefined && meta.block !== null ? String(meta.block) : '';
+    const txhash = meta.txhash || '';
+    if (!block && !txhash) return null;
+    const qs = [];
+    if (block) qs.push('block=' + encodeURIComponent(block));
+    if (txhash) qs.push('txhash=' + encodeURIComponent(txhash));
+    const resp = await fetch(base + '/api/events?' + qs.join('&'), { cache: 'no-store' });
+    if (!resp.ok) return null;
+    return flattenApiEvents(await resp.json());
+  }
+  function findSettledArgs(events, gid){
+    const list = Array.isArray(events) ? events : [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const e = list[i];
+      if (e && e.event === 'Card3kPvpSettled' && (!gid || String(e.args[0]) === String(gid))) return e.args;
+    }
+    return null;
   }
   function formatOnchainCard(entry, index){
     const id = entry && entry.id !== undefined ? entry.id : String(index + 1);
@@ -1298,35 +1352,53 @@ canvas{display:block;touch-action:none;}
     if (stateCardsEl) stateCardsEl.textContent = cards.map(formatOnchainCard).join('\n') || '(无)';
     onchainInfo.hidden = false;
   }
-  async function fetchSettledArgs(gid, base){
+  async function fetchSettledArgs(gid, base, meta){
+    try {
+      const evs = await fetchEventsByBlockTx(base, meta);
+      const args = findSettledArgs(evs, gid);
+      if (args) return args;
+    } catch (e) {}
     try {
       const url = base + '/api/events?event=Card3kPvpSettled';
       const resp = await fetch(url, { cache: 'no-store' });
       if (!resp.ok) return null;
-      const json = await resp.json();
-      const list = Array.isArray(json.events) ? json.events : [];
-      for (let i = list.length - 1; i >= 0; i--) {
-        const args = list[i] && list[i].args;
-        if (Array.isArray(args) && String(args[0]) === String(gid)) return args;
-      }
+      return findSettledArgs(flattenApiEvents(await resp.json()), gid);
     } catch (e) {}
     return null;
   }
   function lastGameMetaKey(owner){ return 'tt3k_pvp_last_meta:' + owner; }
-  async function buildSettledGame(gid, owner, base){
-    const args = await fetchSettledArgs(gid, base);
+  async function buildSettledGame(gid, owner, base, meta){
+    let evs = null;
+    try { evs = await fetchEventsByBlockTx(base, meta); } catch (e) {}
+    let args = findSettledArgs(evs, gid);
+    if (!args) {
+      try {
+        const resp = await fetch(base + '/api/events?event=Card3kPvpSettled', { cache: 'no-store' });
+        if (resp.ok) args = findSettledArgs(flattenApiEvents(await resp.json()), gid);
+      } catch (e) {}
+    }
     if (!args) return null;
-    let meta = {};
-    try { meta = JSON.parse(localStorage.getItem(lastGameMetaKey(owner)) || '{}'); } catch (e) {}
+    const settledGid = String(gid || args[0]);
+    let metaGame = {};
+    try { metaGame = JSON.parse(localStorage.getItem(lastGameMetaKey(owner)) || '{}'); } catch (e) {}
+    const evList = Array.isArray(evs) ? evs : [];
+    if (!metaGame.creator || !metaGame.opponent) {
+      for (let i = evList.length - 1; i >= 0; i--) {
+        const e = evList[i];
+        if (String(e.args[0]) !== settledGid) continue;
+        if (e.event === 'Card3kPvpNew' && !metaGame.creator) metaGame.creator = String(e.args[1] || '').toLowerCase();
+        if (e.event === 'Card3kPvpJoin' && !metaGame.opponent) metaGame.opponent = String(e.args[1] || '').toLowerCase();
+      }
+    }
     return {
-      id: String(gid),
+      id: settledGid,
       status: 'finished',
       result: args[1],
       winner: args[2],
       score_creator: args[3],
       score_opponent: args[4],
-      creator: meta.creator || null,
-      opponent: meta.opponent || null
+      creator: metaGame.creator || null,
+      opponent: metaGame.opponent || null
     };
   }
   async function loadOnchainState(address, options){
@@ -1350,7 +1422,8 @@ canvas{display:block;touch-action:none;}
       const teamRaw = await fetchLatestState('card3k-team:' + owner, base);
       if (Array.isArray(teamRaw)) team = teamRaw.map(v => String(v));
     }
-    const activePvpRaw = await fetchLatestState('card3k-pvp_active:' + owner, base);
+    const activeMeta = await fetchLatestStateMeta('card3k-pvp_active:' + owner, base);
+    const activePvpRaw = activeMeta ? activeMeta.result : null;
     const activePvpId = activePvpRaw === null || activePvpRaw === undefined || activePvpRaw === '' ? null : String(activePvpRaw);
     let pvpGame = null;
     const lastKey = 'tt3k_pvp_last_game:' + owner;
@@ -1365,12 +1438,21 @@ canvas{display:block;touch-action:none;}
     } else {
       let lastId = '';
       try { lastId = localStorage.getItem(lastKey) || ''; } catch (e) {}
+      let lastMeta = null;
       if (lastId) {
         try {
-          const last = await fetchLatestState('card3k-pvp:' + lastId, base);
+          lastMeta = await fetchLatestStateMeta('card3k-pvp:' + lastId, base);
+          const last = lastMeta ? lastMeta.result : null;
           if (last && last.status === 'finished' && (String(last.creator || '').toLowerCase() === owner || String(last.opponent || '').toLowerCase() === owner)) pvpGame = last;
-          else pvpGame = await buildSettledGame(lastId, owner, base);
+          else pvpGame = await buildSettledGame(lastId, owner, base, lastMeta || activeMeta);
         } catch (e) {}
+      }
+      // get_latest_state 返回 result:null 时附带 block/txhash，可从该笔交易的 event 反查结算比分
+      if (!pvpGame && activeMeta && (activeMeta.block || activeMeta.txhash)) {
+        try { pvpGame = await buildSettledGame('', owner, base, activeMeta); } catch (e) {}
+      }
+      if (pvpGame && pvpGame.id) {
+        try { localStorage.setItem(lastKey, String(pvpGame.id)); } catch (e) {}
       }
     }
     const ids = [];
@@ -1643,6 +1725,7 @@ canvas{display:block;touch-action:none;}
     if (st.activePvpId) {
       ctToast('你已在对局 #' + st.activePvpId + ' 中。', false, 2600);
       try { if (window.tt3kShowCityHub) window.tt3kShowCityHub({ silentSound: true }); } catch (e) {}
+      try { if (typeof ctOpenPvpBoard === 'function') { pvpBoardAutoOpenedFor = ''; ctOpenPvpBoard(); } } catch (e) {}
       return { ok: true, activePvpId: st.activePvpId, joined: false, created: false };
     }
 
@@ -1651,7 +1734,11 @@ canvas{display:block;touch-action:none;}
     const oldTexts = btns.map(b => b.textContent);
     btns.forEach(b => { b.disabled = true; b.textContent = '匹配中…'; });
     ctToast('正在自动寻找可加入的对局…', false, 2200);
+    window.tt3kPvpMatching = true;
     try {
+      // 点击切磋立即打开 PVP 对局界面（等待匹配 / 等待对手加入）
+      try { if (typeof ctOpenPvpBoard === 'function') { pvpBoardAutoOpenedFor = ''; ctOpenPvpBoard(); } } catch (e) {}
+      try { if (uiSceneRef) uiSceneRef.markDirty('pvpBoard'); } catch (e) {}
       const found = await ctFindJoinablePvp(st, base);
       if (found) {
         ctToast('找到可加入对局 #' + found.id + '，正在加入…', false, 2600);
@@ -1671,6 +1758,8 @@ canvas{display:block;touch-action:none;}
       if (window.tt3kPvpSetMessage) window.tt3kPvpSetMessage('自动切磋失败：' + msg);
       throw err;
     } finally {
+      window.tt3kPvpMatching = false;
+      try { if (uiSceneRef) uiSceneRef.markDirty('pvpBoard'); } catch (e) {}
       btns.forEach((b, i) => { b.disabled = false; b.textContent = oldTexts[i] || b.textContent; });
     }
   }
@@ -1702,7 +1791,8 @@ canvas{display:block;touch-action:none;}
     }
     pvpPollInFlight = true;
     try {
-      const activeRaw = await fetchLatestState('card3k-pvp_active:' + st.owner, base);
+      const activeMeta = await fetchLatestStateMeta('card3k-pvp_active:' + st.owner, base);
+      const activeRaw = activeMeta ? activeMeta.result : null;
       const activeId = (activeRaw === null || activeRaw === undefined || activeRaw === '') ? null : String(activeRaw);
       if (activeId !== (st.activePvpId || null)) {
         await reloadPvpState();
@@ -1711,13 +1801,18 @@ canvas{display:block;touch-action:none;}
       if (!activeId) {
         let lastId = '';
         try { lastId = localStorage.getItem('tt3k_pvp_last_game:' + st.owner) || ''; } catch (e) {}
+        let settled = null;
         if (lastId) {
-          const last = await fetchLatestState('card3k-pvp:' + lastId, base);
-          const settled = (!last || last.status !== 'finished') ? await buildSettledGame(lastId, st.owner, base) : last;
-          if (settled && settled.status === 'finished' && stableStringify(settled) !== stableStringify(st.pvpGame || null)) {
-            await reloadPvpState();
-            return true;
-          }
+          const lastMeta = await fetchLatestStateMeta('card3k-pvp:' + lastId, base);
+          const last = lastMeta ? lastMeta.result : null;
+          settled = (!last || last.status !== 'finished') ? await buildSettledGame(lastId, st.owner, base, lastMeta || activeMeta) : last;
+        }
+        if (!settled && activeMeta && (activeMeta.block || activeMeta.txhash)) {
+          settled = await buildSettledGame('', st.owner, base, activeMeta);
+        }
+        if (settled && settled.status === 'finished' && stableStringify(settled) !== stableStringify(st.pvpGame || null)) {
+          await reloadPvpState();
+          return true;
         }
         hideInviteModal();
         await checkPvpInvite(st, base);
@@ -1745,11 +1840,55 @@ canvas{display:block;touch-action:none;}
   let pvpBoardSelCard = null;
   let pvpBoardBusy = false;
   let pvpBoardAutoOpenedFor = '';
+  function dismissedSettledKey(owner){ return 'tt3k_pvp_dismissed_result:' + String(owner || '').toLowerCase(); }
+  function isSettledResultDismissed(owner, gid){
+    if (!gid) return false;
+    try {
+      const raw = localStorage.getItem(dismissedSettledKey(owner)) || '';
+      return raw.split(',').some(x => String(x).trim() === String(gid));
+    } catch (e) { return false; }
+  }
+  function markSettledResultDismissed(owner, gid){
+    if (!gid) return;
+    const key = dismissedSettledKey(owner);
+    try {
+      const arr = (localStorage.getItem(key) || '').split(',').map(x => String(x).trim()).filter(Boolean);
+      if (!arr.includes(String(gid))) arr.push(String(gid));
+      localStorage.setItem(key, arr.slice(-20).join(','));
+    } catch (e) {}
+  }
+  // 进行中的对局：关闭后记录 对局号+步数；刷新不重弹，若对手落子（步数变化）则重新提示
+  function dismissedActiveKey(owner){ return 'tt3k_pvp_dismissed_active:' + String(owner || '').toLowerCase(); }
+  function activeDismissSig(gid, game){ return String(gid || '') + '@' + String((game && (game.move_no !== undefined ? game.move_no : (game.last_move ? 1 : 0))) || 0); }
+  function isActiveBoardDismissed(owner, gid, game){
+    if (!gid) return false;
+    try {
+      const raw = localStorage.getItem(dismissedActiveKey(owner)) || '';
+      return raw.split(',').some(x => String(x).trim() === activeDismissSig(gid, game));
+    } catch (e) { return false; }
+  }
+  function markActiveBoardDismissed(owner, gid, game){
+    if (!gid) return;
+    try {
+      const key = dismissedActiveKey(owner);
+      const arr = (localStorage.getItem(key) || '').split(',').map(x => String(x).trim()).filter(Boolean);
+      const sig = activeDismissSig(gid, game);
+      if (!arr.includes(sig)) arr.push(sig);
+      localStorage.setItem(key, arr.slice(-20).join(','));
+    } catch (e) {}
+  }
   function ctOpenPvpBoard() { pvpBoardModalOpen = true; try { if (uiSceneRef) uiSceneRef.markDirtyAllVisible(); } catch (e) {} }
   function ctClosePvpBoard() {
     const st = window.tt3kPvpState;
     const aid = st && st.activePvpId ? String(st.activePvpId) : '';
-    if (aid) pvpBoardAutoOpenedFor = aid; // 用户手动关闭当前对局时，本局不再强制弹回
+    const fin = st && st.pvpGame && st.pvpGame.status === 'finished' && st.pvpGame.id ? String(st.pvpGame.id) : '';
+    if (fin) {
+      pvpBoardAutoOpenedFor = 'fin:' + fin; // 已结束对局结算弹窗关闭后不再反复弹出
+      markSettledResultDismissed(st && st.owner, fin); // 刷新/重开网页也不再自动弹出这局结果
+    } else if (aid) {
+      pvpBoardAutoOpenedFor = aid; // 用户手动关闭当前对局时，本局不再强制弹回
+      markActiveBoardDismissed(st && st.owner, aid, st && st.pvpGame); // 刷新/重开网页也不再自动弹出
+    }
     pvpBoardModalOpen = false;
     pvpBoardSelCard = null;
     try { if (uiSceneRef) uiSceneRef.markDirtyAllVisible(); } catch (e) {}
@@ -3263,14 +3402,14 @@ canvas{display:block;touch-action:none;}
 
     if (view.moving && view.progress) {
       const toCn = ctPlaceLabel(view.toKey);
-      if (subEl2) subEl2.textContent = (lore ? (lore.p + ' · ') : '') + '启程前往「' + toCn + '」，正在途中';
+      if (subEl2) subEl2.textContent = (lore ? (lore.p + ' · ') : '') + '启程前往「' + toCn + '」';
       if (loreEl) loreEl.textContent = '云游途中：由「' + ctPlaceLabel(view.originKey || view.placeKey) + '」前往「' + toCn + '」。抵达后即可入城寻访、切磋与继续云游。';
       ctSetCityBg(view.placeKey);
       ctTickTravelProgress(view);
     } else {
       if (travelBanner) travelBanner.hidden = true;
       const coordsText = '坐标 (' + Math.round(view.x || 0) + ', ' + Math.round(view.y || 0) + ')';
-      if (subEl2) subEl2.textContent = (lore ? (lore.p + ' · ') : '') + coordsText + (ctCity.locLoading ? ' · 同步中' : ' · 城中歇息');
+      if (subEl2) subEl2.textContent = (lore ? (lore.p + ' · ') : '') + coordsText + (ctCity.locLoading ? ' · 同步中' : '');
       const gText = lore && Array.isArray(lore.g) && lore.g.length ? lore.g.slice(0, 4).join('、') : '';
       if (loreEl) {
         loreEl.textContent = gText
@@ -4289,14 +4428,18 @@ canvas{display:block;touch-action:none;}
     const st = state || window.tt3kPvpState;
     const activeId = st && st.activePvpId ? String(st.activePvpId) : '';
     if (activeId) {
-      if (!ctIsPvpBoardOpen() && pvpBoardAutoOpenedFor !== activeId) {
+      if (!ctIsPvpBoardOpen()
+          && pvpBoardAutoOpenedFor !== activeId
+          && !isActiveBoardDismissed(st && st.owner, activeId, st && st.pvpGame)) {
         ctOpenPvpBoard();
         pvpBoardAutoOpenedFor = activeId;
       }
     } else {
-      // 无 activePvp 时，若有刚结束对局也自动弹一次（便于看到结果）
+      // 无 activePvp 时，若有刚结束且未关闭过的对局，自动弹一次（便于看到结果）
       const finId = (st && st.pvpGame && st.pvpGame.status === 'finished' && st.pvpGame.id) ? String(st.pvpGame.id) : '';
-      if (finId && !ctIsPvpBoardOpen() && pvpBoardAutoOpenedFor !== ('fin:' + finId)) {
+      if (finId && !ctIsPvpBoardOpen()
+          && pvpBoardAutoOpenedFor !== ('fin:' + finId)
+          && !isSettledResultDismissed(st && st.owner, finId)) {
         ctOpenPvpBoard();
         pvpBoardAutoOpenedFor = 'fin:' + finId;
       }
@@ -4830,6 +4973,9 @@ canvas{display:block;touch-action:none;}
     }
 
     function zoneHit(z, w, h, useHand) {
+      // 所有调用方都把 Zone 放在目标区域的中心（x+w/2, y+h/2），本地坐标范围为 [-w/2,w/2]×[-h/2,h/2]；
+      // Phaser 的 pointWithinHitArea 会先加 displayOrigin(w/2,h/2)，得到 [0,w]×[0,h]，
+      // 因此热区必须是 Rectangle(0,0,w,h) 才与绘制区域完全重合（偏移半宽半高会向右下错位半张牌）。
       z.setInteractive({
         hitArea: new Phaser.Geom.Rectangle(0, 0, w, h),
         hitAreaCallback: Phaser.Geom.Rectangle.Contains,
@@ -7116,6 +7262,10 @@ canvas{display:block;touch-action:none;}
         g ? (g.move_no || '') : '',
         g ? (g.result || '') : '',
         g ? (g.winner || '') : '',
+        g ? (g.score_creator !== undefined ? g.score_creator : '') : '',
+        g ? (g.score_opponent !== undefined ? g.score_opponent : '') : '',
+        g ? (g.creator || '') : '',
+        g ? (g.opponent || '') : '',
         hands,
         board,
         ctrl,
@@ -7123,7 +7273,8 @@ canvas{display:block;touch-action:none;}
         cardIds,
         pvpBoardSelCard || '',
         pvpBoardBusy ? 1 : 0,
-        st ? (st.owner || '') : ''
+        st ? (st.owner || '') : '',
+        window.tt3kPvpMatching ? 1 : 0
       ].join('¦');
     }
 
@@ -7137,6 +7288,7 @@ canvas{display:block;touch-action:none;}
       const creator = String((g && g.creator) || '').toLowerCase();
       const opponent = String((g && g.opponent) || '').toLowerCase();
       let myRole = owner && owner === creator ? 'creator' : (owner && owner === opponent ? 'opponent' : '');
+      const matching = !!(window.tt3kPvpMatching);
       const handsObj = (g && g.hands && typeof g.hands === 'object') ? g.hands : {};
       const norm = (v) => String(v || '').toLowerCase();
       const arrIds = (v) => {
@@ -7205,8 +7357,33 @@ canvas{display:block;touch-action:none;}
           if (other2) oppHandIds = other2.ids;
         }
       }
-      const oppHandCount = oppHandIds.length;
-      const handDebug = (!myHandIds.length && !oppHandIds.length && g)
+      // 固定按身份归位：先手(creator)=红方，后手(opponent)=蓝方，双方看到的颜色完全一致
+      let creatorHandIds = [], opponentHandIds = [];
+      if (myRole === 'creator') {
+        creatorHandIds = myHandIds; opponentHandIds = oppHandIds;
+      } else if (myRole === 'opponent') {
+        creatorHandIds = oppHandIds; opponentHandIds = myHandIds;
+      } else {
+        creatorHandIds = idsByAddr(creator).length ? idsByAddr(creator) : arrIds(handsObj.creator);
+        opponentHandIds = idsByAddr(opponent).length ? idsByAddr(opponent) : arrIds(handsObj.opponent);
+        if (!creatorHandIds.length && !opponentHandIds.length && handEntries.length === 2) {
+          const first = handEntries.find(e => e.nk === creator) || handEntries[0];
+          const second = handEntries.find(e => e.nk && e.nk !== first.nk) || handEntries.find(e => e !== first);
+          creatorHandIds = first ? first.ids : [];
+          opponentHandIds = second ? second.ids : [];
+        }
+      }
+      creatorHandIds = creatorHandIds.filter(id => !placedSet.has(String(id)));
+      opponentHandIds = opponentHandIds.filter(id => !placedSet.has(String(id)));
+      const ROLE_SKIN = {
+        creator: { border: 0xd06a5a, panel: 0x3a1a18, bg: 0x1a0f0f, empty: 0x5c3a36, emptyBg: 0x161010, label: '#e0a6a6', name: '红方 · 先手', short: '红方' },
+        opponent: { border: 0x4a8fe7, panel: 0x14243a, bg: 0x0f1822, empty: 0x2a4d70, emptyBg: 0x0e141b, label: '#a8d0ff', name: '蓝方 · 后手', short: '蓝方' },
+        unknown: { border: 0x6f5a35, panel: 0x1c1c1c, bg: 0x101410, empty: 0x4a4230, emptyBg: 0x101410, label: STR.sub, name: '旁观', short: '?' }
+      };
+      const skinOf = (role) => ROLE_SKIN[role] || ROLE_SKIN.unknown;
+      const turnRoleLabel = turnRole === 'creator' ? ROLE_SKIN.creator.name
+        : (turnRole === 'opponent' ? ROLE_SKIN.opponent.name : (turnRole || '?'));
+      const handDebug = (!creatorHandIds.length && !opponentHandIds.length && g)
         ? ('（hands键:' + Object.keys(handsObj).join('|') + '；我:' + (owner || '-') + '；创建:' + (creator || '-') + '）')
         : '';
       const rawBoard = Array.isArray(g && g.board) ? g.board.slice(0, 9) : [null,null,null,null,null,null,null,null,null];
@@ -7240,11 +7417,27 @@ canvas{display:block;touch-action:none;}
         cardMap.set(id, card);
       });
 
-      const title = gameId ? ('对局 #' + gameId) : '对局';
-      const turnText = !g ? '未读取到对局数据'
+      const finish = status === 'finished';
+      const scoreC = g && g.score_creator !== undefined && g.score_creator !== null ? String(g.score_creator) : '';
+      const scoreO = g && g.score_opponent !== undefined && g.score_opponent !== null ? String(g.score_opponent) : '';
+      const hasScore = !!(scoreC || scoreO);
+      const myScore = myRole === 'opponent' ? (scoreO || '?') : (scoreC || '?');
+      const oppScore = myRole === 'opponent' ? (scoreC || '?') : (scoreO || '?');
+      const resultLabel = !finish ? ''
+        : g.result === 'draw' ? '平局'
+        : ((g.winner && owner && String(g.winner).toLowerCase() === owner)
+          || (!g.winner && g.result === 'creator_wins' && myRole === 'creator')
+          || (!g.winner && g.result === 'opponent_wins' && myRole === 'opponent')) ? '我方胜'
+        : (myRole ? '对手胜' : ((g.result === 'creator_wins' || g.result === 'opponent_wins') ? g.result : '已结束'));
+      const scoreLine = hasScore ? ('我方 ' + myScore + ' : ' + oppScore + ' 对手') : '';
+      const finishText = finish
+        ? ('对局已结束 · ' + (resultLabel || '已结束') + (scoreLine ? (' · ' + scoreLine) : '') + (g.winner && resultLabel !== '我方胜' && resultLabel !== '对手胜' ? (' · 胜者 ' + shortAddrText(g.winner)) : ''))
+        : '';
+      const title = gameId ? ('对局 #' + gameId) : (matching ? '对局匹配中' : '对局');
+      const turnText = !g ? (matching ? '正在自动匹配/创建对局，请稍候…' : '未读取到对局数据')
         : status === 'waiting' ? '等待对手加入…（可把对局编号发给对手）'
-        : status === 'finished' ? ('已结束 · ' + (g.result || '') + (g.winner ? (' · 胜者 ' + shortAddrText(g.winner)) : ''))
-        : (myTurn ? '轮到你出牌（我方回合）' : ('等待对手出牌（当前回合：' + (turnRole || '?') + '）'));
+        : finish ? finishText
+        : (myTurn ? ('轮到你出牌（我方 · ' + (myRole === 'creator' ? ROLE_SKIN.creator.short : ROLE_SKIN.opponent.short) + '）') : ('等待对手出牌（当前回合：' + turnRoleLabel + '）'));
 
       const shell = modalShell(scene, layer, {
         w: 980, h: 940, title: title,
@@ -7261,27 +7454,28 @@ canvas{display:block;touch-action:none;}
 
       // 醒目的回合提示条
       const bannerY = bodyTop + 6, bannerH = 34;
-      const bannerText = !g ? '未读取到对局数据'
+      const bannerText = !g ? (matching ? '正在自动匹配/创建对局，请稍候…（链上确认后自动进入）' : '未读取到对局数据')
         : status === 'waiting' ? ('等待对手加入对局 #' + gameId + '（可把对局编号发给对手）')
-        : status === 'finished' ? ('对局已结束 · ' + (g.result || '') + (g.winner ? (' · 胜者 ' + shortAddrText(g.winner)) : ''))
-        : myTurn ? '轮到你出牌（我方回合）：先点选下方手牌，再点击发光的九州空格落子'
-        : '等待对手出牌…（当前回合：' + (turnRole || '?') + '）';
+        : finish ? (finishText + '，请关闭对局窗口')
+        : myTurn ? ('轮到你出牌（我方 · ' + (myRole === 'creator' ? ROLE_SKIN.creator.short : ROLE_SKIN.opponent.short) + '）：先点选下方我方手牌，再点击发光的九州空格落子')
+        : '等待对手出牌…（当前回合：' + turnRoleLabel + '）';
       const bannerG = addTo(layer, scene.add.graphics());
-      bannerG.fillStyle(myTurn ? 0x3b2d0e : 0x101913, myTurn ? 0.98 : 0.92);
+      const bannerHot = myTurn || finish;
+      bannerG.fillStyle(bannerHot ? 0x3b2d0e : 0x101913, bannerHot ? 0.98 : 0.92);
       bannerG.fillRoundedRect(mx + 24, bannerY, cardW - 48, bannerH, 5);
-      bannerG.lineStyle(myTurn ? 2 : 1, myTurn ? C.gold : C.bronze, myTurn ? 0.95 : 0.65);
+      bannerG.lineStyle(bannerHot ? 2 : 1, bannerHot ? C.gold : C.bronze, bannerHot ? 0.95 : 0.65);
       bannerG.strokeRoundedRect(mx + 24.5, bannerY + 0.5, cardW - 49, bannerH - 1, 5);
-      uiText(layer, mx + 38, bannerY + 8, (myTurn ? '◆ ' : '· ') + bannerText, {
-        size: myTurn ? 15 : 13, color: myTurn ? STR.bright : STR.sub, serif: true, bold: !!myTurn
+      uiText(layer, mx + 38, bannerY + 8, (bannerHot ? '◆ ' : '· ') + bannerText, {
+        size: bannerHot ? 15 : 13, color: bannerHot ? STR.bright : STR.sub, serif: true, bold: bannerHot
       });
 
-      // 自适应尺寸：敌方手牌、棋盘格、我方手牌统一大小
+      // 自适应尺寸：上方对手手牌、棋盘格、下方我方手牌统一大小
       const hGap = 8;
       const handCardH = Math.max(66, Math.min(140, Math.floor((availH - 114) / 5), Math.floor((cardW - 72 - 4 * hGap) / 5 / 0.75)));
       const handCardW = Math.round(handCardH * 0.75);
-      const oppLabelY = bannerY + bannerH + 7;
-      const oppHandY = oppLabelY + 18;
-      const boardTop = oppHandY + handCardH + 8;
+      const topLabelY = bannerY + bannerH + 7;
+      const topHandY = topLabelY + 18;
+      const boardTop = topHandY + handCardH + 8;
       const boardW = 3 * handCardW + 2 * hGap;
       const boardH = 3 * handCardH + 2 * hGap;
       const boardX = mx + Math.round((cardW - boardW) / 2);
@@ -7320,24 +7514,29 @@ canvas{display:block;touch-action:none;}
         }
       };
 
-      // 对手手牌：正面明牌，尺寸与我方一致
-      uiText(layer, mx + 24, oppLabelY, '对手手牌（明牌 · ' + oppHandCount + ' 张）', { size: 12, color: '#e0a6a6', serif: true });
-      const oppIdsShow = oppHandIds.slice(0, 5);
-      const oppTotalW = Math.max(1, oppIdsShow.length) * handCardW + Math.max(0, oppIdsShow.length - 1) * hGap;
-      const oppStartX = mx + Math.round((cardW - oppTotalW) / 2);
-      if (oppIdsShow.length) {
-        oppIdsShow.forEach((cid, idx) => {
-          drawPvpCard(oppStartX + idx * (handCardW + hGap), oppHandY, handCardW, handCardH, cid, {
-            border: 0xd06a5a, panel: 0x3a1a18, bg: 0x1a0f0f
+      // 上方 = 对手手牌；颜色按身份固定（先手红方、后手蓝方），两边一致；位置始终是我方在下
+      const topRole = myRole === 'creator' ? 'opponent' : 'creator';
+      const topHandIds = topRole === 'creator' ? creatorHandIds : opponentHandIds;
+      const topSkin = skinOf(topRole);
+      uiText(layer, mx + 24, topLabelY, '对手手牌 · ' + topSkin.name + '（明牌 · ' + topHandIds.length + ' 张）', {
+        size: 12, color: topSkin.label, serif: true
+      });
+      const topIdsShow = topHandIds.slice(0, 5);
+      const topTotalW = Math.max(1, topIdsShow.length) * handCardW + Math.max(0, topIdsShow.length - 1) * hGap;
+      const topStartX = mx + Math.round((cardW - topTotalW) / 2);
+      if (topIdsShow.length) {
+        topIdsShow.forEach((cid, idx) => {
+          drawPvpCard(topStartX + idx * (handCardW + hGap), topHandY, handCardW, handCardH, cid, {
+            border: topSkin.border, panel: topSkin.panel, bg: topSkin.bg
           });
         });
       } else {
         for (let i = 0; i < 5; i++) {
           const g3 = addTo(layer, scene.add.graphics());
-          g3.fillStyle(0x161010, 0.55);
-          g3.fillRoundedRect(oppStartX + i * (handCardW + hGap), oppHandY, handCardW, handCardH, 5);
-          g3.lineStyle(1, 0x5c3a36, 0.5);
-          g3.strokeRoundedRect(oppStartX + i * (handCardW + hGap) + 0.5, oppHandY + 0.5, handCardW - 1, handCardH - 1, 5);
+          g3.fillStyle(topSkin.emptyBg, 0.55);
+          g3.fillRoundedRect(topStartX + i * (handCardW + hGap), topHandY, handCardW, handCardH, 5);
+          g3.lineStyle(1, topSkin.empty, 0.5);
+          g3.strokeRoundedRect(topStartX + i * (handCardW + hGap) + 0.5, topHandY + 0.5, handCardW - 1, handCardH - 1, 5);
         }
       }
 
@@ -7375,11 +7574,11 @@ canvas{display:block;touch-action:none;}
           }
           const cellAddr = norm(cellOwnerAddr[i] ?? cellOwnerAddr[String(i)] ?? (g && g.placed && g.placed[cid]) ?? (cell && typeof cell === 'object' ? cell.owner : ''));
           if (!ownerRole && cellAddr) ownerRole = (cellAddr === creator ? 'creator' : (cellAddr === opponent ? 'opponent' : ''));
-          const mine = !!(myRole && ownerRole && ownerRole === myRole);
+          const skin = skinOf(ownerRole);
           drawPvpCard(x, y, handCardW, handCardH, cid, {
-            border: mine ? 0x4a8fe7 : 0xd06a5a,
-            panel: mine ? 0x14243a : 0x3a1a18,
-            bg: mine ? 0x0e1722 : 0x1a0f0f,
+            border: skin.border,
+            panel: skin.panel,
+            bg: skin.bg,
             prov: CT_PVP_STATES[i]
           });
         } else {
@@ -7398,25 +7597,22 @@ canvas{display:block;touch-action:none;}
         }
       }
 
-      // 我的手牌
-      uiText(layer, mx + 24, myLabelY, '我的手牌（' + myHandIds.length + ' 张' + (myTurn ? '，点击选中后点九州空格' : '') + '）', {
-        size: 12, color: STR.cream, serif: true, bold: !!myTurn
+      // 下方 = 我方手牌，正面明牌；颜色按身份固定（先手红方、后手蓝方）
+      const mySkin = skinOf(myRole || 'opponent');
+      const canPick = !!myRole && myTurn && !pvpBoardBusy;
+      uiText(layer, mx + 24, myLabelY, '我方手牌 · ' + mySkin.name + '（明牌 · ' + myHandIds.length + ' 张' + (canPick ? '，点击选中后点九州空格' : '') + '）', {
+        size: 12, color: mySkin.label, serif: true, bold: !!canPick
       });
       const myIdsShow = myHandIds.slice(0, 5);
       const myTotalW = Math.max(1, myIdsShow.length) * handCardW + Math.max(0, myIdsShow.length - 1) * hGap;
       const myStartX = mx + Math.round((cardW - myTotalW) / 2);
-      if (!myIdsShow.length) {
-        uiText(layer, mx + 24, myHandY + 40, (status === 'waiting' ? '等待对手加入后发牌/开局。' : '无可用手牌信息（可能是观战或数据未同步）。') + handDebug, { size: 12, color: STR.meta, wrap: cardW - 48 });
-      } else {
+      if (myIdsShow.length) {
         myIdsShow.forEach((cid, idx) => {
           const x = myStartX + idx * (handCardW + hGap);
-          const selected = String(pvpBoardSelCard || '') === String(cid);
-          const canPick = myTurn && !pvpBoardBusy;
+          const selected = canPick && String(pvpBoardSelCard || '') === String(cid);
           drawPvpCard(x, myHandY, handCardW, handCardH, cid, {
-            border: selected ? 0xf0d27a : 0x4a8fe7,
-            panel: 0x14243a,
-            bg: selected ? 0x2a2414 : 0x0f1822,
-            selected: selected
+            border: selected ? 0xf0d27a : mySkin.border, panel: mySkin.panel,
+            bg: selected ? 0x2a2414 : mySkin.bg, selected: selected
           });
           const z = addTo(layer, zoneHit(scene.add.zone(x + handCardW / 2, myHandY + handCardH / 2, handCardW, handCardH), handCardW, handCardH, canPick));
           if (canPick) {
@@ -7426,6 +7622,18 @@ canvas{display:block;touch-action:none;}
             });
           }
         });
+      } else {
+        if (status === 'waiting') {
+          uiText(layer, mx + 24, myHandY + 40, '等待对手加入后发牌/开局。' + handDebug, { size: 12, color: STR.meta, wrap: cardW - 48 });
+        } else {
+          for (let i = 0; i < 5; i++) {
+            const g3 = addTo(layer, scene.add.graphics());
+            g3.fillStyle(mySkin.emptyBg, 0.55);
+            g3.fillRoundedRect(myStartX + i * (handCardW + hGap), myHandY, handCardW, handCardH, 5);
+            g3.lineStyle(1, mySkin.empty, 0.5);
+            g3.strokeRoundedRect(myStartX + i * (handCardW + hGap) + 0.5, myHandY + 0.5, handCardW - 1, handCardH - 1, 5);
+          }
+        }
       }
 
       // 底部按钮
@@ -7436,7 +7644,30 @@ canvas{display:block;touch-action:none;}
       uiBtn(layer, mx + cardW - 252, by, 120, 34, '强制结束', { fontSize: 13, disabled: !!pvpBoardBusy || !gameId || status === 'finished', noSfx: true }, () => {
         ctPvpBoardClose(gameId);
       });
-      uiBtn(layer, mx + cardW - 124, by, 100, 34, '关闭', { fontSize: 13, noSfx: true }, () => { ctClosePvpBoard(); });
+      uiBtn(layer, mx + cardW - 124, by, 100, 34, '关闭', { fontSize: 13, variant: finish ? 'gold' : 'dark', noSfx: true }, () => { ctClosePvpBoard(); });
+
+      if (finish) {
+        // 对局结束：弹出比分结果，提示关闭对局窗口
+        const pw = Math.min(500, cardW - 48), ph = 236;
+        const px = mx + Math.round((cardW - pw) / 2), py = my + Math.round((cardH - ph) / 2);
+        const dim = addTo(layer, scene.add.rectangle(mx, my, cardW, cardH, 0x020503, 0.68).setOrigin(0, 0));
+        dim.setInteractive();
+        dim.on('pointerdown', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); });
+        dim.on('pointerup', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); });
+        const rg = addTo(layer, scene.add.graphics());
+        drawDoubleFrame(rg, px, py, pw, ph, 0x0c140d, 0.99, C.gold, 0.98, 0.3);
+        drawCorners(rg, px, py, pw, ph, C.goldBright, 0.9);
+        uiText(layer, px + pw / 2, py + 22, '对局结束 · 比分', { size: 19, color: STR.bright, serif: true, bold: true, ox: 0.5 });
+        const scoreBig = hasScore ? ('红方 ' + (scoreC || '?') + '  :  ' + (scoreO || '?') + ' 蓝方') : (resultLabel || '已结束');
+        uiText(layer, px + pw / 2, py + 68, scoreBig, { size: 38, color: STR.gold, serif: true, bold: true, ox: 0.5 });
+        uiText(layer, px + pw / 2, py + 120, (resultLabel || '已结束') + (hasScore ? (' · 我方 ' + myScore + ' / 对手 ' + oppScore) : ''), {
+          size: 15, color: resultLabel === '我方胜' ? STR.okBright : (resultLabel === '对手胜' ? STR.badSoft : STR.cream), serif: true, bold: true, ox: 0.5
+        });
+        uiText(layer, px + pw / 2, py + 148, '对局 #' + gameId + ' 已结算，请关闭对局窗口', { size: 12, color: STR.sub, ox: 0.5 });
+        uiBtn(layer, px + Math.round((pw - 170) / 2), py + ph - 48, 170, 36, '关闭对局窗口', {
+          fontSize: 14, variant: 'gold', bold: true, noSfx: true
+        }, () => { ctClosePvpBoard(); });
+      }
     }
 
     // ==================== G. Mint 5 弹窗 ====================

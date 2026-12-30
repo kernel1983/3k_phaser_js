@@ -46,8 +46,8 @@ canvas{display:block;touch-action:none;}
     <div class="ct-top-spacer"></div>
     <div class="ct-top-meta">
       <span class="ct-pill ct-top-pill-loc" id="cityTopLoc">所在：--</span>
-      <span class="ct-pill"><span class="dot"></span><span id="cityTopNet">Local</span></span>
-      <span class="ct-pill gas" id="cityTopGas">Gas -- ETH</span>
+      <span class="ct-pill"><span id="cityTopNet">Local 8545</span></span>
+      <span class="ct-pill gas" id="cityTopGas">Gas --</span>
       <button id="citySoundBtn" class="ct-top-btn" type="button" title="切换界面音效">音效：开</button>
       <button id="cityAccountBtn" class="ct-top-btn" type="button" title="账号、钱包二维码与网络设置">账号</button>
     </div>
@@ -237,7 +237,6 @@ canvas{display:block;touch-action:none;}
       <div class="auth-info">
         <div class="auth-info-row"><span class="auth-info-label">邮箱：</span><span id="userEmail" class="auth-info-value"></span></div>
         <div class="auth-info-row"><span class="auth-info-label">钱包地址：</span><span id="userWallet" class="auth-info-value"></span><span class="wallet-addr-actions"><button id="copyWalletBtn" class="wallet-mini-btn" type="button">复制</button><button id="qrWalletBtn" class="wallet-mini-btn" type="button">展开二维码</button></span></div>
-        <div class="auth-info-row"><span class="auth-info-label">网络：</span><span id="userNetwork" class="auth-info-value"></span></div>
         <div class="auth-info-row"><span class="auth-info-label">Gas：</span><span id="userGas" class="auth-info-value"></span></div>
       </div>
       <div class="auth-info" id="onchainInfo" hidden>
@@ -1131,6 +1130,38 @@ canvas{display:block;touch-action:none;}
       return formatWeiToEthText(json && json.result);
     } catch(e){ return null; }
   }
+  // 当前 PVP 获得的经验值：链上在 PVP 结算时向出战队伍卡发放 exp（card3k-card:<id>.exp），
+  // 汇总本人名下卡牌（card.owner == 当前账号，排除对局中对手的卡牌）的 exp 之和。
+  function pvpEarnedExpValue(stateObj){
+    const st = stateObj || window.tt3kPvpState || (window.tt3kAuth && window.tt3kAuth.onchain) || null;
+    const owner = String((st && st.owner) || (window.tt3kAuth && window.tt3kAuth.address) || '').toLowerCase();
+    if (!st || !owner) return 0;
+    let sum = 0;
+    const seen = new Set();
+    const list = Array.isArray(st.cards) ? st.cards : [];
+    list.forEach(entry => {
+      const c = entry && entry.card;
+      if (!c || typeof c !== 'object') return;
+      const co = String(c.owner || '').toLowerCase();
+      if (co !== owner) return;
+      const id = String(c.id !== undefined ? c.id : entry.id);
+      if (seen.has(id)) return;
+      seen.add(id);
+      const exp = Number(c.exp);
+      if (Number.isFinite(exp) && exp > 0) sum += Math.floor(exp);
+    });
+    return sum;
+  }
+  window.tt3kPvpEarnedExp = pvpEarnedExpValue;
+  function syncPvpExpLabels(stateObj){
+    const exp = pvpEarnedExpValue(stateObj);
+    const cityNet = document.getElementById('cityTopNet');
+    if (cityNet) cityNet.textContent = '经验 ' + exp;
+    const cityGas = document.getElementById('cityTopGas');
+    if (cityGas) cityGas.textContent = '';
+    return exp;
+  }
+  window.tt3kSyncPvpExpLabels = syncPvpExpLabels;
   async function refreshGasRow(forcePlaceholder){
     if (!userGasEl) return;
     const auth = window.tt3kAuth;
@@ -1159,7 +1190,7 @@ canvas{display:block;touch-action:none;}
     subEl.textContent = '已登录';
     userEmailEl.textContent = email || '(未获取到邮箱)';
     userWalletEl.textContent = wallet || '(未获取到钱包地址)';
-    if (userNetworkEl) userNetworkEl.textContent = (selectedNetwork() && selectedNetwork().label) || selectedNetworkId();
+    syncPvpExpLabels();
     refreshGasRow(false);
     renderWalletQr();
     loginView.hidden = true;
@@ -1341,6 +1372,7 @@ canvas{display:block;touch-action:none;}
       (game.opponent ? (' 对手 ' + String(game.opponent)) : ' 等待加入');
   }
   function renderOnchainState(state){
+    syncPvpExpLabels(state);
     if (!onchainInfo) return;
     if (!state) { onchainInfo.hidden = true; return; }
     const team = Array.isArray(state.team) ? state.team : [];
@@ -2567,7 +2599,7 @@ canvas{display:block;touch-action:none;}
   const CT_BG_MAP = {
     '桃园': 'bg/luoyang.png', '洛阳': 'bg/luoyang.png',
     '长安': 'bg/xudu.png', '许昌': 'bg/xudu.png', '许都': 'bg/xudu.png',
-    '建业': 'bg/wujun.png', '建康': 'bg/wujun.png', '吴郡': 'bg/wujun.png',
+    '建业': 'bg/jianye.png', '建康': 'bg/jianye.png', '吴郡': 'bg/wujun.png',
     '成都': 'bg/chengdu.png'
   };
   const CT_PROV_BG = {
@@ -3280,8 +3312,7 @@ canvas{display:block;touch-action:none;}
   function ctRenderHeader() {
     const auth = window.tt3kAuth || {};
     const net = (auth && auth.network) || selectedNetwork();
-    const netEl = ctEl('cityTopNet');
-    if (netEl) netEl.textContent = net.id === 'local' ? 'Local 8545' : (net.id === 'testnet' ? 'Base Sepolia' : (net.label || '网络'));
+    if (window.tt3kSyncPvpExpLabels) window.tt3kSyncPvpExpLabels();
     const lidx = auth.mode === 'local' ? localIndexForAddress(ctAuthAddr()) : -1;
     const accBtn = ctEl('cityAccountBtn');
     if (accBtn) accBtn.textContent = '账号';
@@ -3289,23 +3320,12 @@ canvas{display:block;touch-action:none;}
     if (sndBtn) sndBtn.textContent = ctCity.soundOn ? '音效：开' : '音效：关';
   }
 
+  // 原顶部 Gas / 网络位置已改为显示当前 经验；保留函数名供既有调用点与定时器复用
   async function ctRefreshCityGas(force) {
     const now = Date.now();
     if (!force && now - ctCity.gasLastFetch < 15000) return;
     ctCity.gasLastFetch = now;
-    const addr = ctAuthAddr();
-    const gasEl = ctEl('cityTopGas');
-    if (!gasEl) return;
-    if (!addr) { gasEl.textContent = 'Gas -- ETH'; return; }
-    const net = (window.tt3kAuth && window.tt3kAuth.network) || selectedNetwork();
-    if (!net || net.unavailable) { gasEl.textContent = 'Gas -- ETH'; return; }
-    try {
-      const val = await fetchGasBalanceText(addr, net);
-      if (ctAuthAddr() !== addr) return;
-      gasEl.textContent = 'Gas ' + (val !== null ? (val + ' ETH') : '-- ETH');
-    } catch (e) {
-      gasEl.textContent = 'Gas -- ETH';
-    }
+    if (window.tt3kSyncPvpExpLabels) window.tt3kSyncPvpExpLabels();
   }
 
   function ctCurrentCityLoreGenerals(placeKey) {
@@ -4479,13 +4499,8 @@ canvas{display:block;touch-action:none;}
     ctEl('citySoundBtn').addEventListener('click', () => { ctSetSoundOn(!ctCity.soundOn); });
     const topNetPill = ctEl('cityTopNet');
     if (topNetPill && topNetPill.parentElement) {
-      topNetPill.parentElement.style.cursor = 'pointer';
-      topNetPill.parentElement.title = '点击切换 Local / Testnet 网络（退出登录后也可在登录页选择网络）';
-      topNetPill.parentElement.addEventListener('click', () => {
-        const next = selectedNetworkId() === 'local' ? 'testnet' : 'local';
-        networkSelect.value = next;
-        networkSelect.dispatchEvent(new Event('change'));
-      });
+      topNetPill.parentElement.style.cursor = 'default';
+      topNetPill.parentElement.title = (topNetPill.textContent || '').trim();
     }
     ctEl('cityLocRefreshBtn').addEventListener('click', () => {
       ctPlaySound('click');
@@ -4648,7 +4663,7 @@ canvas{display:block;touch-action:none;}
       }
     }, 1000);
 
-    // 每 20 秒刷新一次城内顶部 Gas（非阻塞）
+    // 每 20 秒刷新一次城内顶部 经验（非阻塞）
     setInterval(() => {
       if (ctIsCityVisible() && ctAuthAddr()) ctRefreshCityGas(false);
     }, 20000);
@@ -4703,6 +4718,7 @@ canvas{display:block;touch-action:none;}
       'bg/luoyang.png': 'ct_bg_luoyang',
       'bg/chengdu.png': 'ct_bg_chengdu',
       'bg/xudu.png': 'ct_bg_xudu',
+      'bg/jianye.png': 'ct_bg_jianye',
       'intro.png': 'ct_bg_intro'
     };
 
@@ -5642,7 +5658,7 @@ canvas{display:block;touch-action:none;}
         uiText(c, cw / 2, 58, (tEl('authSub') || {}).textContent || '已登录', { size: 13, color: STR.sub, ox: 0.5 });
 
         let y = 86;
-        // 基本信息框：钱包地址（复制/展开二维码）→ 邮箱 → 网络 → Gas
+        // 基本信息框：钱包地址（复制/展开二维码）→ 邮箱 → 经验
         const box1Y = y;
         const rowsYStart = y + 10;
         let ry = rowsYStart;
@@ -5666,8 +5682,8 @@ canvas{display:block;touch-action:none;}
 
         ry += drawInfoRow(c, pad + 12, ry, innerW - 24, '邮箱：', (tEl('userEmail') || {}).textContent, STR.val) + 2;
 
-        ry += drawInfoRow(c, pad + 12, ry, innerW - 24, '网络：', (tEl('userNetwork') || {}).textContent, STR.val) + 2;
-        ry += drawInfoRow(c, pad + 12, ry, innerW - 24, 'Gas：', (tEl('userGas') || {}).textContent, STR.gold) + 2;
+        const gasTxt = (tEl('userGas') || {}).textContent || '-';
+        ry += drawInfoRow(c, pad + 12, ry, innerW - 24, 'Gas：', gasTxt, STR.val) + 2;
 
         const box1H = ry - box1Y + 6;
         const g1 = scene.add.graphics();
@@ -5775,19 +5791,18 @@ canvas{display:block;touch-action:none;}
       // drawFacility(186, '访', '寻访', '招募武将 · 铸造新卡', false, 'cityVisitBtn');
       // drawFacility(186 + facW + 12, '升', '升级', '历练突破 · 队伍编成', true, 'cityUpgradeBtn');
 
-      // 顶栏右侧信息（右对齐依次排布）：小号「账号」+ 旁边 Setting 齿轮图标按钮；音效选项移入「设定」
+      // 顶栏右侧信息（右对齐依次排布）：Setting 齿轮图标按钮 + 旁边小号「账号」；音效选项移入「设定」
       let rx = W - 18;
-      const accBtnW = 68, topBtnH = 30, topBtnY = 20;
-      rx -= accBtnW;
-      uiBtn(layer, rx, topBtnY, accBtnW, topBtnH, '账号', { fontSize: 13, serif: true, noSfx: true }, () => {
-        clickDom('cityAccountBtn'); scene.markDirty('auth');
-      });
-      rx -= 8;
-
-      const gearSize = 32;
+      const gearSize = 32, accBtnW = 68, topBtnH = 30, topBtnY = 20;
       rx -= gearSize;
       uiGearBtn(layer, rx, topBtnY - 1, gearSize, 10, () => {
         openSettingsModal();
+      });
+      rx -= 8;
+
+      rx -= accBtnW;
+      uiBtn(layer, rx, topBtnY, accBtnW, topBtnH, '账号', { fontSize: 13, serif: true, noSfx: true }, () => {
+        clickDom('cityAccountBtn'); scene.markDirty('auth');
       });
       rx -= 12;
 
@@ -5804,10 +5819,16 @@ canvas{display:block;touch-action:none;}
         }
         rx -= 8;
       };
-      const gasTxt = (tEl('cityTopGas') || {}).textContent || 'Gas -- ETH';
-      drawPill(gasTxt, Math.max(118, gasTxt.length * 7.2 + 18), STR.gold, false);
-      const netTxt = (tEl('cityTopNet') || {}).textContent || 'Local';
-      drawPill(netTxt, Math.max(86, netTxt.length * 8 + 30), '#d8cba6', true);
+      const netTxt = (tEl('cityTopNet') || {}).textContent || '';
+      if (netTxt) {
+        const netW = Math.max(96, Array.from(netTxt).reduce((w, ch) => w + (/[\u2e80-\uffff]/.test(ch) ? 13 : 7.5), 24));
+        drawPill(netTxt, Math.round(netW), '#d8cba6', false);
+      }
+      const gasTxt = (tEl('cityTopGas') || {}).textContent || '';
+      if (gasTxt) {
+        const gasW = Math.max(96, Array.from(gasTxt).reduce((w, ch) => w + (/[\u2e80-\uffff]/.test(ch) ? 13 : 7.5), 24));
+        drawPill(gasTxt, Math.round(gasW), '#d8cba6', false);
+      }
       if (W >= 1180) {
         const locTxt = (tEl('cityTopLoc') || {}).textContent || '';
         drawPill(locTxt, Math.min(210, Math.max(96, locTxt.length * 12 + 20)), '#d8cba6', false);
@@ -8142,6 +8163,7 @@ canvas{display:block;touch-action:none;}
         this.load.image('ct_bg_luoyang', 'bg/luoyang.png');
         this.load.image('ct_bg_chengdu', 'bg/chengdu.png');
         this.load.image('ct_bg_xudu', 'bg/xudu.png');
+        this.load.image('ct_bg_jianye', 'bg/jianye.png');
         this.load.on('loaderror', () => {});
       }
 

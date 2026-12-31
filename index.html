@@ -1026,27 +1026,15 @@ canvas{display:block;touch-action:none;}
       return formatWeiToEthText(json && json.result);
     } catch(e){ return null; }
   }
-  // 当前 PVP 获得的经验值：链上在 PVP 结算时向出战队伍卡发放 exp（card3k-card:<id>.exp），
-  // 汇总本人名下卡牌（card.owner == 当前账号，排除对局中对手的卡牌）的 exp 之和。
+  // 当前账号的 PVP 经验值：链上在 PVP 结算时发放到账号 card3k-player:<address>.exp。
   function pvpEarnedExpValue(stateObj){
     const st = stateObj || window.tt3kPvpState || (window.tt3kAuth && window.tt3kAuth.onchain) || null;
-    const owner = String((st && st.owner) || (window.tt3kAuth && window.tt3kAuth.address) || '').toLowerCase();
-    if (!st || !owner) return 0;
-    let sum = 0;
-    const seen = new Set();
-    const list = Array.isArray(st.cards) ? st.cards : [];
-    list.forEach(entry => {
-      const c = entry && entry.card;
-      if (!c || typeof c !== 'object') return;
-      const co = String(c.owner || '').toLowerCase();
-      if (co !== owner) return;
-      const id = String(c.id !== undefined ? c.id : entry.id);
-      if (seen.has(id)) return;
-      seen.add(id);
-      const exp = Number(c.exp);
-      if (Number.isFinite(exp) && exp > 0) sum += Math.floor(exp);
-    });
-    return sum;
+    const p = st && st.player;
+    if (p && typeof p === 'object' && p.exp !== undefined && p.exp !== null) {
+      const exp = Number(p.exp);
+      if (Number.isFinite(exp)) return Math.max(0, Math.floor(exp));
+    }
+    return 0;
   }
   window.tt3kPvpEarnedExp = pvpEarnedExpValue;
   function ctNetShortLabel(net) {
@@ -1730,6 +1718,21 @@ canvas{display:block;touch-action:none;}
     }
     pvpPollInFlight = true;
     try {
+      // 同时同步账号级 card3k-player（含 exp 经验），结算或外部交易导致 player 变化时无需等牌局变更即可刷新
+      try {
+        const playerRaw = await fetchLatestState('card3k-player:' + st.owner, base);
+        if (playerRaw && typeof playerRaw === 'object') {
+          const prevP = st.player || {};
+          const prevExp = Number(prevP.exp) || 0;
+          const nextExp = Number(playerRaw.exp) || 0;
+          const prevIds = (Array.isArray(prevP.team) ? prevP.team : []).map(String).concat((Array.isArray(prevP.others) ? prevP.others : []).map(String)).join(',');
+          const nextIds = (Array.isArray(playerRaw.team) ? playerRaw.team : []).map(String).concat((Array.isArray(playerRaw.others) ? playerRaw.others : []).map(String)).join(',');
+          st.player = playerRaw;
+          if (window.tt3kAuth) window.tt3kAuth.player = playerRaw;
+          if (prevExp !== nextExp) syncPvpExpLabels(st);
+          if (prevIds !== nextIds) { await reloadPvpState(); return true; }
+        }
+      } catch (e) {}
       const activeMeta = await fetchLatestStateMeta('card3k-pvp_active:' + st.owner, base);
       const activeRaw = activeMeta ? activeMeta.result : null;
       const activeId = (activeRaw === null || activeRaw === undefined || activeRaw === '') ? null : String(activeRaw);
@@ -4449,12 +4452,16 @@ canvas{display:block;touch-action:none;}
       if (!ctIsCityVisible()) return;
       const view = ctLocationView();
       if (view.moving && view.progress) {
+        const prevPct = ctCity.ui && ctCity.ui.travel ? ctCity.ui.travel.pct : -1;
         ctTickTravelProgress(view);
-        ctRenderNeighborsUI();
-        ctMarkUiDirty('city');
+        // 行程中仅在百分比变化时刷新城内 UI；避免每秒重建整层导致按钮点不到/滚动被打断
+        const nextPct = ctCity.ui && ctCity.ui.travel ? ctCity.ui.travel.pct : -1;
+        if (nextPct !== prevPct) ctMarkUiDirty('city');
         if (view.progress.arrived && !ctCity.arrivalRefreshPending) {
           ctCity.arrivalRefreshPending = true;
           ctPlaySound('arrive');
+          ctRenderNeighborsUI();
+          ctMarkUiDirty('city');
           const arrivedCn = ctPlaceLabel(view.placeKey);
           ctToast('已抵达「' + arrivedCn + '」！入城歇息，可继续寻访或云游。', false, 4500);
           setTimeout(() => {
@@ -5531,13 +5538,38 @@ canvas{display:block;touch-action:none;}
     function citySigString() {
       if (!ctIsCityVisible()) return '0';
       const ui = ctCity.ui || {};
-      // 行程中按实时链上时间戳刷新进度文本与百分比（仅在数值变化时触发重建）
-      const v = ctLocationView();
-      if (v.moving && v.progress) {
-        ctTickTravelProgress(v);
-        ui.rightHint = '正在前往「' + ctPlaceLabel(v.toKey) + '」，已行 ' + v.progress.pct + '%（剩余约 ' + ctFormatDuration(v.progress.remaining) + '）';
-      }
-      return [ctIsCityVisible() ? 1 : 0, ctCity.locBusy ? 1 : 0, JSON.stringify(ui), ctCity.currentBgUrl || ''].join('¦');
+      // 行程中 remaining/已行文本每秒变化，会让整层每秒重建导致按钮点不到；签名按百分比整数变化即可
+      const travel = ui.travel || {};
+      const travelSig = travel.visible
+        ? ('1|' + (travel.pct | 0) + '|' + (travel.title || ''))
+        : '0';
+      const rightHintSig = (ui.rightStatus ? (ui.rightStatus || '') : ((travel.visible ? ((travel.pct | 0) + '%') : '') + '|' + (ui.rightHintBad ? 1 : 0)));
+      return [
+        1,
+        ctCity.locBusy ? 1 : 0,
+        ui.netText || '',
+        ui.gasText || '',
+        '经验 ' + pvpEarnedExpValue(),
+        ui.topLocText || '',
+        ui.seal || '',
+        ui.title || '',
+        ui.subTitle || '',
+        ui.subFontSize || 12,
+        ui.lore || '',
+        ui.unsettledVisible ? 1 : 0,
+        ui.locNow || '',
+        ui.rightProgressVisible ? 1 : 0,
+        travelSig,
+        ui.compassVisible ? 1 : 0,
+        JSON.stringify(ui.compassNodes || []),
+        ui.destTitle || '',
+        JSON.stringify(ui.destItems || []),
+        ui.rightStatus || '',
+        ui.rightStatusBad ? 1 : 0,
+        travel.visible ? '' : (ui.rightHint || ''),
+        travel.visible ? 0 : (ui.rightHintBad ? 1 : 0),
+        ctCity.currentBgUrl || ''
+      ].join('¦');
     }
 
     function drawCityBackdrop(scene, W, H, leftW, rightW) {
@@ -5616,7 +5648,7 @@ canvas{display:block;touch-action:none;}
         }
         rx -= 8;
       };
-      const expTxt = ui.expText || ('经验 ' + ((typeof pvpEarnedExpValue === 'function') ? pvpEarnedExpValue() : 0));
+      const expTxt = '经验 ' + ((typeof pvpEarnedExpValue === 'function') ? pvpEarnedExpValue() : 0);
       if (expTxt) {
         const expW = Math.max(88, Array.from(expTxt).reduce((w, ch) => w + (/[\u2e80-\uffff]/.test(ch) ? 13 : 7.5), 24));
         drawPill(expTxt, Math.round(expW), '#d8cba6', false);
@@ -7921,7 +7953,6 @@ canvas{display:block;touch-action:none;}
 
     // ==================== 城内背景立绘 / 暗角 / 漂浮金尘 ====================
     function drawCityBgLayer(scene, layer, W, H) {
-      scene.__dust = [];
       const url = ctCity.currentBgUrl || 'intro.png';
       const texKey = BG_TEX_MAP[url] || BG_TEX_MAP['bg/' + url] || 'ct_bg_intro';
       uiCoverImage(scene, layer, texKey, 0, 0, W, H);
@@ -7937,18 +7968,6 @@ canvas{display:block;touch-action:none;}
         g.fillRect(0, i * (bandH / steps), W, sh);
         g.fillStyle(0x030604, 0.72 * t * t);
         g.fillRect(0, H - (i + 1) * (bandH / steps) - 1, W, sh);
-      }
-
-      // 金色浮尘
-      for (let i = 0; i < 26; i++) {
-        const r = 1 + Math.random() * 1.8;
-        const x = Math.random() * W, y = Math.random() * H;
-        const c = scene.add.circle(x, y, r, 0xf0d27a, 0.12 + Math.random() * 0.25);
-        layer.add(c);
-        scene.__dust.push({
-          c, speed: 8 + Math.random() * 14, phase: Math.random() * Math.PI * 2,
-          amp: 10 + Math.random() * 18, baseX: x
-        });
       }
     }
 
@@ -7988,7 +8007,6 @@ canvas{display:block;touch-action:none;}
         this.__tt3kScrollMem = {};
         this.__qsMeasuredH = 0;
         this.__qsSlot = null;
-        this.__dust = [];
         this.__pvpBtnMount = null;
         this.__tick = 0;
 
@@ -8249,15 +8267,6 @@ canvas{display:block;touch-action:none;}
           }
         }
 
-        // 金尘漂浮
-        if (this.bgLayer.visible && this.__dust.length) {
-          for (const d of this.__dust) {
-            if (!d.c || !d.c.scene) continue;
-            d.c.y -= (d.speed * dt / 1000);
-            if (d.c.y < -6) d.c.y = this.scale.gameSize.height + 6;
-            d.c.x = d.baseX + Math.sin(time / 1900 + d.phase) * d.amp;
-          }
-        }
 
         if (this.__tick % 2 === 0 || Object.keys(this.__force).some(k => this.__force[k])) {
           try { this.syncAll(false); } catch (e) { console.warn('[TT3K UI] syncAll guarded:', e); }

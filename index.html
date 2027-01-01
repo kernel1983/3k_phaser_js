@@ -1782,6 +1782,297 @@ canvas{display:block;touch-action:none;}
   let pvpBoardSelCard = null;
   let pvpBoardBusy = false;
   let pvpBoardAutoOpenedFor = '';
+
+  // 练习对局（本地，不上链）：对手未加入时可与随机 5 张卡练习
+  let pvpPracticeOpen = false;
+  let pvpPracticeSelCard = null;
+  let pvpPracticeState = null;
+  let pvpPracticeAutoTimer = null;
+  let pvpPracticeAutoRemain = 0;
+  let pvpPracticeAutoKey = '';
+  let pvpPracticeAutoDismissedKey = '';
+  function ctIsPvpPracticeOpen() { return !!pvpPracticeOpen; }
+  function ctStopPvpPracticeAuto(reset) {
+    if (pvpPracticeAutoTimer) { try { clearInterval(pvpPracticeAutoTimer); } catch (e) {} pvpPracticeAutoTimer = null; }
+    if (reset) pvpPracticeAutoRemain = 0;
+  }
+  function ctStartPvpPracticeAuto(key) {
+    const k = String(key || '');
+    if (!k) return;
+    if (pvpPracticeOpen) return;
+    if (pvpPracticeAutoDismissedKey === k) return;
+    if (pvpPracticeAutoKey === k && pvpPracticeAutoTimer) return;
+    ctStopPvpPracticeAuto(true);
+    pvpPracticeAutoKey = k;
+    pvpPracticeAutoRemain = 5;
+    ctMarkUiDirty('pvpBoard');
+    pvpPracticeAutoTimer = setInterval(() => {
+      try {
+        if (pvpPracticeOpen || (typeof ctIsPvpBoardOpen === 'function' && !ctIsPvpBoardOpen())) {
+          ctStopPvpPracticeAuto(true);
+          ctMarkUiDirty('pvpBoard');
+          return;
+        }
+        pvpPracticeAutoRemain = Math.max(0, (Number(pvpPracticeAutoRemain) || 0) - 1);
+        ctMarkUiDirty('pvpBoard');
+        if (pvpPracticeAutoRemain <= 0) {
+          ctStopPvpPracticeAuto(true);
+          if (!pvpPracticeOpen) ctOpenPvpPractice();
+        }
+      } catch (e) {
+        ctStopPvpPracticeAuto(true);
+      }
+    }, 1000);
+  }
+  function ctRandInt(n) { return Math.floor(Math.random() * Math.max(1, n)); }
+  function ctPracticeRandomStats() {
+    return { u: 2 + ctRandInt(6), r: 2 + ctRandInt(6), d: 2 + ctRandInt(6), l: 2 + ctRandInt(6) };
+  }
+  function ctPracticeNamePool() {
+    const keys = (typeof CT_ATLAS_CELLS === 'object' && CT_ATLAS_CELLS) ? Object.keys(CT_ATLAS_CELLS) : [];
+    if (keys.length) return keys;
+    return (Array.isArray(MINT_CHARS) ? MINT_CHARS : []).map(c => c.key);
+  }
+  function ctPickRandomPracticeCards(n, prefix, ownerLabel, excludeIds) {
+    const pool = ctPracticeNamePool();
+    const usedNames = new Set();
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      let key = pool.length ? pool[ctRandInt(pool.length)] : 'bingshi';
+      for (let tries = 0; tries < 12 && usedNames.has(key) && pool.length > usedNames.size; tries++) {
+        key = pool[ctRandInt(pool.length)];
+      }
+      usedNames.add(key);
+      let stats = ctPracticeRandomStats();
+      // 若本地已有该人物对应等级的链上数值缓存，优先沿用真实数值
+      try {
+        if (typeof ctCity !== 'undefined' && ctCity.charCache) {
+          const cached = ctCity.charCache.get(key + '#1');
+          const cd = cached && cached.data;
+          const cs = cd && (cd.stats || cd);
+          if (cs && (cs.u !== undefined || cs.up !== undefined)) {
+            stats = {
+              u: Number(cs.u ?? cs.up ?? cs.top) || stats.u,
+              r: Number(cs.r ?? cs.right) || stats.r,
+              d: Number(cs.d ?? cs.down ?? cs.bottom) || stats.d,
+              l: Number(cs.l ?? cs.left) || stats.l
+            };
+          }
+        }
+      } catch (e) {}
+      out.push({
+        id: (prefix || 'prac_ai_') + i + '_' + Math.random().toString(36).slice(2, 7),
+        name: key,
+        level: 1,
+        stats,
+        owner: ownerLabel || 'practice_ai'
+      });
+    }
+    return out;
+  }
+  function ctNormCardStats(raw, fallbackStats) {
+    const s = (raw && raw.stats && typeof raw.stats === 'object') ? raw.stats : (raw || {});
+    const numOr = (v, dv) => {
+      const n = Number(v);
+      return (v !== undefined && v !== null && v !== '' && Number.isFinite(n)) ? n : dv;
+    };
+    return {
+      u: numOr(s.u ?? s.up ?? s.top, fallbackStats.u),
+      r: numOr(s.r ?? s.right, fallbackStats.r),
+      d: numOr(s.d ?? s.down ?? s.bottom, fallbackStats.d),
+      l: numOr(s.l ?? s.left, fallbackStats.l)
+    };
+  }
+  function ctPickMyPracticeCards(st, n) {
+    const out = [];
+    const seen = new Set();
+    const owner = String((st && st.owner) || (window.tt3kAuth && (window.tt3kAuth.address || window.tt3kAuth.wallet)) || '').toLowerCase();
+    const entries = Array.isArray(st && st.cards) ? st.cards : [];
+    const byId = new Map();
+    entries.forEach(e => { if (e && e.id !== undefined && e.id !== null) byId.set(String(e.id), e); });
+    const orderedEntries = [];
+    const pushEntry = (e) => { if (e && !orderedEntries.includes(e)) orderedEntries.push(e); };
+    // 优先当前出战阵容 st.team 的顺序
+    if (st && Array.isArray(st.team)) st.team.forEach(id => pushEntry(byId.get(String(id))));
+    // 再按 team 组 -> others 组 -> extra 组补齐
+    for (const g of ['team', 'others', 'extra']) entries.forEach(e => { if (e && e.group === g) pushEntry(e); });
+
+    for (const entry of orderedEntries) {
+      if (out.length >= n) break;
+      if (!entry) continue;
+      const raw = (entry.card && typeof entry.card === 'object') ? entry.card : ((entry.name || entry.stats) ? entry : null);
+      if (!raw) continue;
+      const id = String((raw.id !== undefined ? raw.id : raw.card_id) ?? entry.id ?? '');
+      if (!id || seen.has(id)) continue;
+      if (ctIsCardLocked(raw)) continue;
+      seen.add(id);
+      let stats = ctNormCardStats(raw, { u: 5, r: 5, d: 5, l: 5 });
+      if (!raw.stats) {
+        try {
+          const lv = Number(raw.level) || 1;
+          const cached = ctCity.charCache.get(String(raw.name) + '#' + lv);
+          const cd = cached && cached.data;
+          if (cd) stats = ctNormCardStats(cd.stats ? cd : { stats: cd }, stats);
+        } catch (e) {}
+      }
+      out.push({
+        id,
+        name: raw.name || raw.card_name || '?',
+        level: Number(raw.level) || 1,
+        stats,
+        owner: owner || 'practice_me'
+      });
+    }
+    if (out.length < n) {
+      const fillers = ctPickRandomPracticeCards(n - out.length, 'prac_me_', owner || 'practice_me');
+      fillers.forEach(f => out.push(f));
+    }
+    return out;
+  }
+  function ctBuildPracticeState() {
+    const st = window.tt3kPvpState || {};
+    const myCards = ctPickMyPracticeCards(st, 5);
+    const aiCards = ctPickRandomPracticeCards(5);
+    return {
+      id: 'practice',
+      status: 'active',
+      turn: 'creator',
+      board: [null, null, null, null, null, null, null, null, null],
+      boardOwner: [null, null, null, null, null, null, null, null, null], // 'creator'|'opponent'
+      creatorCards: myCards,
+      opponentCards: aiCards,
+      creatorHand: myCards.map(c => c.id),
+      opponentHand: aiCards.map(c => c.id),
+      scoreCreator: 5,
+      scoreOpponent: 5,
+      winner: '',
+      result: '',
+      log: '练习对局开始：你是红方先手。'
+    };
+  }
+  function ctPracticeCardById(ps, cid) {
+    const id = String(cid || '');
+    return (ps.creatorCards || []).find(c => String(c.id) === id) || (ps.opponentCards || []).find(c => String(c.id) === id) || null;
+  }
+  function ctPracticeTryFlip(ps, cellIdx, placedCard, dir, neighborIdx, myRole) {
+    if (neighborIdx < 0 || neighborIdx > 8) return;
+    const nid = ps.board[neighborIdx];
+    if (!nid) return;
+    if (ps.boardOwner[neighborIdx] === myRole) return;
+    const nCard = ctPracticeCardById(ps, nid);
+    if (!nCard) return;
+    const a = Number((placedCard.stats || {})[dir.a]) || 0;
+    const b = Number((nCard.stats || {})[dir.b]) || 0;
+    if (a > b) {
+      ps.boardOwner[neighborIdx] = myRole;
+    }
+  }
+  function ctPracticeRecalcScore(ps) {
+    let c = 0, o = 0;
+    for (let i = 0; i < 9; i++) {
+      if (ps.boardOwner[i] === 'creator') c++;
+      else if (ps.boardOwner[i] === 'opponent') o++;
+    }
+    c += (ps.creatorHand || []).length;
+    o += (ps.opponentHand || []).length;
+    ps.scoreCreator = c;
+    ps.scoreOpponent = o;
+  }
+  function ctPracticeFinishIfNeeded(ps) {
+    const full = ps.board.every(v => !!v);
+    if (!full) return false;
+    ctPracticeRecalcScore(ps);
+    ps.status = 'finished';
+    if (ps.scoreCreator > ps.scoreOpponent) { ps.result = 'creator_wins'; ps.winner = 'creator'; ps.log = '练习结束：你赢了。'; }
+    else if (ps.scoreOpponent > ps.scoreCreator) { ps.result = 'opponent_wins'; ps.winner = 'opponent'; ps.log = '练习结束：对手赢了。'; }
+    else { ps.result = 'draw'; ps.winner = ''; ps.log = '练习结束：平局。'; }
+    return true;
+  }
+  function ctPracticeAiMove(ps) {
+    if (!ps || ps.status !== 'active' || ps.turn !== 'opponent') return;
+    const hand = ps.opponentHand || [];
+    const empties = [];
+    for (let i = 0; i < 9; i++) if (!ps.board[i]) empties.push(i);
+    if (!hand.length || !empties.length) { ctPracticeFinishIfNeeded(ps); return; }
+    // 简单 AI：优先能翻更多牌的落子，否则随机
+    let best = null;
+    for (const cid of hand) {
+      const card = ctPracticeCardById(ps, cid);
+      if (!card) continue;
+      for (const cell of empties) {
+        const sim = { board: ps.board.slice(), boardOwner: ps.boardOwner.slice(), creatorCards: ps.creatorCards, opponentCards: ps.opponentCards, creatorHand: ps.creatorHand.slice(), opponentHand: ps.opponentHand.slice() };
+        sim.board[cell] = cid; sim.boardOwner[cell] = 'opponent';
+        const before = sim.boardOwner.filter(x => x === 'opponent').length;
+        const dirs = [
+          { a: 'u', b: 'd', ni: cell - 3, ok: cell >= 3 },
+          { a: 'd', b: 'u', ni: cell + 3, ok: cell <= 5 },
+          { a: 'l', b: 'r', ni: cell - 1, ok: (cell % 3) !== 0 },
+          { a: 'r', b: 'l', ni: cell + 1, ok: (cell % 3) !== 2 }
+        ];
+        dirs.forEach(d => { if (d.ok) ctPracticeTryFlip(sim, cell, card, d, d.ni, 'opponent'); });
+        const gain = sim.boardOwner.filter(x => x === 'opponent').length - before;
+        const score = gain * 10 + (Number((card.stats||{}).u)||0) + (Number((card.stats||{}).r)||0) + (Number((card.stats||{}).d)||0) + (Number((card.stats||{}).l)||0) + Math.random();
+        if (!best || score > best.score) best = { cid, cell, score };
+      }
+    }
+    const pick = best || { cid: hand[0], cell: empties[ctRandInt(empties.length)] };
+    ctPracticePlaceCard(ps, pick.cid, pick.cell, 'opponent');
+  }
+  function ctPracticePlaceCard(ps, cid, cellIdx, role) {
+    if (!ps || ps.status !== 'active') return false;
+    const id = String(cid || '');
+    const i = Number(cellIdx);
+    if (!(i >= 0 && i < 9) || ps.board[i]) return false;
+    const handKey = role === 'creator' ? 'creatorHand' : 'opponentHand';
+    const hand = ps[handKey] || [];
+    const pos = hand.indexOf(id);
+    if (pos < 0) return false;
+    const card = ctPracticeCardById(ps, id);
+    if (!card) return false;
+    hand.splice(pos, 1);
+    ps.board[i] = id;
+    ps.boardOwner[i] = role;
+    const dirs = [
+      { a: 'u', b: 'd', ni: i - 3, ok: i >= 3 },
+      { a: 'd', b: 'u', ni: i + 3, ok: i <= 5 },
+      { a: 'l', b: 'r', ni: i - 1, ok: (i % 3) !== 0 },
+      { a: 'r', b: 'l', ni: i + 1, ok: (i % 3) !== 2 }
+    ];
+    dirs.forEach(d => { if (d.ok) ctPracticeTryFlip(ps, i, card, d, d.ni, role); });
+    ctPracticeRecalcScore(ps);
+    if (ctPracticeFinishIfNeeded(ps)) return true;
+    ps.turn = role === 'creator' ? 'opponent' : 'creator';
+    ps.log = role === 'creator' ? '你已落子，轮到练习对手。' : '练习对手已落子，轮到你。';
+    if (ps.turn === 'opponent') {
+      setTimeout(() => {
+        try {
+          if (pvpPracticeOpen && pvpPracticeState === ps && ps.status === 'active' && ps.turn === 'opponent') {
+            ctPracticeAiMove(ps);
+            if (uiSceneRef) uiSceneRef.markDirty('pvpPractice');
+          }
+        } catch (e) {}
+      }, 420);
+    }
+    return true;
+  }
+  function ctOpenPvpPractice(manual) {
+    ctStopPvpPracticeAuto(true);
+    pvpPracticeState = ctBuildPracticeState();
+    pvpPracticeSelCard = null;
+    pvpPracticeOpen = true;
+    ctMarkUiDirty('pvpBoard');
+    ctMarkUiDirty('pvpPractice');
+  }
+  function ctClosePvpPractice(manual) {
+    if (manual) pvpPracticeAutoDismissedKey = pvpPracticeAutoKey || pvpPracticeAutoDismissedKey;
+    pvpPracticeOpen = false;
+    pvpPracticeSelCard = null;
+    ctStopPvpPracticeAuto(true);
+    ctMarkUiDirty('pvpBoard');
+    ctMarkUiDirty('pvpPractice');
+  }
+  window.tt3kOpenPvpPractice = ctOpenPvpPractice;
+  window.tt3kClosePvpPractice = () => ctClosePvpPractice(true);
   function dismissedSettledKey(owner){ return 'tt3k_pvp_dismissed_result:' + String(owner || '').toLowerCase(); }
   function isSettledResultDismissed(owner, gid){
     if (!gid) return false;
@@ -2315,6 +2606,7 @@ canvas{display:block;touch-action:none;}
   pvpModal.addEventListener('click', (e)=>{ if (e.target === pvpModal) closePvpModal(); });
   document.addEventListener('keydown', (e)=>{
     if (e.key !== 'Escape') return;
+    if (typeof ctIsPvpPracticeOpen === 'function' && ctIsPvpPracticeOpen()) { ctClosePvpPractice(true); return; }
     if (typeof ctIsPvpBoardOpen === 'function' && ctIsPvpBoardOpen()) { ctClosePvpBoard(); return; }
     if (settingsModalOpen) { closeSettingsModal(); return; }
     if (isWalletFloatShown()) { closeWalletQrFloat(true); return; }
@@ -5229,17 +5521,20 @@ canvas{display:block;touch-action:none;}
       const W = layer.scene.scale.gameSize.width, H = layer.scene.scale.gameSize.height;
       const cw = Math.min(opts.w || 900, W - 28);
       const ch = Math.min(opts.h || 700, H - 32);
-      const mx = Math.round((W - cw) / 2), my = Math.round((H - ch) / 2);
+      const mx = (opts.mx !== undefined) ? Math.round(opts.mx) : Math.round((W - cw) / 2);
+      const my = (opts.my !== undefined) ? Math.round(opts.my) : Math.round((H - ch) / 2);
 
-      const bd = addTo(layer, scene.add.rectangle(0, 0, W, H, 0x030604, 0.78).setOrigin(0, 0));
-      bd.setInteractive();
-      let bdDown = false;
-      bd.on('pointerdown', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); bdDown = true; });
-      bd.on('pointerup', (p, lx, ly, ev) => {
-        if (ev) ev.stopPropagation();
-        if (bdDown && opts.onClose && opts.closeOnBackdrop !== false) opts.onClose();
-        bdDown = false;
-      });
+      if (!opts.noBackdrop) {
+        const bd = addTo(layer, scene.add.rectangle(0, 0, W, H, 0x030604, (opts.backdropAlpha !== undefined ? opts.backdropAlpha : 0.78)).setOrigin(0, 0));
+        bd.setInteractive();
+        let bdDown = false;
+        bd.on('pointerdown', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); bdDown = true; });
+        bd.on('pointerup', (p, lx, ly, ev) => {
+          if (ev) ev.stopPropagation();
+          if (bdDown && opts.onClose && opts.closeOnBackdrop !== false) opts.onClose();
+          bdDown = false;
+        });
+      }
 
       const blocker = addTo(layer, scene.add.rectangle(mx, my, cw, ch, 0x000000, 0).setOrigin(0, 0));
       blocker.setInteractive();
@@ -7141,7 +7436,56 @@ canvas{display:block;touch-action:none;}
         pvpBoardSelCard || '',
         pvpBoardBusy ? 1 : 0,
         st ? (st.owner || '') : '',
-        window.tt3kPvpMatching ? 1 : 0
+        window.tt3kPvpMatching ? 1 : 0,
+        (typeof ctIsPvpPracticeOpen === 'function' && ctIsPvpPracticeOpen()) ? 1 : 0
+      ].join('¦');
+    }
+
+    // 双窗并排布局：对局窗在左、练习窗在右；只有一个窗口打开时各自居中
+    function ctPvpDualLayout(W, H, boardOpen, practiceOpen) {
+      const availW = Math.max(280, W - 24);
+      const shellH = Math.min(940, H - 32);
+      const sy = Math.round((H - shellH) / 2);
+      const both = !!(boardOpen && practiceOpen);
+      if (both) {
+        const gap = 16;
+        const pairW = availW - gap;
+        // 宽屏按比例分配目标宽度（980 : 920），窄屏自适应收缩不重叠
+        const bW = Math.max(280, Math.min(980, Math.floor(pairW * 980 / 1900), pairW - 280));
+        const pW = Math.max(280, Math.min(920, pairW - bW));
+        // 若因最小宽限制导致超出，重新均分
+        const bWf = (bW + pW > pairW) ? Math.floor(pairW / 2) : bW;
+        const pWf = (bW + pW > pairW) ? (pairW - bWf) : pW;
+        const totalW = bWf + gap + pWf;
+        const startX = Math.round((W - totalW) / 2);
+        return {
+          board: { w: bWf, h: shellH, mx: startX, my: sy },
+          practice: { w: pWf, h: shellH, mx: startX + bWf + gap, my: sy }
+        };
+      }
+      if (boardOpen) {
+        const w = Math.min(980, availW);
+        return { board: { w, h: shellH, mx: Math.round((W - w) / 2), my: sy }, practice: null };
+      }
+      const w = Math.min(920, availW);
+      return { board: null, practice: { w, h: shellH, mx: Math.round((W - w) / 2), my: sy } };
+    }
+
+    function pvpPracticeSigString() {
+      const ps = pvpPracticeState || null;
+      return [
+        (typeof ctIsPvpPracticeOpen === 'function' && ctIsPvpPracticeOpen()) ? 1 : 0,
+        ps ? ps.status : '',
+        ps ? ps.turn : '',
+        ps ? (ps.board || []).join('|') : '',
+        ps ? (ps.boardOwner || []).join('|') : '',
+        ps ? (ps.creatorHand || []).join(',') : '',
+        ps ? (ps.opponentHand || []).join(',') : '',
+        ps ? ps.scoreCreator : '',
+        ps ? ps.scoreOpponent : '',
+        ps ? ps.result : '',
+        pvpPracticeSelCard || '',
+        (typeof ctIsPvpBoardOpen === 'function' && ctIsPvpBoardOpen()) ? 1 : 0
       ].join('¦');
     }
 
@@ -7250,9 +7594,7 @@ canvas{display:block;touch-action:none;}
       const skinOf = (role) => ROLE_SKIN[role] || ROLE_SKIN.unknown;
       const turnRoleLabel = turnRole === 'creator' ? ROLE_SKIN.creator.name
         : (turnRole === 'opponent' ? ROLE_SKIN.opponent.name : (turnRole || '?'));
-      const handDebug = (!creatorHandIds.length && !opponentHandIds.length && g)
-        ? ('（hands键:' + Object.keys(handsObj).join('|') + '；我:' + (owner || '-') + '；创建:' + (creator || '-') + '）')
-        : '';
+
       const rawBoard = Array.isArray(g && g.board) ? g.board.slice(0, 9) : [null,null,null,null,null,null,null,null,null];
       while (rawBoard.length < 9) rawBoard.push(null);
 
@@ -7306,9 +7648,14 @@ canvas{display:block;touch-action:none;}
         : finish ? finishText
         : (myTurn ? ('轮到你出牌（我方 · ' + (myRole === 'creator' ? ROLE_SKIN.creator.short : ROLE_SKIN.opponent.short) + '）') : ('等待对手出牌（当前回合：' + turnRoleLabel + '）'));
 
+      const practiceOpen = (typeof ctIsPvpPracticeOpen === 'function' && ctIsPvpPracticeOpen());
+      const dl = ctPvpDualLayout(scene.scale.gameSize.width, scene.scale.gameSize.height, true, practiceOpen).board;
       const shell = modalShell(scene, layer, {
-        w: 980, h: 940, title: title,
+        w: dl.w, h: dl.h, title: title,
         sub: turnText,
+        mx: dl.mx, my: dl.my,
+        noBackdrop: practiceOpen,
+        closeOnBackdrop: !practiceOpen,
         onClose: () => { ctClosePvpBoard(); }
       });
       const mx = shell.mx, my = shell.my, cardW = shell.cw, cardH = shell.ch;
@@ -7316,7 +7663,7 @@ canvas{display:block;touch-action:none;}
       const availH = Math.max(260, bodyBottom - bodyTop - 14);
 
       // 棋盘九格：按地理方位排九州
-      const CT_PVP_STATES = ['凉州', '并州', '幽州', '益州', '司隶', '青州', '荆州', '豫州', '扬州'];
+      const CT_PVP_STATES = ['并州', '冀州', '幽州', '豫州', '兖州', '徐州', '益州', '荆州', '扬州'];
       const num = (v) => (v === undefined || v === null || v === '' || Number.isNaN(Number(v))) ? '?' : (Number(v) >= 10 ? 'A' : String(Number(v)));
 
       // 醒目的回合提示条
@@ -7333,7 +7680,7 @@ canvas{display:block;touch-action:none;}
       bannerG.lineStyle(bannerHot ? 2 : 1, bannerHot ? C.gold : C.bronze, bannerHot ? 0.95 : 0.65);
       bannerG.strokeRoundedRect(mx + 24.5, bannerY + 0.5, cardW - 49, bannerH - 1, 5);
       uiText(layer, mx + 38, bannerY + 8, (bannerHot ? '◆ ' : '· ') + bannerText, {
-        size: bannerHot ? 15 : 13, color: bannerHot ? STR.bright : STR.sub, serif: true, bold: bannerHot
+        size: cardW < 860 ? (bannerHot ? 12 : 11) : (bannerHot ? 15 : 13), color: bannerHot ? STR.bright : STR.sub, serif: true, bold: bannerHot
       });
 
       // 自适应尺寸：上方对手手牌、棋盘格、下方我方手牌统一大小
@@ -7389,8 +7736,10 @@ canvas{display:block;touch-action:none;}
         size: 12, color: topSkin.label, serif: true
       });
       const topIdsShow = topHandIds.slice(0, 5);
+      const fullHandRowW = 5 * handCardW + 4 * hGap;
+      const fullHandRowX = mx + Math.round((cardW - fullHandRowW) / 2);
       const topTotalW = Math.max(1, topIdsShow.length) * handCardW + Math.max(0, topIdsShow.length - 1) * hGap;
-      const topStartX = mx + Math.round((cardW - topTotalW) / 2);
+      const topStartX = topIdsShow.length ? (mx + Math.round((cardW - topTotalW) / 2)) : fullHandRowX;
       if (topIdsShow.length) {
         topIdsShow.forEach((cid, idx) => {
           drawPvpCard(topStartX + idx * (handCardW + hGap), topHandY, handCardW, handCardH, cid, {
@@ -7401,9 +7750,9 @@ canvas{display:block;touch-action:none;}
         for (let i = 0; i < 5; i++) {
           const g3 = addTo(layer, scene.add.graphics());
           g3.fillStyle(topSkin.emptyBg, 0.55);
-          g3.fillRoundedRect(topStartX + i * (handCardW + hGap), topHandY, handCardW, handCardH, 5);
+          g3.fillRoundedRect(fullHandRowX + i * (handCardW + hGap), topHandY, handCardW, handCardH, 5);
           g3.lineStyle(1, topSkin.empty, 0.5);
-          g3.strokeRoundedRect(topStartX + i * (handCardW + hGap) + 0.5, topHandY + 0.5, handCardW - 1, handCardH - 1, 5);
+          g3.strokeRoundedRect(fullHandRowX + i * (handCardW + hGap) + 0.5, topHandY + 0.5, handCardW - 1, handCardH - 1, 5);
         }
       }
 
@@ -7449,14 +7798,9 @@ canvas{display:block;touch-action:none;}
             prov: CT_PVP_STATES[i]
           });
         } else {
-          uiText(layer, x + handCardW / 2, y + handCardH / 2 - 10, CT_PVP_STATES[i], {
+          uiText(layer, x + handCardW / 2, y + handCardH / 2, CT_PVP_STATES[i], {
             size: 15, color: myTurn ? STR.gold : STR.dim, serif: true, bold: true, ox: 0.5, oy: 0.5
           });
-          if (myTurn) {
-            uiText(layer, x + handCardW / 2, y + handCardH / 2 + 14, canDrop ? '点此落子' : '可落子', {
-              size: canDrop ? 11 : 10, color: canDrop ? STR.bright : STR.gold, ox: 0.5, oy: 0.5
-            });
-          }
           if (canDrop) {
             const z = addTo(layer, zoneHit(scene.add.zone(x + handCardW / 2, y + handCardH / 2, handCardW, handCardH), handCardW, handCardH, true));
             z.on('pointerup', () => { ctPvpBoardMove(gameId, pvpBoardSelCard, i); });
@@ -7467,12 +7811,12 @@ canvas{display:block;touch-action:none;}
       // 下方 = 我方手牌，正面明牌；颜色按身份固定（先手红方、后手蓝方）
       const mySkin = skinOf(myRole || 'opponent');
       const canPick = !!myRole && myTurn && !pvpBoardBusy;
-      uiText(layer, mx + 24, myLabelY, '我方手牌 · ' + mySkin.name + '（明牌 · ' + myHandIds.length + ' 张' + (canPick ? '，点击选中后点九州空格' : '') + '）', {
+      uiText(layer, mx + 24, myLabelY, '我方手牌 · ' + mySkin.name + '（明牌 · ' + myHandIds.length + ' 张' + (status === 'waiting' ? '，等待对手加入后发牌' : (canPick ? '，点击选中后点九州空格' : '')) + '）', {
         size: 12, color: mySkin.label, serif: true, bold: !!canPick
       });
       const myIdsShow = myHandIds.slice(0, 5);
       const myTotalW = Math.max(1, myIdsShow.length) * handCardW + Math.max(0, myIdsShow.length - 1) * hGap;
-      const myStartX = mx + Math.round((cardW - myTotalW) / 2);
+      const myStartX = myIdsShow.length ? (mx + Math.round((cardW - myTotalW) / 2)) : fullHandRowX;
       if (myIdsShow.length) {
         myIdsShow.forEach((cid, idx) => {
           const x = myStartX + idx * (handCardW + hGap);
@@ -7490,21 +7834,39 @@ canvas{display:block;touch-action:none;}
           }
         });
       } else {
-        if (status === 'waiting') {
-          uiText(layer, mx + 24, myHandY + 40, '等待对手加入后发牌/开局。' + handDebug, { size: 12, color: STR.meta, wrap: cardW - 48 });
-        } else {
-          for (let i = 0; i < 5; i++) {
-            const g3 = addTo(layer, scene.add.graphics());
-            g3.fillStyle(mySkin.emptyBg, 0.55);
-            g3.fillRoundedRect(myStartX + i * (handCardW + hGap), myHandY, handCardW, handCardH, 5);
-            g3.lineStyle(1, mySkin.empty, 0.5);
-            g3.strokeRoundedRect(myStartX + i * (handCardW + hGap) + 0.5, myHandY + 0.5, handCardW - 1, handCardH - 1, 5);
+        for (let i = 0; i < 5; i++) {
+          const cxSlot = fullHandRowX + i * (handCardW + hGap);
+          const g3 = addTo(layer, scene.add.graphics());
+          g3.fillStyle(mySkin.emptyBg, 0.55);
+          g3.fillRoundedRect(cxSlot, myHandY, handCardW, handCardH, 5);
+          g3.lineStyle(1, mySkin.empty, 0.5);
+          g3.strokeRoundedRect(cxSlot + 0.5, myHandY + 0.5, handCardW - 1, handCardH - 1, 5);
+          if (status === 'waiting') {
+            uiText(layer, cxSlot + handCardW / 2, myHandY + handCardH / 2, i === 2 ? '待开局' : '空', {
+              size: i === 2 ? 11 : 10, color: STR.dim, ox: 0.5, oy: 0.5
+            });
           }
         }
       }
 
       // 底部按钮
       const by = my + cardH - 44;
+      const canPractice = (status === 'waiting' || !g || !gameId);
+      if (canPractice) {
+        const autoKey = gameId ? ('game:' + gameId + ':' + status) : ('nogame:' + (owner || 'anon') + ':' + (matching ? 'matching' : 'idle'));
+        if (!practiceOpen) ctStartPvpPracticeAuto(autoKey);
+        else ctStopPvpPracticeAuto(true);
+        const autoRemain = (!practiceOpen && pvpPracticeAutoTimer && pvpPracticeAutoKey === autoKey) ? (Number(pvpPracticeAutoRemain) || 0) : 0;
+        const practiceLabel = practiceOpen ? '收起练习' : (autoRemain > 0 ? ('练习对战 ' + autoRemain + 's') : '练习对战');
+        uiBtn(layer, mx + cardW - 502, by, 130, 34, practiceLabel, {
+          fontSize: 13, variant: 'gold', noSfx: true
+        }, () => {
+          if (ctIsPvpPracticeOpen()) ctClosePvpPractice(true);
+          else { ctStopPvpPracticeAuto(true); ctOpenPvpPractice(true); }
+        });
+      } else {
+        ctStopPvpPracticeAuto(true);
+      }
       uiBtn(layer, mx + cardW - 360, by, 96, 34, '刷新', { fontSize: 13, disabled: !!pvpBoardBusy, noSfx: true }, () => {
         if (window.tt3kPvpActions && window.tt3kPvpActions.refresh) window.tt3kPvpActions.refresh();
       });
@@ -7534,6 +7896,233 @@ canvas{display:block;touch-action:none;}
         uiBtn(layer, px + Math.round((pw - 170) / 2), py + ph - 48, 170, 36, '关闭对局窗口', {
           fontSize: 14, variant: 'gold', bold: true, noSfx: true
         }, () => { ctClosePvpBoard(); });
+      }
+    }
+
+    function renderPvpPractice(scene, layer) {
+      layer.setVisible(true);
+      const ps = pvpPracticeState || ctBuildPracticeState();
+      pvpPracticeState = ps;
+      const W = scene.scale.gameSize.width, H = scene.scale.gameSize.height;
+      const boardOpen = (typeof ctIsPvpBoardOpen === 'function' && ctIsPvpBoardOpen());
+      const dl = ctPvpDualLayout(W, H, boardOpen, true).practice;
+      const shell = modalShell(scene, layer, {
+        w: dl.w, h: dl.h, mx: dl.mx, my: dl.my,
+        noBackdrop: boardOpen,
+        closeOnBackdrop: !boardOpen,
+        title: '练习对战',
+        sub: (ps.status === 'finished') ? (ps.log || '练习结束') : (ps.turn === 'creator' ? '轮到你出牌（红方先手）' : '练习对手思考中…（蓝方后手）'),
+        onClose: () => { ctClosePvpPractice(true); }
+      });
+      const mx = shell.mx, my = shell.my, cardW = shell.cw, cardH = shell.ch;
+      const bodyTop = shell.bodyTop, bodyBottom = shell.bodyBottom;
+      const availH = Math.max(260, bodyBottom - bodyTop - 14);
+      const hGap = 8;
+      const handCardH = Math.max(66, Math.min(140, Math.floor((availH - 114) / 5), Math.floor((cardW - 72 - 4 * hGap) / 5 / 0.75)));
+      const handCardW = Math.round(handCardH * 0.75);
+      const CT_PVP_STATES = ['并州', '冀州', '幽州', '豫州', '兖州', '徐州', '益州', '荆州', '扬州'];
+      const num = (v) => (v === undefined || v === null || v === '' || Number.isNaN(Number(v))) ? '?' : (Number(v) >= 10 ? 'A' : String(Number(v)));
+      const ROLE_SKIN = {
+        creator: { border: 0xd06a5a, panel: 0x3a1a18, bg: 0x1a0f0f, empty: 0x5c3a36, emptyBg: 0x161010, label: '#e0a6a6', name: '红方 · 先手', short: '红方' },
+        opponent: { border: 0x4a8fe7, panel: 0x14243a, bg: 0x0f1822, empty: 0x2a4d70, emptyBg: 0x0e141b, label: '#a8d0ff', name: '蓝方 · 后手', short: '蓝方' }
+      };
+      const skinOf = (role) => ROLE_SKIN[role] || ROLE_SKIN.opponent;
+      const cardMap = new Map();
+      (ps.creatorCards || []).concat(ps.opponentCards || []).forEach(c => { if (c && c.id) cardMap.set(String(c.id), c); });
+
+      const drawPvpCard = (x, y, w, h, cid, opts) => {
+        const o = opts || {};
+        const card = cardMap.get(String(cid)) || { id: cid, name: '?', level: 1, stats: { u:'?',r:'?',d:'?',l:'?' } };
+        const border = o.border !== undefined ? o.border : 0x6f5a35;
+        const panel = o.panel !== undefined ? o.panel : 0x14243a;
+        const g1 = addTo(layer, scene.add.graphics());
+        g1.fillStyle(o.bg !== undefined ? o.bg : 0x0c1410, 0.96);
+        g1.fillRoundedRect(x, y, w, h, 5);
+        g1.lineStyle(o.selected ? 2 : 1, border, 1);
+        g1.strokeRoundedRect(x + 0.5, y + 0.5, w - 1, h - 1, 5);
+        const panelY = y + Math.floor(h * 0.24), panelH = Math.floor(h * 0.54);
+        addTo(layer, scene.add.rectangle(x + 7, panelY, w - 14, panelH, panel, 1).setOrigin(0, 0));
+        visitPortraitCover(scene, layer, { key: card.name, cn: (ctCardNameCn(card.name || '')) }, x + 7, panelY, w - 14, panelH);
+        const nameSz = Math.max(9, Math.round(w / 9.5));
+        uiText(layer, x + 5, y + 4, (ctCardNameCn(card.name || '?') || '?').slice(0, 4), { size: nameSz, color: '#fff', stroke: '#000', strokeThickness: 3 });
+        const s = card.stats || {};
+        const ns = { size: Math.max(12, Math.round(w / 6)), color: '#fff399', stroke: '#000', strokeThickness: 3 };
+        uiText(layer, x + w / 2, y + 1, num(s.u), { ...ns, ox: 0.5 });
+        uiText(layer, x + 2, y + h / 2, num(s.l), { ...ns, oy: 0.5 });
+        uiText(layer, x + w - 2, y + h / 2, num(s.r), { ...ns, ox: 1, oy: 0.5 });
+        uiText(layer, x + w / 2, y + h - 2, num(s.d), { ...ns, ox: 0.5, oy: 1 });
+        uiText(layer, x + 5, y + h - 15, 'Lv' + (card.level || 1), { size: 9, color: '#b0bcb0' });
+        if (o.prov) uiText(layer, x + w - 4, y + h - 15, o.prov, { size: 9, color: '#cbbd95', ox: 1 });
+        if (o.selected) {
+          const hg = addTo(layer, scene.add.graphics());
+          hg.fillStyle(0xf0d27a, 0.16);
+          hg.fillRoundedRect(x + 2, y + 2, w - 4, h - 4, 4);
+          hg.lineStyle(2, 0xffe9a8, 0.95);
+          hg.strokeRoundedRect(x + 2, y + 2, w - 4, h - 4, 4);
+        }
+      };
+
+      const bannerY = bodyTop + 6, bannerH = 34;
+      const myTurn = ps.status === 'active' && ps.turn === 'creator';
+      const bannerText = ps.status === 'finished' ? ((ps.log || '练习结束') + '（可点下方「重开练习」）')
+        : myTurn ? '轮到你出牌（我方 · 红方）。先点选下方红方手牌，再点九州空格落子'
+        : '等待对手出牌（当前回合：蓝方 · 练习对手）';
+      const bannerHot = myTurn || ps.status === 'finished';
+      const bannerG = addTo(layer, scene.add.graphics());
+      bannerG.fillStyle(bannerHot ? 0x3b2d0e : 0x101913, bannerHot ? 0.98 : 0.92);
+      bannerG.fillRoundedRect(mx + 24, bannerY, cardW - 48, bannerH, 5);
+      bannerG.lineStyle(bannerHot ? 2 : 1, bannerHot ? C.gold : C.bronze, bannerHot ? 0.95 : 0.65);
+      bannerG.strokeRoundedRect(mx + 24.5, bannerY + 0.5, cardW - 49, bannerH - 1, 5);
+      uiText(layer, mx + 38, bannerY + 8, (bannerHot ? '◆ ' : '· ') + bannerText, {
+        size: cardW < 860 ? (bannerHot ? 12 : 11) : (bannerHot ? 15 : 13), color: bannerHot ? STR.bright : STR.sub, serif: true, bold: bannerHot
+      });
+
+      // 上方 = 对手（练习）手牌，蓝方后手固定
+      const topSkin = skinOf('opponent');
+      const topIds = (ps.opponentHand || []).slice(0, 5);
+      uiText(layer, mx + 24, bannerY + bannerH + 7, '练习对手手牌 · ' + topSkin.name + '（明牌 · ' + topIds.length + ' 张）', {
+        size: 12, color: topSkin.label, serif: true
+      });
+      const topHandY = bannerY + bannerH + 7 + 18;
+      const fullHandRowW = 5 * handCardW + 4 * hGap;
+      const fullHandRowX = mx + Math.round((cardW - fullHandRowW) / 2);
+      const topTotalW = Math.max(1, topIds.length) * handCardW + Math.max(0, topIds.length - 1) * hGap;
+      const topStartX = topIds.length ? (mx + Math.round((cardW - topTotalW) / 2)) : fullHandRowX;
+      if (topIds.length) {
+        topIds.forEach((cid, idx) => {
+          drawPvpCard(topStartX + idx * (handCardW + hGap), topHandY, handCardW, handCardH, cid, {
+            border: topSkin.border, panel: topSkin.panel, bg: topSkin.bg
+          });
+        });
+      } else {
+        for (let i = 0; i < 5; i++) {
+          const g3 = addTo(layer, scene.add.graphics());
+          g3.fillStyle(topSkin.emptyBg, 0.55);
+          g3.fillRoundedRect(fullHandRowX + i * (handCardW + hGap), topHandY, handCardW, handCardH, 5);
+          g3.lineStyle(1, topSkin.empty, 0.5);
+          g3.strokeRoundedRect(fullHandRowX + i * (handCardW + hGap) + 0.5, topHandY + 0.5, handCardW - 1, handCardH - 1, 5);
+        }
+      }
+
+      // 中间 3x3 九州棋盘
+      const boardTop = topHandY + handCardH + 8;
+      const boardW = 3 * handCardW + 2 * hGap;
+      const boardH = 3 * handCardH + 2 * hGap;
+      const boardX = mx + Math.round((cardW - boardW) / 2);
+      const myLabelY = boardTop + boardH + 7;
+      const myHandY = myLabelY + 18;
+
+      const bg = addTo(layer, scene.add.graphics());
+      bg.fillStyle(0x0a120d, 0.92);
+      bg.fillRoundedRect(boardX - 10, boardTop - 10, boardW + 20, boardH + 20, 8);
+      bg.lineStyle(1, C.bronze, 0.7);
+      bg.strokeRoundedRect(boardX - 9.5, boardTop - 9.5, boardW + 19, boardH + 19, 8);
+
+      for (let i = 0; i < 9; i++) {
+        const x = boardX + (i % 3) * (handCardW + hGap);
+        const y = boardTop + Math.floor(i / 3) * (handCardH + hGap);
+        const cid = ps.board[i] ? String(ps.board[i]) : '';
+        const canDrop = myTurn && !!pvpPracticeSelCard && !cid;
+        const gCell = addTo(layer, scene.add.graphics());
+        gCell.fillStyle(0x121a14, 0.95);
+        gCell.fillRoundedRect(x, y, handCardW, handCardH, 5);
+        if (!cid && myTurn) {
+          gCell.lineStyle(canDrop ? 3 : 2, 0xfff04d, canDrop ? 0.95 : 0.7);
+          gCell.strokeRoundedRect(x + 1, y + 1, handCardW - 2, handCardH - 2, 5);
+        } else {
+          gCell.lineStyle(1, 0x6f5a35, 0.8);
+          gCell.strokeRoundedRect(x + 0.5, y + 0.5, handCardW - 1, handCardH - 1, 5);
+        }
+        if (cid) {
+          const role = ps.boardOwner[i] || 'creator';
+          const sk = skinOf(role);
+          drawPvpCard(x, y, handCardW, handCardH, cid, {
+            border: sk.border, panel: sk.panel, bg: sk.bg, prov: CT_PVP_STATES[i]
+          });
+        } else {
+          uiText(layer, x + handCardW / 2, y + handCardH / 2, CT_PVP_STATES[i], {
+            size: 15, color: myTurn ? STR.gold : STR.dim, serif: true, bold: true, ox: 0.5, oy: 0.5
+          });
+          if (canDrop) {
+            const z = addTo(layer, zoneHit(scene.add.zone(x + handCardW / 2, y + handCardH / 2, handCardW, handCardH), handCardW, handCardH, true));
+            z.on('pointerup', () => {
+              const ok = ctPracticePlaceCard(ps, pvpPracticeSelCard, i, 'creator');
+              if (ok) { pvpPracticeSelCard = null; ctMarkUiDirty('pvpPractice'); }
+            });
+          }
+        }
+      }
+
+      // 下方 = 我方手牌，红方先手固定
+      const mySkin = skinOf('creator');
+      const myIds = (ps.creatorHand || []).slice(0, 5);
+      uiText(layer, mx + 24, myLabelY, '我方手牌 · ' + mySkin.name + '（明牌 · ' + myIds.length + ' 张' + (myTurn ? '，点击选中后点九州空格' : '') + '）', {
+        size: 12, color: mySkin.label, serif: true, bold: !!myTurn
+      });
+      const myTotalW = Math.max(1, myIds.length) * handCardW + Math.max(0, myIds.length - 1) * hGap;
+      const myStartX = myIds.length ? (mx + Math.round((cardW - myTotalW) / 2)) : fullHandRowX;
+      if (myIds.length) {
+        myIds.forEach((cid, idx) => {
+          const x = myStartX + idx * (handCardW + hGap);
+          const selected = myTurn && String(pvpPracticeSelCard || '') === String(cid);
+          drawPvpCard(x, myHandY, handCardW, handCardH, cid, {
+            border: selected ? 0xf0d27a : mySkin.border, panel: mySkin.panel,
+            bg: selected ? 0x2a2414 : mySkin.bg, selected: selected
+          });
+          const z = addTo(layer, zoneHit(scene.add.zone(x + handCardW / 2, myHandY + handCardH / 2, handCardW, handCardH), handCardW, handCardH, myTurn));
+          if (myTurn) {
+            z.on('pointerup', () => {
+              pvpPracticeSelCard = (String(pvpPracticeSelCard || '') === String(cid)) ? null : String(cid);
+              ctMarkUiDirty('pvpPractice');
+            });
+          }
+        });
+      } else {
+        for (let i = 0; i < 5; i++) {
+          const cxSlot = fullHandRowX + i * (handCardW + hGap);
+          const g3 = addTo(layer, scene.add.graphics());
+          g3.fillStyle(mySkin.emptyBg, 0.55);
+          g3.fillRoundedRect(cxSlot, myHandY, handCardW, handCardH, 5);
+          g3.lineStyle(1, mySkin.empty, 0.5);
+          g3.strokeRoundedRect(cxSlot + 0.5, myHandY + 0.5, handCardW - 1, handCardH - 1, 5);
+        }
+      }
+
+      // 底部栏：比分在左，按钮在右
+      const scoreText = '比分：红方(你) ' + (ps.scoreCreator || 0) + ' : ' + (ps.scoreOpponent || 0) + ' 蓝方(练习)';
+      uiText(layer, mx + 24, my + cardH - 44, scoreText, { size: 12, color: STR.sub, serif: true });
+      if (cardW >= 780) uiText(layer, mx + 248, my + cardH - 44, '（纯本地练习，不上链）', { size: 11, color: STR.dim, serif: true });
+      const by = my + cardH - 44;
+      uiBtn(layer, mx + cardW - 236, by, 100, 34, '重开练习', { fontSize: 13, variant: 'gold', noSfx: true }, () => {
+        pvpPracticeState = ctBuildPracticeState();
+        pvpPracticeSelCard = null;
+        ctMarkUiDirty('pvpPractice');
+      });
+      uiBtn(layer, mx + cardW - 124, by, 100, 34, '关闭', { fontSize: 13, variant: 'dark', noSfx: true }, () => {
+        ctClosePvpPractice(true);
+      });
+
+      if (ps.status === 'finished') {
+        const pw2 = Math.min(420, cardW - 48), ph2 = 196;
+        const rx2 = mx + Math.round((cardW - pw2) / 2), ry2 = my + Math.round((cardH - ph2) / 2);
+        const dim = addTo(layer, scene.add.rectangle(mx, my, cardW, cardH, 0x020503, 0.45).setOrigin(0, 0));
+        dim.setInteractive();
+        dim.on('pointerdown', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); });
+        dim.on('pointerup', (p, lx, ly, ev) => { if (ev) ev.stopPropagation(); });
+        const rg = addTo(layer, scene.add.graphics());
+        drawDoubleFrame(rg, rx2, ry2, pw2, ph2, 0x0c140d, 0.99, C.gold, 0.98, 0.3);
+        drawCorners(rg, rx2, ry2, pw2, ph2, C.goldBright, 0.9);
+        uiText(layer, rx2 + pw2 / 2, ry2 + 18, '练习结束', { size: 20, color: STR.bright, serif: true, bold: true, ox: 0.5 });
+        uiText(layer, rx2 + pw2 / 2, ry2 + 62, (ps.scoreCreator || 0) + '  :  ' + (ps.scoreOpponent || 0), { size: 38, color: STR.gold, serif: true, bold: true, ox: 0.5 });
+        uiText(layer, rx2 + pw2 / 2, ry2 + 116, (ps.log || '') + '（纯本地练习，不影响链上积分）', { size: 13, color: STR.cream, ox: 0.5 });
+        uiBtn(layer, rx2 + Math.round((pw2 - 260) / 2), ry2 + ph2 - 46, 120, 34, '再来一局', { fontSize: 13, variant: 'gold', noSfx: true }, () => {
+          pvpPracticeState = ctBuildPracticeState();
+          pvpPracticeSelCard = null;
+          ctMarkUiDirty('pvpPractice');
+        });
+        uiBtn(layer, rx2 + Math.round((pw2 - 260) / 2) + 140, ry2 + ph2 - 46, 120, 34, '关闭练习', { fontSize: 13, variant: 'dark', noSfx: true }, () => {
+          ctClosePvpPractice(true);
+        });
       }
     }
 
@@ -8033,6 +8622,7 @@ canvas{display:block;touch-action:none;}
           wallet: mk('wallet'),
           settings: mk('settings'),
           pvpBoard: mk('pvpBoard'),
+          pvpPractice: mk('pvpPractice'),
           toast: mk('toast')
         };
         this.bgLayer = this.layersMap.bg;
@@ -8046,6 +8636,7 @@ canvas{display:block;touch-action:none;}
         this.walletLayer = this.layersMap.wallet;
         this.settingsLayer = this.layersMap.settings;
         this.pvpBoardLayer = this.layersMap.pvpBoard;
+        this.pvpPracticeLayer = this.layersMap.pvpPractice;
         this.toastLayer = this.layersMap.toast;
 
         this.scale.on('resize', () => {
@@ -8056,7 +8647,7 @@ canvas{display:block;touch-action:none;}
 
         // 鼠标滚轮滚动列表：只在最高层可见且指针位于视口内的滚动区生效
         this.input.on('wheel', (pointer, gameObjects, deltaX, deltaY) => {
-          const order = ['toast', 'pvpBoard', 'settings', 'wallet', 'mint', 'invite', 'pvp', 'upgrade', 'visit', 'auth', 'city'];
+          const order = ['toast', 'pvpPractice', 'pvpBoard', 'settings', 'wallet', 'mint', 'invite', 'pvp', 'upgrade', 'visit', 'auth', 'city'];
           for (const key of order) {
             const layer = this.layersMap[key];
             if (!layer || !layer.visible) continue;
@@ -8093,7 +8684,7 @@ canvas{display:block;touch-action:none;}
       markDirty(key) { this.__force[key] = true; }
 
       markDirtyAllVisible() {
-        ['city', 'auth', 'visit', 'upgrade', 'pvp', 'invite', 'mint', 'wallet', 'settings', 'pvpBoard', 'toast'].forEach(k => { this.__force[k] = true; });
+        ['city', 'auth', 'visit', 'upgrade', 'pvp', 'invite', 'mint', 'wallet', 'settings', 'pvpBoard', 'pvpPractice', 'toast'].forEach(k => { this.__force[k] = true; });
       }
 
       syncOne(key, layer, open, sig, renderFn) {
@@ -8156,6 +8747,8 @@ canvas{display:block;touch-action:none;}
         this.syncOne('settings', m.settings, settingsModalOpen, settingsModalOpen ? settingsSigString() : '', () => renderSettings(this, m.settings));
         const pvpBoardOpen = (typeof ctIsPvpBoardOpen === 'function' && ctIsPvpBoardOpen());
         this.syncOne('pvpBoard', m.pvpBoard, pvpBoardOpen, pvpBoardOpen ? pvpBoardSigString() : '', () => renderPvpBoard(this, m.pvpBoard));
+        const pvpPracticeOpen = (typeof ctIsPvpPracticeOpen === 'function' && ctIsPvpPracticeOpen());
+        this.syncOne('pvpPractice', m.pvpPractice, pvpPracticeOpen, pvpPracticeOpen ? pvpPracticeSigString() : '', () => renderPvpPractice(this, m.pvpPractice));
         this.syncOne('toast', m.toast, true, toastSigString(), () => renderToast(this, m.toast));
 
         // 当输入框所在弹窗重建后，若仍处于聚焦态立即重新定位代理 input
